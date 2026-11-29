@@ -8,13 +8,22 @@ export interface WorldDef {
   kinds: Partial<Record<PieceKind, number>>;
   /** Kind of the first piece of the world, the one visible from the junction. */
   signature: PieceKind;
+  /** Water lies along one side of the line; branches always turn inland. */
+  water?: boolean;
 }
 
-const W = (id: WorldId, signature: PieceKind, kinds: WorldDef['kinds'], env: EnvParams): WorldDef => ({
+const W = (
+  id: WorldId,
+  signature: PieceKind,
+  kinds: WorldDef['kinds'],
+  env: EnvParams,
+  water = false,
+): WorldDef => ({
   id,
   signature,
   kinds,
   env,
+  ...(water ? { water } : {}),
 });
 
 export const WORLDS: Record<WorldId, WorldDef> = {
@@ -43,7 +52,7 @@ export const WORLDS: Record<WorldId, WorldDef> = {
   mountains: W(
     'mountains',
     'tunnel',
-    { plain: 1, hills: 1, tunnel: 3 },
+    { plain: 1, hills: 1, tunnel: 3, viaduct: 1 },
     makeEnv({
       skyTop: 0x88a2bf,
       skyHorizon: 0xdbe4ee,
@@ -66,7 +75,7 @@ export const WORLDS: Record<WorldId, WorldDef> = {
   sea: W(
     'sea',
     'plain',
-    { plain: 3, hills: 1 },
+    { plain: 3, hills: 1, viaduct: 1 },
     makeEnv({
       skyTop: 0x5468ad,
       skyHorizon: 0xffb27a,
@@ -84,11 +93,12 @@ export const WORLDS: Record<WorldId, WorldDef> = {
       fogFar: 320,
       clouds: 0.35,
     }),
+    true,
   ),
   city: W(
     'city',
-    'plain',
-    { plain: 3, hills: 1 },
+    'viaduct',
+    { plain: 2, viaduct: 2, tunnel: 1 },
     makeEnv({
       skyTop: 0x060a1e,
       skyHorizon: 0x1f2c5a,
@@ -110,8 +120,8 @@ export const WORLDS: Record<WorldId, WorldDef> = {
   ),
   desert: W(
     'desert',
-    'plain',
-    { plain: 3, hills: 1 },
+    'viaduct',
+    { plain: 2, hills: 1, viaduct: 2 },
     makeEnv({
       skyTop: 0x3a8ad6,
       skyHorizon: 0xf6dfb4,
@@ -133,8 +143,8 @@ export const WORLDS: Record<WorldId, WorldDef> = {
   ),
   jungle: W(
     'jungle',
-    'plain',
-    { plain: 3, hills: 1 },
+    'bridge',
+    { plain: 2, bridge: 2, tunnel: 1, hills: 1 },
     makeEnv({
       skyTop: 0x5fa9c2,
       skyHorizon: 0xcbe8d1,
@@ -157,8 +167,8 @@ export const WORLDS: Record<WorldId, WorldDef> = {
   ),
   harbor: W(
     'harbor',
-    'plain',
-    { plain: 3, hills: 1 },
+    'viaduct',
+    { plain: 2, viaduct: 2 },
     makeEnv({
       skyTop: 0x5d9ed6,
       skyHorizon: 0xd6e7f1,
@@ -176,11 +186,12 @@ export const WORLDS: Record<WorldId, WorldDef> = {
       fogFar: 260,
       clouds: 0.8,
     }),
+    true,
   ),
   rainbow: W(
     'rainbow',
-    'plain',
-    { plain: 3, hills: 1 },
+    'hills',
+    { plain: 2, hills: 2, bridge: 2 },
     makeEnv({
       skyTop: 0x76869a,
       skyHorizon: 0xc9d1d9,
@@ -204,6 +215,15 @@ export const WORLDS: Record<WorldId, WorldDef> = {
 };
 
 /** Worlds that are reachable in the current build, in the order shown in the world row. */
-export const ENABLED_WORLDS: readonly WorldId[] = ['meadow', 'mountains', 'sea', 'city'];
+export const ENABLED_WORLDS: readonly WorldId[] = [
+  'meadow',
+  'mountains',
+  'sea',
+  'city',
+  'desert',
+  'jungle',
+  'harbor',
+  'rainbow',
+];
 
 export const START_WORLD: WorldId = 'meadow';

@@ -15,6 +15,7 @@ import {
 } from 'three';
 import type { EnvParams } from '../core/env';
 import { Rng } from '../core/rng';
+import { dotTexture } from './materials';
 
 const BOX = 80;
 const HEIGHT = 36;
@@ -89,6 +90,8 @@ export class Weather {
 
   constructor(scene: Scene) {
     const rng = new Rng(99);
+    const dot = dotTexture();
+    if (dot) for (const m of [this.snowMat, this.sandMat, this.flyMat]) m.map = dot;
     this.snow = new ParticleBox(1400, rng);
     this.snowPts = new Points(this.snow.geo, this.snowMat);
     this.rain = new ParticleBox(900, rng, 2);

@@ -19,18 +19,37 @@ export const MAT = {
   glow: new MeshBasicMaterial({ vertexColors: true }),
   rail: new MeshPhongMaterial({ color: 0xc9d0d8, specular: 0x9aa3ad, shininess: 70, flatShading: true }),
   railOn: new MeshBasicMaterial({ color: 0xffd23f }),
-  railOff: new MeshLambertMaterial({ color: 0x6f7680, flatShading: true }),
+  railOff: new MeshLambertMaterial({
+    color: 0x6f7680,
+    flatShading: true,
+    // Where both branches still overlap, the chosen (yellow) rails win.
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 2,
+  }),
   sleeper: new MeshLambertMaterial({ color: 0x7a6a58, flatShading: true }),
   wire: new MeshBasicMaterial({ color: 0x2b2622 }),
   water: new MeshPhongMaterial({ color: 0x3f9bd8, specular: 0xcfeaff, shininess: 90, flatShading: true }),
   ground: new MeshLambertMaterial({ color: 0x68a64c }),
-  patch: new MeshLambertMaterial({
-    vertexColors: true,
-    polygonOffset: true,
-    polygonOffsetFactor: -2,
-    polygonOffsetUnits: -2,
-  }),
+  /** Ground of the next world beside a turning branch; sits just above the ground plane. */
+  patch: new MeshLambertMaterial({ vertexColors: true }),
 };
+
+/** Soft round dot for particles (snow, sand, fireflies). */
+export function dotTexture(): CanvasTexture | null {
+  if (typeof document === 'undefined') return null;
+  const c = document.createElement('canvas');
+  c.width = c.height = 32;
+  const g = c.getContext('2d');
+  if (!g) return null;
+  const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.55, 'rgba(255,255,255,0.9)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = grad;
+  g.fillRect(0, 0, 32, 32);
+  return new CanvasTexture(c);
+}
 
 /** Subtle brightness noise so the endless ground plane does not look flat. */
 export function makeGroundTexture(): CanvasTexture | null {

@@ -1,6 +1,7 @@
 import './ui/styles.css';
 import { registerSW } from 'virtual:pwa-register';
 import { Game } from './game/game';
+import { isWorldId } from './core/types';
 
 const app = document.getElementById('app')!;
 const params = new URLSearchParams(location.search);
@@ -22,7 +23,12 @@ function hasWebGL(): boolean {
 if (!hasWebGL()) fallback();
 else {
   const seed = params.get('seed');
-  const game = new Game(app, { e2e: params.has('e2e'), ...(seed ? { seed: Number(seed) } : {}) });
+  const world = params.get('world');
+  const game = new Game(app, {
+    e2e: params.has('e2e'),
+    ...(seed ? { seed: Number(seed) } : {}),
+    ...(isWorldId(world) ? { world } : {}),
+  });
   game.start();
 }
 

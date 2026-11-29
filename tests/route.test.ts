@@ -157,3 +157,22 @@ describe('Route and junctions', () => {
     expect(stop!.s).toBeCloseTo(st.s0 + st.stationS!);
   });
 });
+
+describe('worlds by the water', () => {
+  it('always branches inland, away from the sea', () => {
+    for (const seed of [11, 12, 13, 14, 15, 16]) {
+      const visited = new Set<WorldId>(['meadow', 'mountains', 'city']);
+      const { route } = makeRoute({ seed }, visited);
+      // Enter the sea world, then check a few junctions in it.
+      route.setChoice('turn');
+      route.update(route.junctionS! + 0.01);
+      expect(route.world).toBe('sea');
+      const seaSide = route.last.spec.side;
+      for (let i = 0; i < 6; i++) {
+        expect(Math.sign(route.candidates!.turn!.spec.bias)).toBe(-seaSide);
+        expect(route.candidates!.straight.spec.side).toBe(seaSide);
+        route.update(route.junctionS! + 0.01);
+      }
+    }
+  });
+});

@@ -33,6 +33,8 @@ export interface PieceSpec {
   bias: number;
   /** Side of the overhead-line poles: 1 = right of travel, -1 = left. */
   poleSide: 1 | -1;
+  /** Side kept by the whole run through one world (where the sea or the harbour is). */
+  side: 1 | -1;
   features: PieceFeatures;
 }
 
@@ -99,10 +101,20 @@ export interface PlanInput {
   start: Pose;
   bias: number;
   poleSide?: 1 | -1;
+  side?: 1 | -1;
   rng: Rng;
 }
 
-export function planPiece({ id, world, kind, start, bias, poleSide = 1, rng }: PlanInput): PieceSpec {
+export function planPiece({
+  id,
+  world,
+  kind,
+  start,
+  bias,
+  poleSide = 1,
+  side = 1,
+  rng,
+}: PlanInput): PieceSpec {
   const prof = PROFILES[kind];
   const points: Vec3[] = [{ x: start.x, y: prof.heights[0] ?? 0, z: start.z }];
   let a = start.ang;
@@ -131,6 +143,7 @@ export function planPiece({ id, world, kind, start, bias, poleSide = 1, rng }: P
     end: { x, z, ang: a },
     bias,
     poleSide,
+    side,
     features: { ...prof.features },
   };
 }

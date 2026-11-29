@@ -238,20 +238,21 @@ export class Route {
     const world = last.spec.world;
 
     if (this.depotRequested) {
-      const depot = this.plan(world, 'depot', 0, 1, s0);
+      const depot = this.plan(world, 'depot', 0, 1, s0, last.spec.side);
       this.sinceStation.set(depot.spec.id, 0);
       this.candidates = { straight: depot, turn: null };
       this.opts.listener.added?.(depot, 'candidate');
       return;
     }
 
-    const sign = branchSign(last.spec.end.ang, this.rng);
+    // Along the sea or the harbour the branch always leaves inland.
+    const sign = WORLDS[world].water ? (-last.spec.side as 1 | -1) : branchSign(last.spec.end.ang, this.rng);
     const straightKind = this.kindFor(world, since);
-    const straight = this.plan(world, straightKind, 0, sign === 1 ? -1 : 1, s0);
+    const straight = this.plan(world, straightKind, 0, sign === 1 ? -1 : 1, s0, last.spec.side);
     this.sinceStation.set(straight.spec.id, straightKind === 'station' ? 0 : since + 1);
 
     const otherWorld = this.pickOtherWorld(world);
-    const turn = this.plan(otherWorld, WORLDS[otherWorld].signature, sign * BRANCH_BIAS, sign, s0);
+    const turn = this.plan(otherWorld, WORLDS[otherWorld].signature, sign * BRANCH_BIAS, sign, s0, sign);
     // Entering a new world: the next piece in it will be a station.
     this.sinceStation.set(turn.spec.id, this.opts.stations ? STATION_EVERY : 0);
 
@@ -261,7 +262,14 @@ export class Route {
     this.opts.listener.added?.(turn, 'candidate');
   }
 
-  private plan(world: WorldId, kind: PieceKind, bias: number, poleSide: 1 | -1, s0: number): Piece {
+  private plan(
+    world: WorldId,
+    kind: PieceKind,
+    bias: number,
+    poleSide: 1 | -1,
+    s0: number,
+    side: 1 | -1,
+  ): Piece {
     const id = this.nextId++;
     const spec = planPiece({
       id,
@@ -270,6 +278,7 @@ export class Route {
       start: { ...this.last.spec.end },
       bias,
       poleSide,
+      side,
       rng: this.rng.fork(id),
     });
     return makePiece(spec, s0);

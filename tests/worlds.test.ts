@@ -56,3 +56,29 @@ describe('WorldTransition', () => {
     expect(t.envAt(TRANSITION_LENGTH * 2).night).toBe(0);
   });
 });
+
+describe('every world builds valid track', () => {
+  it('plans each kind a world can produce with consistent features', async () => {
+    const { Route } = await import('../src/core/route');
+    for (const id of ALL_WORLDS) {
+      const route = new Route({
+        seed: 99,
+        startWorld: id,
+        worlds: ALL_WORLDS,
+        isVisited: () => true,
+        stations: true,
+      });
+      for (let i = 0; i < 25; i++) {
+        const p = route.last;
+        expect(p.spec.world === id || i > 0).toBe(true);
+        if (p.spec.kind === 'station') expect(p.stationS).toBeGreaterThan(40);
+        if (p.spec.kind === 'tunnel') expect(p.tunnel!.s1).toBeGreaterThan(p.tunnel!.s0);
+        if (p.spec.kind === 'viaduct')
+          expect(p.path.heightAt((p.viaduct!.s0 + p.viaduct!.s1) / 2)).toBeGreaterThan(5);
+        route.update(route.junctionS! + 0.01);
+      }
+      // Without taps the train stays in the world it started in.
+      expect(route.world).toBe(id);
+    }
+  });
+});

@@ -1,4 +1,14 @@
-import { BufferGeometry, Float32BufferAttribute, Mesh, Vector3 } from 'three';
+import {
+  BufferGeometry,
+  CanvasTexture,
+  DoubleSide,
+  Float32BufferAttribute,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  SRGBColorSpace,
+  Vector3,
+} from 'three';
 import { SYSTEM_HEIGHT } from '../core/catenary';
 import { inRange, type Piece } from '../core/path';
 import type { Rng } from '../core/rng';
@@ -277,3 +287,304 @@ export function buildTunnel(
 }
 
 export const inTunnel = (piece: Piece, s: number, margin = 0): boolean => inRange(piece.tunnel, s, margin);
+
+// ---------- stations ----------
+
+/** Platform top above the formation (just under the car floor). */
+export const PLATFORM_Y = 1.02;
+const PLATFORM_EDGE = 1.62;
+const PLATFORM_WIDTH = 4.6;
+export const PLATFORM_HALF = 23;
+
+export interface StationStyle {
+  platform: number;
+  roof: number;
+  column: number;
+  wall: number;
+}
+
+export interface StationInfo {
+  /** Side of the platform (1 = right of travel). */
+  side: 1 | -1;
+  /** Local arc length of the platform centre. */
+  centre: number;
+  /** World positions where passengers wait. */
+  waiting: Vector3[];
+  /** Where passengers leave the platform. */
+  exit: Vector3;
+}
+
+/** Platform with a roof, benches, lamps and the world's pictogram sign. */
+export function buildStation(
+  piece: Piece,
+  b: GeoBuilder,
+  glow: GeoBuilder,
+  style: StationStyle,
+  rng: Rng,
+): StationInfo | null {
+  if (piece.stationS === undefined) return null;
+  const side = (-piece.spec.poleSide || 1) as 1 | -1;
+  const c = piece.stationS;
+  const s0 = c - PLATFORM_HALF;
+  const s1 = c + PLATFORM_HALF;
+  const path = piece.path;
+  const inner = side * PLATFORM_EDGE;
+  const outer = side * (PLATFORM_EDGE + PLATFORM_WIDTH);
+  const prof = (a: number, bb: number, y0: number, y1: number): ProfilePoint[] => {
+    const r = Math.max(a, bb);
+    const l = Math.min(a, bb);
+    return [
+      [r, y0],
+      [r, y1],
+      [l, y1],
+      [l, y0],
+    ];
+  };
+  // Platform slab, edge with the yellow safety line, back wall.
+  b.triangles(
+    sweep(
+      path,
+      rectProfile(PLATFORM_WIDTH, PLATFORM_Y + 0.15, (inner + outer) / 2, (PLATFORM_Y - 0.15) / 2),
+      { s0, s1, step: 2 },
+    ),
+    style.platform,
+  );
+  b.triangles(
+    sweep(path, rectProfile(0.25, 0.03, side * (PLATFORM_EDGE + 0.35), PLATFORM_Y + 0.01), {
+      s0,
+      s1,
+      step: 2,
+    }),
+    0xffd23f,
+  );
+  // See-through railing at the back so the side camera still sees the passengers.
+  b.triangles(
+    sweep(path, prof(outer - side * 0.05, outer - side * 0.15, PLATFORM_Y + 1.0, PLATFORM_Y + 1.1), {
+      s0,
+      s1,
+      step: 2,
+    }),
+    style.column,
+  );
+  for (let s = s0; s <= s1 + 0.01; s += 3) {
+    const p = at(piece, s, outer - side * 0.1, PLATFORM_Y);
+    b.box(0.08, 1.05, 0.08, style.column, { x: p.x, y: p.y + 0.52, z: p.z });
+  }
+  // Roof on columns.
+  const roofY = PLATFORM_Y + 3.1;
+  b.triangles(
+    sweep(
+      path,
+      rectProfile(PLATFORM_WIDTH - 0.4, 0.22, side * (PLATFORM_EDGE + PLATFORM_WIDTH / 2 + 0.2), roofY),
+      {
+        s0: c - 15,
+        s1: c + 15,
+        step: 2,
+      },
+    ),
+    style.roof,
+  );
+  for (let s = c - 13; s <= c + 13.1; s += 6.5) {
+    const p = at(piece, s, side * (PLATFORM_EDGE + PLATFORM_WIDTH - 0.9), 0);
+    b.cyl(
+      0.12,
+      0.12,
+      roofY - PLATFORM_Y,
+      style.column,
+      { x: p.x, y: p.y + (PLATFORM_Y + roofY) / 2, z: p.z },
+      6,
+    );
+    glow.sphere(0.18, 0xfff1c4, { x: p.x, y: p.y + roofY - 0.25, z: p.z }, 6, 4);
+  }
+  // Benches.
+  for (const s of [c - 9, c + 3]) {
+    const p = at(piece, s, side * (PLATFORM_EDGE + PLATFORM_WIDTH - 1.0), PLATFORM_Y);
+    const ry = -path.headingAt(s);
+    b.box(2.2, 0.12, 0.6, 0x8a5a36, { x: p.x, y: p.y + 0.5, z: p.z, ry });
+    b.box(2.2, 0.5, 0.1, 0x8a5a36, {
+      ...xyzOf(at(piece, s, side * (PLATFORM_EDGE + PLATFORM_WIDTH - 0.75), PLATFORM_Y)),
+      y: p.y + 0.85,
+      ry,
+    });
+    b.box(0.1, 0.5, 0.5, 0x3a3f46, { x: p.x, y: p.y + 0.25, z: p.z, ry });
+  }
+  // Entrance pavilion at the far end.
+  const ex = at(piece, s1 - 3, side * (PLATFORM_EDGE + PLATFORM_WIDTH / 2), PLATFORM_Y);
+  b.box(4, 3, PLATFORM_WIDTH - 0.6, style.wall, {
+    x: ex.x,
+    y: ex.y + 1.5,
+    z: ex.z,
+    ry: -path.headingAt(s1 - 3),
+  });
+  b.box(4.4, 0.3, PLATFORM_WIDTH, style.roof, {
+    x: ex.x,
+    y: ex.y + 3.15,
+    z: ex.z,
+    ry: -path.headingAt(s1 - 3),
+  });
+  const door = at(piece, s1 - 5.05, side * (PLATFORM_EDGE + PLATFORM_WIDTH / 2), PLATFORM_Y);
+  b.box(0.1, 2.2, 1.6, 0x1d2633, { x: door.x, y: door.y + 1.1, z: door.z, ry: -path.headingAt(s1 - 5) });
+
+  const waiting: Vector3[] = [];
+  const n = rng.int(4, 7);
+  for (let i = 0; i < n; i++) {
+    const s = c + rng.range(-9, 9);
+    waiting.push(at(piece, s, side * (PLATFORM_EDGE + rng.range(1.3, 2.8)), PLATFORM_Y));
+  }
+  return {
+    side,
+    centre: c,
+    waiting,
+    exit: at(piece, s1 - 5.6, side * (PLATFORM_EDGE + PLATFORM_WIDTH / 2), PLATFORM_Y),
+  };
+}
+
+/** Pictogram sign hanging under the station roof, textured with the world's icon. */
+export function stationSign(piece: Piece, info: StationInfo, iconSvg: string): Mesh | null {
+  if (typeof document === 'undefined') return null;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 128;
+  const g = canvas.getContext('2d');
+  if (!g) return null;
+  g.fillStyle = '#1d2633';
+  g.fillRect(0, 0, 256, 128);
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  g.arc(128, 64, 56, 0, Math.PI * 2);
+  g.fill();
+  const tex = new CanvasTexture(canvas);
+  tex.colorSpace = SRGBColorSpace;
+  const img = new Image();
+  img.onload = () => {
+    g.drawImage(img, 128 - 44, 64 - 44, 88, 88);
+    tex.needsUpdate = true;
+  };
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(iconSvg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" '))}`;
+  const mat = new MeshBasicMaterial({ map: tex, side: DoubleSide });
+  const mesh = new Mesh(new PlaneGeometry(2.6, 1.3), mat);
+  const p = at(piece, info.centre - 2, info.side * (PLATFORM_EDGE + 1.3), PLATFORM_Y + 2.45);
+  mesh.position.copy(p);
+  mesh.rotation.y = -piece.path.headingAt(info.centre);
+  mesh.userData.dispose = () => {
+    mat.dispose();
+    tex.dispose();
+  };
+  return mesh;
+}
+
+// ---------- viaducts ----------
+
+export interface ViaductStyle {
+  stone: number;
+  arch: number;
+  parapet: number;
+}
+
+/** Arched viaduct: deck, parapets, piers and arches down to the ground. */
+export function buildViaduct(piece: Piece, b: GeoBuilder, style: ViaductStyle): void {
+  const r = piece.viaduct;
+  if (!r) return;
+  const path = piece.path;
+  b.triangles(
+    sweep(path, rectProfile(6, 0.9, 0, -0.5), { s0: r.s0 - 2, s1: r.s1 + 2, step: 1.5 }),
+    style.stone,
+  );
+  for (const side of [-1, 1]) {
+    b.triangles(
+      sweep(path, rectProfile(0.3, 0.7, side * 2.85, 0.2), { s0: r.s0, s1: r.s1, step: 1.5 }),
+      style.parapet,
+    );
+  }
+  const span = 11;
+  const n = Math.max(2, Math.round((r.s1 - r.s0) / span));
+  const step = (r.s1 - r.s0) / n;
+  const pierTop = (s: number) => path.heightAt(s) - 0.95;
+  for (let i = 0; i <= n; i++) {
+    const s = r.s0 + i * step;
+    const top = pierTop(s);
+    if (top < 0.4) continue;
+    const p = path.pointAt(s, v);
+    b.cyl(
+      1.5,
+      2.1,
+      top,
+      style.stone,
+      { x: p.x, y: top / 2, z: p.z, ry: -path.headingAt(s) + Math.PI / 4, sz: 2.2 },
+      4,
+    );
+    if (i < n) {
+      const sm = s + step / 2;
+      const topM = pierTop(sm);
+      const rad = step / 2 - 0.9;
+      if (topM > rad * 0.9 + 0.8) {
+        const m = path.pointAt(sm, v);
+        b.torus(
+          rad,
+          0.55,
+          style.arch,
+          { x: m.x, y: topM - rad - 0.1, z: m.z, ry: -path.headingAt(sm), sz: 4.6 },
+          Math.PI,
+          4,
+          12,
+        );
+        // Fill above the arch up to the deck.
+        if (topM - rad > 0.8)
+          b.box(step - 1.6, 0.9, 5.4, style.stone, {
+            x: m.x,
+            y: topM - 0.4,
+            z: m.z,
+            ry: -path.headingAt(sm),
+          });
+      }
+    }
+  }
+}
+
+// ---------- depot ----------
+
+/** Engine shed where the metro goes to sleep at the end of the day. */
+export function buildDepot(piece: Piece, b: GeoBuilder, glow: GeoBuilder): void {
+  if (piece.depotS === undefined) return;
+  const path = piece.path;
+  const c = piece.depotS;
+  const s0 = c - 26;
+  const s1 = Math.min(path.length, c + 6);
+  const hall: ProfilePoint[] = [
+    [5.5, -0.1],
+    [5.5, 7.5],
+    [4.2, 9.4],
+    [1.6, 10.4],
+    [-1.6, 10.4],
+    [-4.2, 9.4],
+    [-5.5, 7.5],
+    [-5.5, -0.1],
+  ];
+  b.triangles(sweep(path, [...hall].reverse(), { s0, s1, step: 2 }), 0xb8b0a2);
+  b.triangles(
+    sweep(
+      path,
+      hall.map(([x, y]) => [x * 1.04, y * 1.03 + 0.05] as const),
+      { s0, s1, step: 2 },
+    ),
+    0x8a4b3a,
+  );
+  // Brick front frame around the open gate.
+  const ry = -path.headingAt(s0);
+  for (const side of [-1, 1]) {
+    const p = at(piece, s0, side * 5.0, 0);
+    b.box(1.2, 10, 1.4, 0x9a4b3a, { x: p.x, y: p.y + 5, z: p.z, ry });
+  }
+  const top = at(piece, s0, 0, 0);
+  b.box(1.2, 1.6, 11.4, 0x9a4b3a, { x: top.x, y: top.y + 9.4, z: top.z, ry });
+  // Lamps inside and a buffer stop at the end.
+  for (let s = s0 + 4; s < s1 - 2; s += 7) {
+    const p = at(piece, s, 0, 8.9);
+    glow.sphere(0.35, 0xfff1c4, { x: p.x, y: p.y, z: p.z }, 8, 5);
+  }
+  const e = at(piece, s1 - 1, 0, 0);
+  b.box(1, 1.2, 3, 0xd8342b, { x: e.x, y: e.y + 0.9, z: e.z, ry: -path.headingAt(s1 - 1) });
+  b.box(1.02, 0.25, 3.02, 0xf7f9fb, { x: e.x, y: e.y + 1.2, z: e.z, ry: -path.headingAt(s1 - 1) });
+}
+
+const xyzOf = (p: Vector3) => ({ x: p.x, y: p.y, z: p.z });

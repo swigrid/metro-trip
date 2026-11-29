@@ -227,6 +227,8 @@ export interface TrainUpdate {
   time: number;
   /** 0..1 door opening. */
   doors: number;
+  /** Which side's doors open: 1 = right of travel, -1 = left. */
+  doorSide: number;
   night: number;
   /** Extra headlight brightness when inside a tunnel. */
   tunnel: number;
@@ -354,7 +356,7 @@ export class TrainModel {
     this.headlight.position.set(CAR_LENGTH / 2 + 0.5, 1.2, 0);
     this.headlight.target.position.set(CAR_LENGTH / 2 + 20, 0, 0);
     this.cars[0]!.group.add(this.headlight, this.headlight.target);
-    this.setDoors(0);
+    this.setDoors(0, 0);
   }
 
   get front(): Group {
@@ -366,14 +368,19 @@ export class TrainModel {
     this.flash = 1.2;
   }
 
-  private setDoors(open: number): void {
+  private setDoors(open: number, side: number): void {
     const o = clamp(open, 0, 1) * (LEAF_W * 0.92);
     for (const car of this.cars) {
       let k = 0;
       for (const dx of DOOR_X)
         for (const z of [-1, 1])
           for (const sgn of [-1, 1]) {
-            tA.set(dx + sgn * (LEAF_W / 2 + o), BODY_BOTTOM + LEAF_H / 2 + 0.02, z * (CAR_WIDTH / 2 + 0.035));
+            const oz = z === side ? o : 0;
+            tA.set(
+              dx + sgn * (LEAF_W / 2 + oz),
+              BODY_BOTTOM + LEAF_H / 2 + 0.02,
+              z * (CAR_WIDTH / 2 + 0.035),
+            );
             tM.compose(tA, tQ.identity(), tB.set(1, 1, 1));
             car.doors.setMatrixAt(k++, tM);
           }
@@ -400,7 +407,7 @@ export class TrainModel {
 
       if (car.pantograph) this.updatePantograph(car, car.pantograph, route, sc);
     }
-    this.setDoors(u.doors);
+    this.setDoors(u.doors, u.doorSide);
     this.windowMat.emissiveIntensity = u.night * 0.85 + u.tunnel * 0.5;
     if (this.flash > 0) this.flash = Math.max(0, this.flash - u.dt);
     const blink = this.flash > 0 && Math.floor(u.time * 12) % 2 === 0;
@@ -441,6 +448,24 @@ export class TrainModel {
     return out;
   }
 
+  /** World positions of the doorways on one side (at platform height) and the step into the car. */
+  doorways(side: number, platformY: number): { doors: Vector3[]; inside: Vector3[] } {
+    const doors: Vector3[] = [];
+    const inside: Vector3[] = [];
+    for (const car of this.cars) {
+      for (const dx of DOOR_X) {
+        const d = car.group.localToWorld(new Vector3(dx, 0, side * (CAR_WIDTH / 2 + 0.5)));
+        const inn = car.group.localToWorld(new Vector3(dx, 0, 0));
+        const base = route0Y(car.group.position.y);
+        d.y = base + platformY;
+        inn.y = base + platformY;
+        doors.push(d);
+        inside.push(inn.sub(d));
+      }
+    }
+    return { doors, inside };
+  }
+
   get pantographCount(): number {
     return this.cars.filter((c) => c.pantograph).length;
   }
@@ -454,5 +479,8 @@ export class TrainModel {
     for (const d of this.owned) d.dispose();
   }
 }
+
+/** Formation height under a car whose body origin is at `y`. */
+const route0Y = (y: number) => y - RAIL_TOP;
 
 export const TRAIN_COLOR_PREVIEW = (set: TrainSet): string => `#${new Color(set.body).getHexString()}`;
