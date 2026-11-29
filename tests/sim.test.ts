@@ -134,3 +134,34 @@ describe('PlaySession', () => {
     expect(s.remaining).toBe(Infinity);
   });
 });
+
+describe('heading home', () => {
+  it('reaches the depot and sleeps, even if it was pushed past the stop', async () => {
+    const { Route } = await import('../src/core/route');
+    for (const jump of [0, 400]) {
+      const route = new Route({
+        seed: 5,
+        startWorld: 'meadow',
+        worlds: ['meadow', 'sea'],
+        isVisited: () => false,
+        stations: true,
+      });
+      const sim = new TrainSim(40);
+      route.requestDepot();
+      let jumped = false;
+      for (let t = 0; t < 400 && !sim.asleep; t += 1 / 30) {
+        route.tryDepotNow(sim.s);
+        if (!jumped && jump && route.chain.at(-1)!.spec.kind === 'depot') {
+          for (let d = 0; d < jump; d += 5) route.update((sim.s += 5));
+          jumped = true;
+        }
+        sim.update(1 / 30, route.nextStop(sim.s - 9.75), 9.75);
+        route.update(sim.s);
+      }
+      expect(sim.asleep).toBe(true);
+      const depot = route.chain.at(-1)!;
+      expect(depot.spec.kind).toBe('depot');
+      expect(sim.s).toBeCloseTo(depot.s0 + depot.depotS! + 9.75, 1);
+    }
+  });
+});

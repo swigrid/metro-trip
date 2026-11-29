@@ -189,8 +189,10 @@ export class Route {
       const local = p.stationS ?? p.depotS;
       if (local === undefined) continue;
       const s = p.s0 + local;
-      if (s >= sFront - tolerance)
-        return { pieceId: p.spec.id, s, kind: p.depotS !== undefined ? 'depot' : 'station' };
+      // The depot is the end of the line: never let the train run past it.
+      const depot = p.depotS !== undefined;
+      if (depot || s >= sFront - tolerance)
+        return { pieceId: p.spec.id, s, kind: depot ? 'depot' : 'station' };
     }
     return null;
   }

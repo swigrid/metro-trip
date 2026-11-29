@@ -99,3 +99,68 @@ test('stops at a station, opens the doors and continues by itself', async ({ pag
   await expect.poll(phase, { timeout: 40_000 }).toBe('none');
   await expect.poll(async () => (await state(page)).speed, { timeout: 20_000 }).toBeGreaterThan(1);
 });
+
+type Debug = { __metro: { warp(m: number): void; endDay(): void } };
+const endDay = (page: Page) => page.evaluate(() => (window as unknown as Debug).__metro.endDay());
+const warp = (page: Page, m: number) => page.evaluate((d) => (window as unknown as Debug).__metro.warp(d), m);
+
+test('train picker changes the train and remembers it', async ({ page }) => {
+  await page.goto('./?e2e&nosw&seed=3');
+  await page.locator('.train-btn').tap();
+  await expect(page.locator('.picker')).toBeVisible();
+  await page.locator('.pick[data-train="red"]').tap();
+  await expect(page.locator('.picker')).toBeHidden();
+  await expect
+    .poll(async () => (await state(page)) as unknown as { train: string })
+    .toMatchObject({ train: 'red' });
+  await page.reload();
+  await expect.poll(async () => ((await state(page)) as unknown as { train: string }).train).toBe('red');
+});
+
+test('parent menu opens only after holding the corner for 3 s', async ({ page }) => {
+  await page.goto('./?e2e&nosw&seed=3');
+  const corner = page.locator('.parent-corner');
+  // A short tap does nothing.
+  await corner.dispatchEvent('pointerdown');
+  await page.waitForTimeout(500);
+  await corner.dispatchEvent('pointerup');
+  await page.waitForTimeout(3000);
+  await expect(page.locator('.parent')).toBeHidden();
+  // Holding for 3 s opens it and pauses the ride.
+  await corner.dispatchEvent('pointerdown');
+  await expect(page.locator('.parent')).toBeVisible({ timeout: 5000 });
+  await page.locator('[data-act="minutes"][data-v="30"]').click();
+  await expect(page.locator('[data-act="minutes"][data-v="30"]')).toHaveAttribute('aria-pressed', 'true');
+  const s1 = (await state(page)).s;
+  await page.waitForTimeout(1000);
+  expect((await state(page)).s).toBe(s1);
+  await page.locator('[data-act="close"]').click();
+  await expect(page.locator('.parent')).toBeHidden();
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('metro-na-vylete:v1') ?? '{}'));
+  expect(saved.settings.playMinutes).toBe(30);
+});
+
+test('at the end of the day the metro drives to the depot and goes to sleep', async ({ page }) => {
+  test.setTimeout(150_000);
+  await page.goto('./?e2e&nosw&seed=5');
+  await expect.poll(async () => (await state(page)).speed, { timeout: 30_000 }).toBeGreaterThan(4);
+  await endDay(page);
+  // Skip ahead along the line; the depot comes within the next two pieces.
+  for (let i = 0; i < 4; i++) {
+    await page.waitForTimeout(1500);
+    const st = (await state(page)) as unknown as { session: string };
+    if (st.session === 'asleep') break;
+    await warp(page, 120);
+  }
+  await expect
+    .poll(async () => ((await state(page)) as unknown as { session: string }).session, { timeout: 90_000 })
+    .toBe('asleep');
+  await expect(page.locator('.sleep.on')).toBeVisible({ timeout: 10_000 });
+  await expect(page.locator('.stopgo')).toBeHidden();
+  // The parent starts a new day from the menu.
+  await page.locator('.parent-corner').dispatchEvent('pointerdown');
+  await expect(page.locator('.parent')).toBeVisible({ timeout: 5000 });
+  await page.locator('[data-act="newday"]').click();
+  await expect(page.locator('.sleep')).toBeHidden();
+  await expect.poll(async () => (await state(page)).speed, { timeout: 30_000 }).toBeGreaterThan(2);
+});
