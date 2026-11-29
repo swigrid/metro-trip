@@ -94,6 +94,12 @@ const DEFAULT_MOTION: Partial<Record<TapKind, Motion>> = {
 };
 
 const ray = new Raycaster();
+
+/** Only objects that are actually visible can be tapped (pieces build hidden). */
+const isShown = (o: Object3D): boolean => {
+  for (let p: Object3D | null = o; p; p = p.parent) if (!p.visible) return false;
+  return true;
+};
 const tmp = new Vector3();
 
 export class TapRegistry {
@@ -128,13 +134,14 @@ export class TapRegistry {
    * tappable within a generous screen distance (small hands are imprecise).
    */
   pick(clientX: number, clientY: number, rect: DOMRect, camera: Camera): Tappable | null {
+    const shown = this.list.filter((t) => isShown(t.obj));
     const ndc = new Vector2(
       ((clientX - rect.left) / rect.width) * 2 - 1,
       -((clientY - rect.top) / rect.height) * 2 + 1,
     );
     ray.setFromCamera(ndc, camera);
     const hits = ray.intersectObjects(
-      this.list.map((t) => t.obj),
+      shown.map((t) => t.obj),
       true,
     );
     for (const h of hits) {
@@ -145,7 +152,7 @@ export class TapRegistry {
     let best: Tappable | null = null;
     let bestD = Infinity;
     const camPos = camera.getWorldPosition(new Vector3());
-    for (const tp of this.list) {
+    for (const tp of shown) {
       tp.obj.getWorldPosition(tmp);
       const dist = tmp.distanceTo(camPos);
       if (dist > 160) continue;

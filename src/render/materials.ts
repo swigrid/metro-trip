@@ -35,6 +35,30 @@ export const MAT = {
   patch: new MeshLambertMaterial({ vertexColors: true }),
 };
 
+/** Shared clock for animated materials (seconds). */
+export const MAT_TIME = { value: 0 };
+
+// Gentle moving ripples on all water (sea, rivers, harbour), cheap enough for an iPad.
+MAT.water.onBeforeCompile = (shader) => {
+  shader.uniforms.uTime = MAT_TIME;
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
+    .replace(
+      '#include <worldpos_vertex>',
+      '#include <worldpos_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;',
+    );
+  shader.fragmentShader = shader.fragmentShader
+    .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;\nuniform float uTime;')
+    .replace(
+      '#include <color_fragment>',
+      `#include <color_fragment>
+      float rip = sin(vWPos.x * 0.35 + uTime * 1.3) * sin(vWPos.z * 0.29 - uTime * 0.9)
+                + 0.5 * sin((vWPos.x + vWPos.z) * 0.9 + uTime * 2.1);
+      diffuseColor.rgb *= 0.9 + 0.08 * rip;
+      diffuseColor.rgb += vec3(0.08) * smoothstep(1.15, 1.45, rip);`,
+    );
+};
+
 /** Soft round dot for particles (snow, sand, fireflies). */
 export function dotTexture(): CanvasTexture | null {
   if (typeof document === 'undefined') return null;

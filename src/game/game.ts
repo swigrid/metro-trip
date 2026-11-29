@@ -23,7 +23,7 @@ import { WorldTransition } from '../core/transition';
 import type { WorldId } from '../core/types';
 import { ENABLED_WORLDS, START_WORLD } from '../core/worlds';
 import { CameraRig, type CamMode } from '../render/cameraRig';
-import { makeGroundTexture, MAT } from '../render/materials';
+import { makeGroundTexture, MAT, MAT_TIME } from '../render/materials';
 import { PieceView } from '../render/pieceView';
 import { Sky } from '../render/sky';
 import { Sparks } from '../render/sparks';
@@ -223,8 +223,10 @@ export class Game {
     this.renderer.domElement.addEventListener('pointerdown', (e) => this.onPointer(e));
     window.addEventListener('resize', () => this.resize());
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this.audio.suspend();
-      else {
+      if (document.hidden) {
+        this.audio.suspend();
+        this.wakeLock = null;
+      } else {
         this.audio.resume();
         this.timer.reset();
       }
@@ -262,6 +264,8 @@ export class Game {
       remaining: this.session.remaining,
       asleep: this.session.state === 'asleep',
       recorded: await this.recordings.list(),
+      fps: Math.round(this.fps),
+      pixelRatio: this.pixelRatio,
     };
   }
 
@@ -287,9 +291,30 @@ export class Game {
     this.picker.setVisible(true);
     this.buildRoute(Math.floor(Math.random() * 1e9), this.transition.world);
     this.hud.setStopped(false);
+    void this.keepAwake(true);
+  }
+
+  /** Keep the iPad screen awake while the metro rides (released when it sleeps). */
+  private wakeLock: { release(): Promise<void> } | null = null;
+
+  private async keepAwake(on: boolean): Promise<void> {
+    const nav = navigator as Navigator & {
+      wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> };
+    };
+    try {
+      if (on && !this.wakeLock && nav.wakeLock && document.visibilityState === 'visible')
+        this.wakeLock = await nav.wakeLock.request('screen');
+      if (!on && this.wakeLock) {
+        await this.wakeLock.release();
+        this.wakeLock = null;
+      }
+    } catch {
+      this.wakeLock = null;
+    }
   }
 
   private fallAsleep(): void {
+    void this.keepAwake(false);
     this.session.sleep();
     this.asleepFor = 0;
     this.hud.root.classList.add('asleep');
@@ -327,6 +352,8 @@ export class Game {
     });
     ready = true;
     for (const [p, role] of pending) this.addView(p, role);
+    // Everything at the start is built right away (behind the first frame).
+    for (const v of this.views.values()) v.finish();
     this.sim.reset(40);
     this.transition.reset(startWorld);
     this.save.visit(startWorld);
@@ -365,6 +392,7 @@ export class Game {
   // ---------- input ----------
 
   private unlockAudio(): void {
+    if (this.session.state !== 'asleep') void this.keepAwake(true);
     this.audio.unlock();
     if (this.audio.ready) this.hud.soundReady();
   }
@@ -586,7 +614,9 @@ export class Game {
     this.weather.update(env, this.camera.position, front, this.route.headingAt(sFront), dt);
     this.sparks.update(dt, this.train.contactPoint(0, this.route, sFront, tmpV), env.night, this.sim.speed);
     this.taps.update(dt, this.time);
+    MAT_TIME.value = this.time;
     this.fx.update(dt);
+    this.buildPending();
     for (const v of this.views.values()) v.update(dt, this.time);
     this.updateSwitch(dt);
     this.audio.update(dt, this.sim.speed, this.transition.world, this.weather.rainNow, tunnelFront);
@@ -616,6 +646,21 @@ export class Game {
       selected: this.route.choice === b,
     });
     this.hud.showJunction({ left: make(sides.left), right: make(sides.right) });
+  }
+
+  /**
+   * Build new track pieces a little at a time so a junction never causes a
+   * stutter. New pieces start far ahead, so a few frames of delay are invisible.
+   */
+  private buildPending(): void {
+    const start = performance.now();
+    for (const v of this.views.values()) {
+      if (v.ready) continue;
+      // The piece the train is about to enter must be complete.
+      const urgent = v.piece.s0 - this.sim.s < 40;
+      while (!v.step()) if (!urgent && performance.now() - start > 5) return;
+      if (performance.now() - start > 5) return;
+    }
   }
 
   /** Keep one switch view at the upcoming junction. */
