@@ -1,0 +1,153 @@
+import { CatmullRomCurve3, Vector3 } from 'three';
+import type { Vec3 } from './math';
+import type { IndexRange, PieceSpec } from './trackPlan';
+
+/** Arc-length step of the resampled path (metres). */
+const DS = 0.5;
+const FINE_PER_SEGMENT = 48;
+
+export interface Range {
+  s0: number;
+  s1: number;
+}
+
+/**
+ * Smooth centripetal Catmull-Rom path through the control points of a piece,
+ * resampled at a fixed arc-length step so lookups by distance are O(1).
+ */
+export class PiecePath {
+  readonly length: number;
+  private readonly xs: Float32Array;
+  private readonly ys: Float32Array;
+  private readonly zs: Float32Array;
+  private readonly n: number;
+  /** Arc length at each control point. */
+  readonly controlS: number[];
+
+  constructor(points: readonly Vec3[]) {
+    const curve = new CatmullRomCurve3(
+      points.map((p) => new Vector3(p.x, p.y, p.z)),
+      false,
+      'centripetal',
+    );
+    const segs = points.length - 1;
+    const fineN = segs * FINE_PER_SEGMENT;
+    const fine: Vector3[] = [];
+    const fineS: number[] = [0];
+    for (let i = 0; i <= fineN; i++) fine.push(curve.getPoint(i / fineN));
+    for (let i = 1; i <= fineN; i++) fineS.push(fineS[i - 1]! + fine[i]!.distanceTo(fine[i - 1]!));
+    this.length = fineS[fineN]!;
+    this.controlS = Array.from({ length: points.length }, (_, i) => fineS[i * FINE_PER_SEGMENT]!);
+
+    this.n = Math.max(2, Math.ceil(this.length / DS) + 1);
+    this.xs = new Float32Array(this.n);
+    this.ys = new Float32Array(this.n);
+    this.zs = new Float32Array(this.n);
+    let j = 0;
+    for (let k = 0; k < this.n; k++) {
+      const s = Math.min(this.length, (k * this.length) / (this.n - 1));
+      while (j < fineN - 1 && fineS[j + 1]! < s) j++;
+      const span = fineS[j + 1]! - fineS[j]!;
+      const t = span > 1e-9 ? (s - fineS[j]!) / span : 0;
+      const a = fine[j]!;
+      const b = fine[j + 1]!;
+      this.xs[k] = a.x + (b.x - a.x) * t;
+      this.ys[k] = a.y + (b.y - a.y) * t;
+      this.zs[k] = a.z + (b.z - a.z) * t;
+    }
+  }
+
+  private locate(s: number): [number, number] {
+    const f = (Math.max(0, Math.min(this.length, s)) / this.length) * (this.n - 1);
+    const i = Math.min(this.n - 2, Math.floor(f));
+    return [i, f - i];
+  }
+
+  /** Point at arc length `s` (clamped to the piece). */
+  pointAt(s: number, out = new Vector3()): Vector3 {
+    const [i, t] = this.locate(s);
+    return out.set(
+      this.xs[i]! + (this.xs[i + 1]! - this.xs[i]!) * t,
+      this.ys[i]! + (this.ys[i + 1]! - this.ys[i]!) * t,
+      this.zs[i]! + (this.zs[i + 1]! - this.zs[i]!) * t,
+    );
+  }
+
+  /** Unit tangent at arc length `s`, including the vertical slope. */
+  tangentAt(s: number, out = new Vector3()): Vector3 {
+    const [i] = this.locate(s);
+    return out
+      .set(this.xs[i + 1]! - this.xs[i]!, this.ys[i + 1]! - this.ys[i]!, this.zs[i + 1]! - this.zs[i]!)
+      .normalize();
+  }
+
+  /** Horizontal heading at `s`, matching Pose.ang (direction (cos, 0, sin)). */
+  headingAt(s: number): number {
+    const [i] = this.locate(s);
+    return Math.atan2(this.zs[i + 1]! - this.zs[i]!, this.xs[i + 1]! - this.xs[i]!);
+  }
+
+  /** Unit vector pointing to the right of the direction of travel (XZ plane). */
+  rightAt(s: number, out = new Vector3()): Vector3 {
+    const h = this.headingAt(s);
+    return out.set(-Math.sin(h), 0, Math.cos(h));
+  }
+
+  heightAt(s: number): number {
+    const [i, t] = this.locate(s);
+    return this.ys[i]! + (this.ys[i + 1]! - this.ys[i]!) * t;
+  }
+
+  /** Convert a control-index range (see PieceFeatures) to an arc-length range. */
+  range(r: IndexRange): Range {
+    return { s0: this.indexToS(r[0]), s1: this.indexToS(r[1]) };
+  }
+
+  indexToS(index: number): number {
+    const i = Math.max(0, Math.min(this.controlS.length - 1, index));
+    const i0 = Math.floor(i);
+    const i1 = Math.min(this.controlS.length - 1, i0 + 1);
+    return this.controlS[i0]! + (this.controlS[i1]! - this.controlS[i0]!) * (i - i0);
+  }
+
+  /** Distance from a world point to the closest sample of the path (XZ plane). */
+  distanceXZ(x: number, z: number, stride = 4): number {
+    let best = Infinity;
+    for (let k = 0; k < this.n; k += stride) {
+      const dx = this.xs[k]! - x;
+      const dz = this.zs[k]! - z;
+      const d = dx * dx + dz * dz;
+      if (d < best) best = d;
+    }
+    return Math.sqrt(best);
+  }
+}
+
+/** A planned piece together with its path and resolved feature ranges. */
+export interface Piece {
+  spec: PieceSpec;
+  path: PiecePath;
+  /** Route distance where this piece starts. */
+  s0: number;
+  bridge?: Range;
+  viaduct?: Range;
+  tunnel?: Range;
+  /** Route-local arc length of the platform centre. */
+  stationS?: number;
+  depotS?: number;
+}
+
+export function makePiece(spec: PieceSpec, s0: number): Piece {
+  const path = new PiecePath(spec.points);
+  const f = spec.features;
+  const piece: Piece = { spec, path, s0 };
+  if (f.bridge) piece.bridge = path.range(f.bridge);
+  if (f.viaduct) piece.viaduct = path.range(f.viaduct);
+  if (f.tunnel) piece.tunnel = path.range(f.tunnel);
+  if (f.station !== undefined) piece.stationS = path.indexToS(f.station);
+  if (f.depot !== undefined) piece.depotS = path.indexToS(f.depot);
+  return piece;
+}
+
+export const inRange = (r: Range | undefined, s: number, margin = 0): boolean =>
+  !!r && s >= r.s0 - margin && s <= r.s1 + margin;

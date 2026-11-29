@@ -1,0 +1,20 @@
+export const ALL_WORLDS = [
+  'meadow',
+  'mountains',
+  'sea',
+  'city',
+  'desert',
+  'jungle',
+  'harbor',
+  'rainbow',
+] as const;
+export type WorldId = (typeof ALL_WORLDS)[number];
+
+export const isWorldId = (v: unknown): v is WorldId =>
+  typeof v === 'string' && (ALL_WORLDS as readonly string[]).includes(v);
+
+/**
+ * Shape of a track piece. Every piece starts and ends at ground level so any
+ * piece can follow any other one.
+ */
+export type PieceKind = 'plain' | 'hills' | 'bridge' | 'viaduct' | 'tunnel' | 'station' | 'depot';

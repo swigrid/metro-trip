@@ -1,0 +1,10 @@
+node_modules/
+dist/
+dev-dist/
+coverage/
+test-results/
+playwright-report/
+blob-report/
+.DS_Store
+*.log
+.claude/settings.local.json

@@ -1,0 +1,277 @@
+import { Vector3 } from 'three';
+import { makePiece, type Piece } from './path';
+import { Rng } from './rng';
+import { BRANCH_BIAS, branchSign, planPiece } from './trackPlan';
+import type { PieceKind, WorldId } from './types';
+import { WORLDS } from './worlds';
+
+export type Branch = 'straight' | 'turn';
+
+export interface Candidates {
+  /** Continues in the current world; taken when nobody taps. */
+  straight: Piece;
+  /** Leads into another world; null when heading home to the depot. */
+  turn: Piece | null;
+}
+
+export interface RouteListener {
+  added?(piece: Piece, role: 'chain' | 'candidate'): void;
+  removed?(piece: Piece): void;
+  committed?(taken: Piece, fromWorld: WorldId, branch: Branch): void;
+}
+
+export interface RouteOptions {
+  seed: number;
+  startWorld: WorldId;
+  worlds: readonly WorldId[];
+  /** Returns true when the world was already discovered (unvisited worlds are preferred). */
+  isVisited: (w: WorldId) => boolean;
+  /** Generate stations (one right after entering a world, then about every third piece). */
+  stations?: boolean;
+  /** How many committed pieces stay alive behind the train. */
+  keep?: number;
+  listener?: RouteListener;
+}
+
+export interface StopPoint {
+  pieceId: number;
+  /** Route distance of the platform centre / depot stop. */
+  s: number;
+  kind: 'station' | 'depot';
+}
+
+const STATION_EVERY = 3;
+
+/**
+ * The endless track: a short chain of committed pieces followed by the two
+ * candidates of the upcoming junction. Rendering subscribes via the listener.
+ */
+export class Route {
+  readonly chain: Piece[] = [];
+  candidates: Candidates | null = null;
+  choice: Branch = 'straight';
+  junctionsPassed = 0;
+
+  private readonly rng: Rng;
+  private readonly opts: Required<Omit<RouteOptions, 'listener'>> & { listener: RouteListener };
+  private nextId = 1;
+  private depotRequested = false;
+  /** Pieces since the last station, as it will be after each candidate is taken. */
+  private readonly sinceStation = new Map<number, number>();
+
+  constructor(options: RouteOptions) {
+    this.opts = { stations: false, keep: 3, listener: {}, ...options };
+    this.rng = new Rng(options.seed);
+    const first = makePiece(
+      planPiece({
+        id: this.nextId++,
+        world: options.startWorld,
+        kind: 'plain',
+        start: { x: 0, z: 0, ang: 0 },
+        bias: 0,
+        rng: this.rng.fork(0),
+      }),
+      0,
+    );
+    this.sinceStation.set(first.spec.id, this.opts.stations ? STATION_EVERY : 0);
+    this.chain.push(first);
+    this.opts.listener.added?.(first, 'chain');
+    this.buildCandidates();
+  }
+
+  get last(): Piece {
+    return this.chain[this.chain.length - 1]!;
+  }
+
+  get world(): WorldId {
+    return this.last.spec.world;
+  }
+
+  /** Route distance of the upcoming junction, or null when the route ends (depot). */
+  get junctionS(): number | null {
+    return this.candidates ? this.last.s0 + this.last.path.length : null;
+  }
+
+  get endS(): number {
+    const c = this.chosenCandidate();
+    return c ? c.s0 + c.path.length : this.last.s0 + this.last.path.length;
+  }
+
+  /** True when the upcoming junction offers a choice (not on the way to the depot). */
+  get hasChoice(): boolean {
+    return !!this.candidates?.turn;
+  }
+
+  chosenCandidate(): Piece | null {
+    if (!this.candidates) return null;
+    return this.choice === 'turn' && this.candidates.turn ? this.candidates.turn : this.candidates.straight;
+  }
+
+  setChoice(branch: Branch): boolean {
+    if (!this.candidates?.turn && branch === 'turn') return false;
+    if (this.choice === branch) return false;
+    this.choice = branch;
+    return true;
+  }
+
+  /** Ask the route to lead to the depot; it takes effect at the next junction that is far enough. */
+  requestDepot(): void {
+    this.depotRequested = true;
+  }
+
+  /** Replace the candidates with the depot right away if the train is still far from the junction. */
+  tryDepotNow(sFront: number, minDistance = 90): boolean {
+    const j = this.junctionS;
+    if (!this.depotRequested || j === null || !this.candidates?.turn) return false;
+    if (j - sFront < minDistance) return false;
+    this.dropCandidates();
+    this.buildCandidates();
+    return true;
+  }
+
+  /** Advance bookkeeping for the train front at route distance `sFront`. */
+  update(sFront: number): Piece | null {
+    const j = this.junctionS;
+    if (j === null || sFront < j) return null;
+    return this.commit();
+  }
+
+  commit(): Piece {
+    const c = this.candidates;
+    if (!c) throw new Error('No junction to commit');
+    const branch: Branch = this.choice === 'turn' && c.turn ? 'turn' : 'straight';
+    const take = branch === 'turn' ? c.turn! : c.straight;
+    const drop = branch === 'turn' ? c.straight : c.turn;
+    const fromWorld = this.world;
+    if (drop) this.removePiece(drop);
+    this.chain.push(take);
+    this.junctionsPassed++;
+    while (this.chain.length > this.opts.keep) this.removePiece(this.chain.shift()!);
+    this.candidates = null;
+    this.choice = 'straight';
+    this.opts.listener.committed?.(take, fromWorld, branch);
+    if (take.spec.kind !== 'depot') this.buildCandidates();
+    return take;
+  }
+
+  /** Find the piece under route distance `s` (chain first, then the chosen candidate). */
+  locate(s: number): { piece: Piece; local: number } {
+    for (let i = this.chain.length - 1; i >= 0; i--) {
+      const p = this.chain[i]!;
+      if (s >= p.s0) {
+        const end = p.s0 + p.path.length;
+        if (s <= end || i < this.chain.length - 1) return { piece: p, local: Math.min(s, end) - p.s0 };
+        const cand = this.chosenCandidate();
+        if (!cand) return { piece: p, local: p.path.length };
+        return { piece: cand, local: Math.min(s - cand.s0, cand.path.length) };
+      }
+    }
+    const first = this.chain[0]!;
+    return { piece: first, local: 0 };
+  }
+
+  pointAt(s: number, out = new Vector3()): Vector3 {
+    const { piece, local } = this.locate(s);
+    return piece.path.pointAt(local, out);
+  }
+
+  headingAt(s: number): number {
+    const { piece, local } = this.locate(s);
+    return piece.path.headingAt(local);
+  }
+
+  /** Next station or depot stop at or ahead of `sFront - tolerance`. */
+  nextStop(sFront: number, tolerance = 1): StopPoint | null {
+    const pieces = [...this.chain];
+    const cand = this.chosenCandidate();
+    if (cand) pieces.push(cand);
+    for (const p of pieces) {
+      const local = p.stationS ?? p.depotS;
+      if (local === undefined) continue;
+      const s = p.s0 + local;
+      if (s >= sFront - tolerance)
+        return { pieceId: p.spec.id, s, kind: p.depotS !== undefined ? 'depot' : 'station' };
+    }
+    return null;
+  }
+
+  /** All live pieces (chain and candidates). */
+  allPieces(): Piece[] {
+    const out = [...this.chain];
+    if (this.candidates) {
+      out.push(this.candidates.straight);
+      if (this.candidates.turn) out.push(this.candidates.turn);
+    }
+    return out;
+  }
+
+  private removePiece(p: Piece): void {
+    this.sinceStation.delete(p.spec.id);
+    this.opts.listener.removed?.(p);
+  }
+
+  private dropCandidates(): void {
+    if (!this.candidates) return;
+    this.removePiece(this.candidates.straight);
+    if (this.candidates.turn) this.removePiece(this.candidates.turn);
+    this.candidates = null;
+    this.choice = 'straight';
+  }
+
+  /** Pick the world behind the turning branch, preferring undiscovered worlds. */
+  pickOtherWorld(current: WorldId): WorldId {
+    const others = this.opts.worlds.filter((w) => w !== current);
+    const unseen = others.filter((w) => !this.opts.isVisited(w));
+    return this.rng.pick(unseen.length ? unseen : others);
+  }
+
+  private kindFor(world: WorldId, since: number): PieceKind {
+    if (this.opts.stations && since >= STATION_EVERY) return 'station';
+    const entries = Object.entries(WORLDS[world].kinds) as [PieceKind, number][];
+    return this.rng.weighted(entries.filter(([k]) => this.opts.stations || k !== 'station'));
+  }
+
+  private buildCandidates(): void {
+    const last = this.last;
+    const s0 = last.s0 + last.path.length;
+    const since = this.sinceStation.get(last.spec.id) ?? 0;
+    const world = last.spec.world;
+
+    if (this.depotRequested) {
+      const depot = this.plan(world, 'depot', 0, 1, s0);
+      this.sinceStation.set(depot.spec.id, 0);
+      this.candidates = { straight: depot, turn: null };
+      this.opts.listener.added?.(depot, 'candidate');
+      return;
+    }
+
+    const sign = branchSign(last.spec.end.ang, this.rng);
+    const straightKind = this.kindFor(world, since);
+    const straight = this.plan(world, straightKind, 0, sign === 1 ? -1 : 1, s0);
+    this.sinceStation.set(straight.spec.id, straightKind === 'station' ? 0 : since + 1);
+
+    const otherWorld = this.pickOtherWorld(world);
+    const turn = this.plan(otherWorld, WORLDS[otherWorld].signature, sign * BRANCH_BIAS, sign, s0);
+    // Entering a new world: the next piece in it will be a station.
+    this.sinceStation.set(turn.spec.id, this.opts.stations ? STATION_EVERY : 0);
+
+    this.candidates = { straight, turn };
+    this.choice = 'straight';
+    this.opts.listener.added?.(straight, 'candidate');
+    this.opts.listener.added?.(turn, 'candidate');
+  }
+
+  private plan(world: WorldId, kind: PieceKind, bias: number, poleSide: 1 | -1, s0: number): Piece {
+    const id = this.nextId++;
+    const spec = planPiece({
+      id,
+      world,
+      kind,
+      start: { ...this.last.spec.end },
+      bias,
+      poleSide,
+      rng: this.rng.fork(id),
+    });
+    return makePiece(spec, s0);
+  }
+}
