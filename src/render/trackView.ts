@@ -39,6 +39,12 @@ export interface TrackMeshes {
   wires: Mesh;
 }
 
+/** Extent of the depot hall around the depot stop (local arc lengths). */
+export const depotHall = (piece: Piece): { s0: number; s1: number } | null =>
+  piece.depotS === undefined
+    ? null
+    : { s0: piece.depotS - 28, s1: Math.min(piece.path.length - 1, piece.depotS + 20) };
+
 /** Height of the contact wire above the formation at local `s`. */
 export const contactY = (piece: Piece, s: number): number => RAIL_TOP + wireHeightAt(piece, s);
 
@@ -180,10 +186,17 @@ export function buildCatenary(piece: Piece, b: GeoBuilder, opts: { tunnelCeiling
   const A = new Vector3();
   const B = new Vector3();
 
+  const hall = depotHall(piece);
   for (const s of supportPositions(L)) {
-    if (s > L - 0.5 && piece.spec.kind === 'depot') continue;
     const yc = contactY(piece, s);
     const latC = staggerAt(L, s);
+    if (hall && s > hall.s0 - 2) {
+      // Inside the depot the wire hangs from the roof trusses.
+      if (s > hall.s1) continue;
+      b.rod(at(piece, s, latC, 10.1, A), at(piece, s, latC, yc + 0.05, B), 0.05, CLAMP);
+      b.rod(at(piece, s, latC, yc + 0.55, A), at(piece, s, latC, yc + 0.2, B), 0.11, INSULATOR);
+      continue;
+    }
     if (inRange(piece.tunnel, s, 2)) {
       // Ceiling hanger with an insulator.
       b.rod(at(piece, s, latC, opts.tunnelCeiling, A), at(piece, s, latC, yc + 0.05, B), 0.05, CLAMP);

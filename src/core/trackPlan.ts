@@ -87,7 +87,7 @@ export const PROFILES: Record<PieceKind, KindProfile> = {
     heights: [0, 0, 0, 0, 0, 0, 0],
     straight: [1, 6],
     curvature: 0.2,
-    features: { depot: 5.2 },
+    features: { depot: 4.2 },
   },
 };
 

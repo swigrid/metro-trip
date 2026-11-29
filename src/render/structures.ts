@@ -15,7 +15,7 @@ import type { Rng } from '../core/rng';
 import type { GeoBuilder } from './kit';
 import { MAT } from './materials';
 import { rectProfile, sweep, type ProfilePoint } from './sweep';
-import { contactY } from './trackView';
+import { contactY, depotHall } from './trackView';
 
 export const TUNNEL_CEILING = 5.9;
 
@@ -545,11 +545,10 @@ export function buildViaduct(piece: Piece, b: GeoBuilder, style: ViaductStyle): 
 
 /** Engine shed where the metro goes to sleep at the end of the day. */
 export function buildDepot(piece: Piece, b: GeoBuilder, glow: GeoBuilder): void {
-  if (piece.depotS === undefined) return;
+  const hallRange = depotHall(piece);
+  if (!hallRange) return;
   const path = piece.path;
-  const c = piece.depotS;
-  const s0 = c - 26;
-  const s1 = Math.min(path.length, c + 6);
+  const { s0, s1 } = hallRange;
   const hall: ProfilePoint[] = [
     [5.5, -0.1],
     [5.5, 7.5],
@@ -560,16 +559,27 @@ export function buildDepot(piece: Piece, b: GeoBuilder, glow: GeoBuilder): void 
     [-5.5, 7.5],
     [-5.5, -0.1],
   ];
-  b.triangles(sweep(path, [...hall].reverse(), { s0, s1, step: 2 }), 0xb8b0a2);
-  b.triangles(
-    sweep(
-      path,
-      hall.map(([x, y]) => [x * 1.04, y * 1.03 + 0.05] as const),
-      { s0, s1, step: 2 },
-    ),
-    0x8a4b3a,
+  b.triangles(sweep(path, [...hall].reverse(), { s0, s1, step: 2 }), 0xc8c0b2);
+  const roof = hall.map(([x, y]) => [x * 1.04, y * 1.03 + 0.05] as const);
+  b.triangles(sweep(path, roof, { s0, s1, step: 2 }), 0x8a4b3a);
+  // Back wall (a fan over the hall profile) with a round window.
+  const centre = at(piece, s1, 0, 4).toArray();
+  const ring = roof.map(([x, y]) => at(piece, s1, x, y).toArray());
+  const tris: number[] = [];
+  for (let k = 0; k < ring.length - 1; k++) {
+    tris.push(...centre, ...ring[k]!, ...ring[k + 1]!, ...centre, ...ring[k + 1]!, ...ring[k]!);
+  }
+  b.triangles(tris, 0x9a4b3a);
+  const win = at(piece, s1 - 0.15, 0, 7.4);
+  glow.cyl(
+    1.1,
+    1.1,
+    0.1,
+    0xffe6a8,
+    { x: win.x, y: win.y, z: win.z, rz: Math.PI / 2, ry: -path.headingAt(s1) },
+    12,
   );
-  // Brick front frame around the open gate.
+  // Brick frame around the open gate.
   const ry = -path.headingAt(s0);
   for (const side of [-1, 1]) {
     const p = at(piece, s0, side * 5.0, 0);
@@ -577,14 +587,14 @@ export function buildDepot(piece: Piece, b: GeoBuilder, glow: GeoBuilder): void 
   }
   const top = at(piece, s0, 0, 0);
   b.box(1.2, 1.6, 11.4, 0x9a4b3a, { x: top.x, y: top.y + 9.4, z: top.z, ry });
-  // Lamps inside and a buffer stop at the end.
+  // Lamps under the roof and a buffer stop at the end of the track.
   for (let s = s0 + 4; s < s1 - 2; s += 7) {
-    const p = at(piece, s, 0, 8.9);
+    const p = at(piece, s, 0, 9.4);
     glow.sphere(0.35, 0xfff1c4, { x: p.x, y: p.y, z: p.z }, 8, 5);
   }
-  const e = at(piece, s1 - 1, 0, 0);
-  b.box(1, 1.2, 3, 0xd8342b, { x: e.x, y: e.y + 0.9, z: e.z, ry: -path.headingAt(s1 - 1) });
-  b.box(1.02, 0.25, 3.02, 0xf7f9fb, { x: e.x, y: e.y + 1.2, z: e.z, ry: -path.headingAt(s1 - 1) });
+  const e = at(piece, s1 - 1.2, 0, 0);
+  b.box(1, 1.2, 3, 0xd8342b, { x: e.x, y: e.y + 0.9, z: e.z, ry: -path.headingAt(s1 - 1.2) });
+  b.box(1.02, 0.25, 3.02, 0xf7f9fb, { x: e.x, y: e.y + 1.2, z: e.z, ry: -path.headingAt(s1 - 1.2) });
 }
 
 const xyzOf = (p: Vector3) => ({ x: p.x, y: p.y, z: p.z });

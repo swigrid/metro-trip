@@ -331,20 +331,36 @@ export class AudioEngine {
     }
   }
 
-  /** Play a recorded announcement; returns its duration in seconds (0 if none). */
-  async playClip(blob: Blob): Promise<number> {
+  /** Decode a recorded announcement (null when sound is off or decoding fails). */
+  async decodeClip(blob: Blob): Promise<AudioBuffer | null> {
+    if (!this.ctx) return null;
+    const ctx = this.ctx;
+    try {
+      const data = await blob.arrayBuffer();
+      return await new Promise<AudioBuffer>((res, rej) => ctx.decodeAudioData(data, res, rej));
+    } catch {
+      return null;
+    }
+  }
+
+  /** Play a decoded clip after `delay` seconds; returns its duration. */
+  playBuffer(buf: AudioBuffer, delay = 0): number {
     const dest = this.out();
     if (!dest) return 0;
     const ctx = this.ctx!;
-    const data = await blob.arrayBuffer();
-    const buf = await new Promise<AudioBuffer>((res, rej) => ctx.decodeAudioData(data, res, rej));
     const s = ctx.createBufferSource();
     s.buffer = buf;
     const g = ctx.createGain();
     g.gain.value = 1.6;
     s.connect(g).connect(dest);
-    s.start();
+    s.start(ctx.currentTime + delay);
     return buf.duration;
+  }
+
+  /** Soft lullaby when the metro goes to sleep in the depot. */
+  lullaby(): void {
+    const notes = [784, 659, 587, 523, 587, 523, 440, 392];
+    notes.forEach((f, i) => this.bell(f, 0.3 + i * 0.55, 1.6, 0.07));
   }
 
   /** Continuous sounds: rolling, the pantograph sliding on the wire, rail joints, weather. */

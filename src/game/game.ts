@@ -29,12 +29,16 @@ import { Sky } from '../render/sky';
 import { Sparks } from '../render/sparks';
 import { TapRegistry, type Tappable } from '../render/tappables';
 import { TrainModel } from '../render/train';
-import { TRAIN_IDS, trainSet } from '../render/trainSets';
+import { TRAIN_IDS, TRAIN_SETS, trainSet } from '../render/trainSets';
 import { Weather } from '../render/weather';
 import { Fx } from '../render/fx';
 import { JunctionView } from '../render/junctionView';
 import { PLATFORM_Y } from '../render/structures';
 import { Hud, type JunctionChoice, type JunctionSide } from '../ui/hud';
+import { ParentMenu, type ParentState } from '../ui/parentMenu';
+import { SleepOverlay } from '../ui/sleepOverlay';
+import { TrainPicker } from '../ui/trainPicker';
+import { RecordingStore } from '../audio/recordings';
 
 export interface GameOptions {
   /** Low-cost rendering for automated tests. */
@@ -66,6 +70,9 @@ interface DebugState {
   triangles: number;
   pieces: number;
   tappables: number;
+  menuOpen: boolean;
+  session: string;
+  train: string;
 }
 
 function localStorageOrNull(): Storage | null {
@@ -111,7 +118,14 @@ export class Game {
   private fpsFrames = 0;
   private fps = 60;
   private pixelRatio: number;
-  private readonly maxPixelRatio: number;
+  private maxPixelRatio: number;
+  private readonly picker: TrainPicker;
+  private readonly parentMenu: ParentMenu;
+  private readonly sleepOverlay: SleepOverlay;
+  private readonly recordings = new RecordingStore();
+  private readonly clips = new Map<number, AudioBuffer>();
+  private paused = false;
+  private asleepFor = -1;
   private slowFor = 0;
   private readonly opts: GameOptions;
   private running = false;
@@ -165,6 +179,44 @@ export class Game {
       anyTouch: () => this.unlockAudio(),
     });
 
+    this.sleepOverlay = new SleepOverlay(this.hud.root);
+    this.picker = new TrainPicker(this.hud.root, TRAIN_SETS, this.save.data.trainId, (id) =>
+      this.pickTrain(id),
+    );
+    this.parentMenu = new ParentMenu(container, ENABLED_WORLDS, {
+      state: () => this.parentState(),
+      setPlayMinutes: (m) => {
+        this.save.updateSettings({ playMinutes: m });
+        this.session.setLimit(m);
+      },
+      setVolume: (v) => {
+        this.save.updateSettings({ volume: v });
+        this.audio.setVolume(v);
+      },
+      setQuality: (q) => {
+        this.save.updateSettings({ quality: q });
+        this.applyQuality(q);
+      },
+      clearDiscoveries: () => {
+        this.save.clearDiscoveries(this.transition.world);
+        this.hud.setWorlds((w) => this.save.isVisited(w), this.transition.world);
+      },
+      newDay: () => this.newDay(),
+      saveRecording: (w, blob) => this.recordings.put(w, blob),
+      playRecording: async (w) => {
+        this.unlockAudio();
+        const rec = await this.recordings.get(w);
+        const buf = rec ? await this.audio.decodeClip(rec.blob) : null;
+        if (buf) this.audio.playBuffer(buf);
+      },
+      deleteRecording: (w) => this.recordings.remove(w),
+      opened: () => (this.paused = true),
+      closed: () => {
+        this.paused = false;
+        this.timer.reset();
+      },
+    });
+
     this.buildRoute(opts.seed ?? Math.floor(Math.random() * 1e9), opts.world ?? START_WORLD);
     this.setTrain(this.save.data.trainId);
 
@@ -182,6 +234,71 @@ export class Game {
       document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
     this.resize();
     this.exposeDebug();
+  }
+
+  private applyQuality(q: Quality): void {
+    this.maxPixelRatio = this.qualityCap(q, window.devicePixelRatio || 1);
+    this.setPixelRatio(this.maxPixelRatio);
+    const shadows = !this.opts.e2e && q !== 'low';
+    if (shadows !== this.renderer.shadowMap.enabled) {
+      this.renderer.shadowMap.enabled = shadows;
+      this.refreshMaterials();
+    }
+  }
+
+  private refreshMaterials(): void {
+    this.scene.traverse((o) => {
+      const m = (o as Mesh).material as { needsUpdate?: boolean } | undefined;
+      if (m) m.needsUpdate = true;
+    });
+  }
+
+  private async parentState(): Promise<ParentState> {
+    const st = this.save.data.settings;
+    return {
+      playMinutes: st.playMinutes,
+      volume: st.volume,
+      quality: st.quality,
+      remaining: this.session.remaining,
+      asleep: this.session.state === 'asleep',
+      recorded: await this.recordings.list(),
+    };
+  }
+
+  private pickTrain(id: string): void {
+    this.unlockAudio();
+    this.setTrain(id);
+    this.audio.horn();
+    this.fx.sparkle(this.train.front.position.clone().add(new Vector3(0, 4, 0)));
+  }
+
+  /** Start a fresh day after the metro slept (or whenever the parent asks). */
+  private newDay(): void {
+    for (const v of this.views.values()) v.dispose(this.scene);
+    this.views.clear();
+    this.junction?.view.dispose(this.scene);
+    this.junction = null;
+    this.clips.clear();
+    this.session.restart();
+    this.asleepFor = -1;
+    this.doors = this.doorTarget = 0;
+    this.sleepOverlay.hide();
+    this.hud.root.classList.remove('asleep');
+    this.picker.setVisible(true);
+    this.buildRoute(Math.floor(Math.random() * 1e9), this.transition.world);
+    this.hud.setStopped(false);
+  }
+
+  private fallAsleep(): void {
+    this.session.sleep();
+    this.asleepFor = 0;
+    this.hud.root.classList.add('asleep');
+    this.hud.showJunction(null);
+    this.picker.setVisible(false);
+    this.rig.setMode('chase');
+    this.hud.setCamera('chase');
+    this.audio.lullaby();
+    setTimeout(() => this.sleepOverlay.show(), 2500);
   }
 
   private qualityCap(q: Quality, dpr: number): number {
@@ -324,6 +441,9 @@ export class Game {
         this.doorTarget = 1;
         this.audio.doors(true);
         break;
+      case 'arrive':
+        void this.prefetchClip(e.stop.pieceId);
+        break;
       case 'boarding': {
         const v = this.stationView(e.stop.pieceId);
         if (v?.station) {
@@ -332,9 +452,14 @@ export class Game {
         }
         break;
       }
-      case 'announce':
-        this.sim.extendAnnouncement(this.audio.gong());
+      case 'announce': {
+        // Chime, then the parent's recorded announcement for this world if there is one.
+        const gong = this.audio.gong();
+        const clip = this.clips.get(e.stop.pieceId);
+        const len = clip ? this.audio.playBuffer(clip, gong - 0.3) : 0;
+        this.sim.extendAnnouncement(gong + (len ? len + 0.4 : 0));
         break;
+      }
       case 'doorsClose':
         this.doorTarget = 0;
         this.audio.doors(false);
@@ -343,11 +468,19 @@ export class Game {
         this.hud.setStopped(false);
         break;
       case 'depot':
-        this.session.sleep();
+        this.fallAsleep();
         break;
       default:
         break;
     }
+  }
+
+  private async prefetchClip(pieceId: number): Promise<void> {
+    const piece = this.route.allPieces().find((p) => p.spec.id === pieceId);
+    if (!piece) return;
+    const rec = await this.recordings.get(piece.spec.world);
+    const buf = rec ? await this.audio.decodeClip(rec.blob) : null;
+    if (buf) this.clips.set(pieceId, buf);
   }
 
   private spark(big: boolean, which: number): void {
@@ -373,12 +506,20 @@ export class Game {
   private frame(timestamp: number): void {
     this.timer.update(timestamp);
     const raw = this.timer.getDelta();
-    const dt = Math.min(0.1, raw);
+    const dt = this.paused ? 0 : Math.min(0.1, raw);
+    if (this.asleepFor >= 0) {
+      this.asleepFor += dt;
+      // Once the night overlay covers everything, stop drawing to save the battery.
+      if (this.asleepFor > 9) return;
+    }
     this.time += dt;
     this.measure(raw);
 
     // Simulation.
-    if (this.session.update(dt)) this.route.requestDepot();
+    if (this.session.update(dt)) {
+      this.route.requestDepot();
+      this.hud.showJunction(null);
+    }
     if (this.session.state === 'homeward') this.route.tryDepotNow(this.sim.s);
     const stop = this.route.nextStop(this.sim.s - this.train.length / 2);
     for (const ev of this.sim.update(dt, stop, this.train.length / 2)) this.onSimEvent(ev);
@@ -412,9 +553,11 @@ export class Game {
     fog.far = env.fogFar;
     rgb(env.hemiSky, this.hemi.color);
     rgb(env.hemiGround, this.hemi.groundColor);
-    this.hemi.intensity = env.hemiIntensity * (tunnelAny ? 0.55 : 1);
+    // Falling asleep in the depot: the lights slowly go down.
+    const dim = this.asleepFor >= 0 ? Math.max(0.3, 1 - this.asleepFor / 5) : 1;
+    this.hemi.intensity = env.hemiIntensity * (tunnelAny ? 0.55 : 1) * dim;
     rgb(env.sun, this.sun.color);
-    this.sun.intensity = env.sunIntensity;
+    this.sun.intensity = env.sunIntensity * dim;
     rgb(env.ground, MAT.ground.color);
     rgb(env.water, MAT.water.color);
 
@@ -425,8 +568,8 @@ export class Game {
       time: this.time,
       doors: this.doors,
       doorSide: this.doorSide,
-      night: env.night,
-      tunnel: tunnelAny ? 1 : 0,
+      night: dim < 1 ? 0 : env.night,
+      tunnel: dim < 1 ? 0 : tunnelAny ? 1 : 0,
     });
     const front = this.train.front.position;
     this.ground.position.set(
@@ -562,6 +705,9 @@ export class Game {
       triangles: this.renderer.info.render.triangles,
       pieces: this.views.size,
       tappables: this.taps.list.length,
+      menuOpen: this.parentMenu.isOpen,
+      session: this.session.state,
+      train: this.train.set.id,
     });
     (window as unknown as { __metro: unknown }).__metro = {
       get state() {
@@ -569,6 +715,11 @@ export class Game {
       },
       /** Test helpers: pick a branch, change camera, jump ahead along the track. */
       choose: (b: Branch) => this.route.setChoice(b),
+      /** Let the play time run out now (the metro heads to the depot). */
+      endDay: () => {
+        if (this.session.limitMinutes <= 0) this.session.setLimit(15);
+        this.session.elapsed = this.session.limitMinutes * 60 - 0.1;
+      },
       camera: (m: CamMode) => this.onCamera(m),
       warp: (metres: number) => {
         for (let d = 0; d < metres; d += 5) {
