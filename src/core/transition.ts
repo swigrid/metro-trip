@@ -1,0 +1,47 @@
+import { blendEnv, cloneEnv, type EnvParams } from './env';
+import { smoothstep } from './math';
+import type { WorldId } from './types';
+import { WORLDS } from './worlds';
+
+/** Distance over which sky, light and weather blend into the next world (metres). */
+export const TRANSITION_LENGTH = 110;
+
+/**
+ * Blends the environment by distance travelled past the junction, so a
+ * transition is tied to the landscape rather than to time.
+ */
+export class WorldTransition {
+  world: WorldId;
+  private from: EnvParams;
+  private startS = -Infinity;
+
+  constructor(world: WorldId) {
+    this.world = world;
+    this.from = cloneEnv(WORLDS[world].env);
+  }
+
+  /** Begin blending into `world`, starting at route distance `atS`. */
+  enter(world: WorldId, atS: number, currentS: number): void {
+    if (world === this.world) return;
+    this.from = this.envAt(currentS);
+    this.world = world;
+    this.startS = atS;
+  }
+
+  progress(s: number): number {
+    if (!Number.isFinite(this.startS)) return 1;
+    return smoothstep(this.startS, this.startS + TRANSITION_LENGTH, s);
+  }
+
+  envAt(s: number): EnvParams {
+    const t = this.progress(s);
+    return t >= 1 ? WORLDS[this.world].env : blendEnv(this.from, WORLDS[this.world].env, t);
+  }
+
+  /** Jump straight to a world (new day, tests). */
+  reset(world: WorldId): void {
+    this.world = world;
+    this.from = cloneEnv(WORLDS[world].env);
+    this.startS = -Infinity;
+  }
+}

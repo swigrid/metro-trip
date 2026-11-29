@@ -1,0 +1,86 @@
+import { expect, test, type Page } from '@playwright/test';
+
+interface MetroState {
+  s: number;
+  speed: number;
+  world: string;
+  junctionsPassed: number;
+  junctionVisible: boolean;
+  choice: string;
+  drawCalls: number;
+}
+
+const state = (page: Page) =>
+  page.evaluate(() => (window as unknown as { __metro: { state: MetroState } }).__metro.state);
+
+test('rides on its own for 60 s and takes a junction into a new world', async ({ page }) => {
+  test.setTimeout(150_000);
+  const errors: string[] = [];
+  page.on('console', (m) => {
+    if (m.type() === 'error') errors.push(m.text());
+  });
+  page.on('pageerror', (e) => errors.push(e.message));
+
+  const started = Date.now();
+  await page.goto('./?e2e&nosw&seed=7');
+  await expect(page.locator('canvas')).toBeVisible();
+  // No letters for the child: every control is a pictogram.
+  await expect(page.locator('.hud')).toHaveText('');
+
+  await expect.poll(async () => (await state(page)).speed, { timeout: 30_000 }).toBeGreaterThan(4);
+
+  // Wait for the pulsing junction buttons and tap the other world.
+  const other = page.locator('.junction:not(.sel)');
+  await other.first().waitFor({ state: 'visible', timeout: 60_000 });
+  // The buttons pulse forever, so skip Playwright's "stable element" wait.
+  await other.first().tap({ force: true });
+  await expect.poll(async () => (await state(page)).choice).toBe('turn');
+
+  await expect
+    .poll(async () => (await state(page)).junctionsPassed, { timeout: 60_000 })
+    .toBeGreaterThanOrEqual(1);
+  expect((await state(page)).world).not.toBe('meadow');
+  await expect(page.locator('.world.on')).toHaveCount(2);
+
+  // Keep riding until a full minute has passed; the train must keep moving.
+  const before = (await state(page)).s;
+  const left = 60_000 - (Date.now() - started);
+  if (left > 0) await page.waitForTimeout(left);
+  const after = await state(page);
+  expect(after.s).toBeGreaterThan(before);
+  expect(after.drawCalls).toBeGreaterThan(0);
+
+  expect(errors).toEqual([]);
+});
+
+test('stop button holds the train and it continues by itself', async ({ page }) => {
+  await page.goto('./?e2e&nosw&seed=3');
+  await expect.poll(async () => (await state(page)).speed, { timeout: 30_000 }).toBeGreaterThan(4);
+  await page.locator('.stopgo').tap();
+  await expect(page.locator('.stopgo.go')).toBeVisible();
+  await expect.poll(async () => (await state(page)).speed, { timeout: 20_000 }).toBeLessThan(0.1);
+  // Resumes on its own after a short wait.
+  await expect(page.locator('.stopgo.stop')).toBeVisible({ timeout: 20_000 });
+  await expect.poll(async () => (await state(page)).speed, { timeout: 20_000 }).toBeGreaterThan(1);
+});
+
+test('camera buttons switch views', async ({ page }) => {
+  await page.goto('./?e2e&nosw&seed=3');
+  for (const cam of ['side', 'cab', 'bird', 'chase']) {
+    await page.locator(`[data-cam="${cam}"]`).tap();
+    await expect(page.locator(`[data-cam="${cam}"]`)).toHaveAttribute('aria-pressed', 'true');
+  }
+});
+
+test('is installable and works offline (manifest + service worker)', async ({ page, request }) => {
+  const manifest = await (await request.get('./manifest.webmanifest')).json();
+  expect(manifest.display).toBe('fullscreen');
+  expect(manifest.orientation).toBe('landscape');
+  expect(manifest.icons.length).toBeGreaterThanOrEqual(2);
+  const sw = await request.get('./sw.js');
+  expect(sw.ok()).toBe(true);
+  const body = await sw.text();
+  expect(body).toContain('index.html');
+  await page.goto('./?e2e');
+  await expect(page.locator('link[rel="manifest"]')).toHaveCount(1);
+});

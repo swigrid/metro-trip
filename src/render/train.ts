@@ -1,0 +1,458 @@
+import type { Object3D } from 'three';
+import {
+  BoxGeometry,
+  Color,
+  ExtrudeGeometry,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  MeshPhongMaterial,
+  Quaternion,
+  Shape,
+  SpotLight,
+  Vector3,
+} from 'three';
+import { staggerAt } from '../core/catenary';
+import { clamp } from '../core/math';
+import type { Route } from '../core/route';
+import { GeoBuilder } from './kit';
+import { MAT } from './materials';
+import { contactY, RAIL_TOP } from './trackView';
+import type { NoseShape, TrainSet } from './trainSets';
+
+export const CAR_LENGTH = 6.2;
+export const CAR_GAP = 0.45;
+const CAR_WIDTH = 2.5;
+const BODY_BOTTOM = 0.62;
+const ROOF = 3.05;
+/** Bogie centres from the car centre. */
+const BOGIE = CAR_LENGTH / 2 - 1.1;
+const DOOR_X = [-1.45, 1.45];
+const LEAF_W = 0.62;
+const LEAF_H = 1.95;
+
+export const trainLength = (cars: number): number => cars * CAR_LENGTH + (cars - 1) * CAR_GAP;
+
+const UP = new Vector3(0, 1, 0);
+const tA = new Vector3();
+const tB = new Vector3();
+const tC = new Vector3();
+const tM = new Matrix4();
+const tQ = new Quaternion();
+
+/** Side profile of a car in the (x, y) plane, extruded across its width. */
+function bodyShape(nose: NoseShape | null, mirrored: boolean): Shape {
+  const L = CAR_LENGTH / 2;
+  const b = BODY_BOTTOM;
+  const r = ROOF;
+  const pts: [number, number][] = [];
+  const front: [number, number][] = (() => {
+    switch (nose) {
+      case 'round':
+        return [
+          [L - 0.15, b],
+          [L + 0.3, b + 0.25],
+          [L + 0.42, b + 0.9],
+          [L + 0.3, 1.65],
+          [L - 0.15, 2.55],
+          [L - 0.65, r - 0.05],
+        ];
+      case 'wedge':
+        return [
+          [L + 0.15, b],
+          [L + 0.55, b + 0.35],
+          [L + 0.5, 1.4],
+          [L - 0.35, r - 0.1],
+        ];
+      case 'bullet':
+        return [
+          [L - 0.4, b],
+          [L + 0.5, b + 0.25],
+          [L + 0.95, b + 0.7],
+          [L + 0.75, 1.35],
+          [L - 0.1, 2.35],
+          [L - 1.0, r - 0.05],
+        ];
+      case 'flat':
+        return [
+          [L + 0.1, b],
+          [L + 0.18, 1.5],
+          [L + 0.05, 2.75],
+          [L - 0.25, r - 0.02],
+        ];
+      default:
+        return [
+          [L, b],
+          [L, r],
+        ];
+    }
+  })();
+  pts.push([-L, b], ...front, [-L, r]);
+  const s = new Shape();
+  const mx = (x: number) => (mirrored ? -x : x);
+  if (mirrored) pts.reverse();
+  s.moveTo(mx(pts[0]![0]), pts[0]![1]);
+  for (const [x, y] of pts.slice(1)) s.lineTo(mx(x), y);
+  s.closePath();
+  return s;
+}
+
+/** Front windscreen as a thin slab following the nose slope. */
+function addWindscreen(b: GeoBuilder, nose: NoseShape, dir: 1 | -1): void {
+  const L = CAR_LENGTH / 2;
+  const spec: Record<NoseShape, [number, number, number, number]> = {
+    round: [L + 0.2, 2.05, 0.95, 0.85],
+    wedge: [L + 0.1, 2.15, 1.2, 0.95],
+    bullet: [L + 0.35, 1.85, 1.15, 1.0],
+    flat: [L + 0.17, 2.15, 0.08, 1.05],
+  };
+  const [x, y, run, rise] = spec[nose];
+  const ang = Math.atan2(run, rise);
+  b.box(0.06, Math.hypot(run, rise) * 0.95, CAR_WIDTH * 0.78, 0x17212e, { x: dir * x, y, rz: dir * ang });
+}
+
+interface CarView {
+  group: Group;
+  doors: InstancedMesh;
+  pantograph: Pantograph | null;
+}
+
+/** Single-arm pantograph whose head follows the contact wire exactly. */
+class Pantograph {
+  readonly group = new Group();
+  private readonly lower: Mesh;
+  private readonly tie: Mesh;
+  private readonly upper: Mesh[];
+  private readonly head: Group;
+  /** Pivot of the lower arm and head x in pantograph space. */
+  private readonly pivot = new Vector3(-0.85, 0.36, 0);
+  private readonly headX = 0.2;
+  private readonly l1 = 1.75;
+  private readonly l2 = 1.85;
+  /** Current head height above the base (smoothed a little for springiness). */
+  height = 1.7;
+
+  constructor(
+    readonly localX: number,
+    owned: { dispose(): void }[],
+  ) {
+    this.group.position.set(localX, ROOF + 0.06, 0);
+    const dark = new MeshLambertMaterial({ color: 0x3b4250, flatShading: true });
+    const steel = new MeshLambertMaterial({ color: 0x8a929c, flatShading: true });
+    owned.push(dark, steel);
+    const base = new GeoBuilder();
+    base.box(1.7, 0.1, 1.3, 0x3b4250, { y: 0.3 });
+    for (const [x, z] of [
+      [-0.65, -0.5],
+      [-0.65, 0.5],
+      [0.65, 0],
+    ] as const) {
+      base.cyl(0.1, 0.12, 0.26, 0x8a3b26, { x, y: 0.13, z }, 8);
+      base.cyl(0.13, 0.13, 0.04, 0x8a3b26, { x, y: 0.2, z }, 8);
+    }
+    base.box(0.35, 0.16, 0.5, 0x2b2f36, { x: -0.85, y: 0.38 });
+    base.cyl(0.05, 0.05, 0.9, 0x8a929c, { x: -0.2, y: 0.42, rz: Math.PI / 2 }, 6);
+    this.group.add(new Mesh(base.build()!, MAT.scenery));
+
+    const unit = new BoxGeometry(1, 1, 1);
+    unit.translate(0, 0.5, 0);
+    this.lower = new Mesh(unit, steel);
+    this.tie = new Mesh(unit, dark);
+    this.upper = [new Mesh(unit, steel), new Mesh(unit, steel)];
+    this.group.add(this.lower, this.tie, ...this.upper);
+
+    const head = new GeoBuilder();
+    for (const x of [-0.16, 0.16]) {
+      head.box(0.09, 0.07, 1.5, 0x3a3a3a, { x, y: 0.035 });
+      head.box(0.1, 0.03, 1.5, 0xc97a3a, { x, y: 0.01 });
+    }
+    head.box(0.5, 0.05, 0.12, 0x3b4250, { y: -0.04 });
+    for (const z of [-1, 1]) {
+      head.box(0.08, 0.06, 0.45, 0x8a929c, { y: -0.1, z: z * 0.92, rx: z * 0.6 });
+      head.box(0.36, 0.05, 0.05, 0x3b4250, { y: -0.05, z: z * 0.55 });
+    }
+    this.head = new Group();
+    this.head.add(new Mesh(head.build()!, MAT.scenery));
+    this.group.add(this.head);
+    this.setHeight(1.7);
+  }
+
+  private static placeRod(m: Mesh, a: Vector3, b: Vector3, thick: number): void {
+    tC.copy(b).sub(a);
+    const len = tC.length();
+    m.position.copy(a);
+    m.quaternion.setFromUnitVectors(UP, tC.normalize());
+    m.scale.set(thick, len, thick);
+  }
+
+  /** Put the top of the carbon strips at `h` above the pantograph base. */
+  setHeight(h: number): void {
+    this.height = h;
+    const H = tA.set(this.headX, h - 0.08, 0);
+    const P = this.pivot;
+    const dx = H.x - P.x;
+    const dy = H.y - P.y;
+    const d = clamp(Math.hypot(dx, dy), 0.2, this.l1 + this.l2 - 0.01);
+    const a = (this.l1 * this.l1 - this.l2 * this.l2 + d * d) / (2 * d);
+    const hh = Math.sqrt(Math.max(0, this.l1 * this.l1 - a * a));
+    const ux = dx / d;
+    const uy = dy / d;
+    // Knee forward of the line pivot->head ("<" shape).
+    const K = tB.set(P.x + ux * a + uy * hh, P.y + uy * a - ux * hh, 0);
+    if (K.x < P.x) K.set(P.x + ux * a - uy * hh, P.y + uy * a + ux * hh, 0);
+    Pantograph.placeRod(this.lower, P, K, 0.11);
+    Pantograph.placeRod(
+      this.tie,
+      tC.set(P.x + 0.25, P.y - 0.05, 0),
+      K.clone().add(new Vector3(0.05, -0.18, 0)),
+      0.05,
+    );
+    for (const [i, z] of [
+      [0, -0.42],
+      [1, 0.42],
+    ] as const) {
+      Pantograph.placeRod(this.upper[i]!, K, tC.set(H.x, H.y, z).clone(), 0.07);
+    }
+    this.head.position.set(this.headX, h - 0.07, 0);
+  }
+}
+
+export interface TrainUpdate {
+  route: Route;
+  sFront: number;
+  dt: number;
+  time: number;
+  /** 0..1 door opening. */
+  doors: number;
+  night: number;
+  /** Extra headlight brightness when inside a tunnel. */
+  tunnel: number;
+}
+
+/** The metro: cars that follow the track, sliding doors, pantographs and lights. */
+export class TrainModel {
+  readonly group = new Group();
+  readonly cars: CarView[] = [];
+  readonly length: number;
+  private readonly windowMat: MeshPhongMaterial;
+  private readonly headMat: MeshBasicMaterial;
+  private readonly headlight: SpotLight;
+  private flash = 0;
+  private readonly owned: { dispose(): void }[] = [];
+
+  constructor(readonly set: TrainSet) {
+    this.length = trainLength(set.cars);
+    this.windowMat = new MeshPhongMaterial({
+      color: 0x1f3550,
+      specular: 0x8fb6d8,
+      shininess: 60,
+      emissive: 0xffd98a,
+      emissiveIntensity: 0,
+      flatShading: true,
+    });
+    this.headMat = new MeshBasicMaterial({ color: 0xfff3c0 });
+    this.owned.push(this.windowMat, this.headMat);
+    const leafGeo = new BoxGeometry(LEAF_W, LEAF_H, 0.06);
+    this.owned.push(leafGeo);
+    const doorMat = new MeshLambertMaterial({ color: set.doors, flatShading: true });
+    this.owned.push(doorMat);
+
+    for (let i = 0; i < set.cars; i++) {
+      const first = i === 0;
+      const last = i === set.cars - 1;
+      const g = new Group();
+      const b = new GeoBuilder();
+      const nose = first ? set.nose : last ? set.nose : null;
+      const shape = bodyShape(nose, last && !first);
+      const depth = CAR_WIDTH - 0.24;
+      const body = new ExtrudeGeometry(shape, {
+        depth,
+        bevelEnabled: true,
+        bevelThickness: 0.12,
+        bevelSize: 0.1,
+        bevelSegments: 2,
+        curveSegments: 4,
+      });
+      body.translate(0, 0, -depth / 2);
+      b.add(body, set.body);
+      // Front mask in the accent colour.
+      if (first) b.box(0.7, 1.2, CAR_WIDTH * 0.96, set.accent, { x: CAR_LENGTH / 2 + 0.05, y: 1.15 });
+      if (last) b.box(0.7, 1.2, CAR_WIDTH * 0.96, set.accent, { x: -CAR_LENGTH / 2 - 0.05, y: 1.15 });
+      if (first) addWindscreen(b, set.nose, 1);
+      if (last) addWindscreen(b, set.nose, -1);
+      // Side stripes, skirt, roof equipment and bogies.
+      for (const z of [-1, 1]) {
+        b.box(CAR_LENGTH - 0.2, 0.22, 0.04, set.stripe, { y: 1.05, z: z * (CAR_WIDTH / 2 + 0.005) });
+        b.box(CAR_LENGTH - 0.4, 0.06, 0.04, set.stripe, { y: 2.7, z: z * (CAR_WIDTH / 2 + 0.005) });
+      }
+      b.box(CAR_LENGTH - 0.6, 0.35, CAR_WIDTH - 0.3, set.skirt, { y: BODY_BOTTOM - 0.1 });
+      b.box(1.6, 0.3, 1.4, set.roof, { x: first ? -1.6 : 1.4, y: ROOF + 0.2 });
+      for (const bx of [-BOGIE, BOGIE]) {
+        b.box(2.0, 0.32, 1.9, 0x23262d, { x: bx, y: 0.45 });
+        for (const wx of [-0.62, 0.62])
+          for (const wz of [-0.72, 0.72])
+            b.cyl(0.36, 0.36, 0.14, 0x4a4f57, { x: bx + wx, y: 0.36, z: wz, rx: Math.PI / 2 }, 10);
+      }
+      // Gangway bellows between cars.
+      if (!last) b.box(0.5, 2.1, 1.8, 0x2b2f36, { x: -CAR_LENGTH / 2 - CAR_GAP / 2, y: 1.75 });
+      // Dark door openings (visible when the leaves slide apart).
+      for (const dx of DOOR_X)
+        for (const z of [-1, 1])
+          b.box(LEAF_W * 2, LEAF_H, 0.05, 0x1a1f27, {
+            x: dx,
+            y: BODY_BOTTOM + LEAF_H / 2 + 0.02,
+            z: z * (CAR_WIDTH / 2 - 0.01),
+          });
+      const mesh = new Mesh(b.build()!, MAT.scenery);
+      mesh.castShadow = true;
+      g.add(mesh);
+
+      // Side windows (lit at night).
+      const w = new GeoBuilder();
+      for (const z of [-1, 1]) {
+        for (const [x0, x1] of [
+          [-CAR_LENGTH / 2 + 0.45, DOOR_X[0]! - LEAF_W - 0.15],
+          [DOOR_X[0]! + LEAF_W + 0.15, DOOR_X[1]! - LEAF_W - 0.15],
+          [DOOR_X[1]! + LEAF_W + 0.15, CAR_LENGTH / 2 - (first || last ? 0.9 : 0.45)],
+        ] as const) {
+          if (x1 - x0 < 0.3) continue;
+          w.box(x1 - x0, 0.78, 0.04, 0xffffff, { x: (x0 + x1) / 2, y: 2.0, z: z * (CAR_WIDTH / 2 + 0.012) });
+        }
+      }
+      g.add(new Mesh(w.build()!, this.windowMat));
+
+      // Head and tail lights.
+      const lights = new GeoBuilder();
+      for (const z of [-0.78, 0.78]) {
+        if (first) lights.box(0.08, 0.2, 0.36, 0xffffff, { x: CAR_LENGTH / 2 + 0.42, y: 0.98, z });
+        if (last && !first) lights.box(0.08, 0.16, 0.3, 0xffffff, { x: -CAR_LENGTH / 2 - 0.42, y: 0.98, z });
+      }
+      if (lights.size) {
+        const lm = new Mesh(
+          lights.build()!,
+          first ? this.headMat : new MeshBasicMaterial({ color: 0xff3b30 }),
+        );
+        if (!first) this.owned.push(lm.material as MeshBasicMaterial);
+        g.add(lm);
+      }
+
+      const doors = new InstancedMesh(leafGeo, doorMat, DOOR_X.length * 4);
+      doors.frustumCulled = false;
+      g.add(doors);
+
+      const pantograph =
+        first || (last && set.cars > 2) ? new Pantograph(first ? -1.35 : 1.35, this.owned) : null;
+      if (pantograph) g.add(pantograph.group);
+      this.group.add(g);
+      this.cars.push({ group: g, doors, pantograph });
+    }
+
+    this.headlight = new SpotLight(0xfff1cf, 0, 55, 0.55, 0.6, 1.2);
+    this.headlight.position.set(CAR_LENGTH / 2 + 0.5, 1.2, 0);
+    this.headlight.target.position.set(CAR_LENGTH / 2 + 20, 0, 0);
+    this.cars[0]!.group.add(this.headlight, this.headlight.target);
+    this.setDoors(0);
+  }
+
+  get front(): Group {
+    return this.cars[0]!.group;
+  }
+
+  /** Flash the headlights (tap on the train). */
+  flashLights(): void {
+    this.flash = 1.2;
+  }
+
+  private setDoors(open: number): void {
+    const o = clamp(open, 0, 1) * (LEAF_W * 0.92);
+    for (const car of this.cars) {
+      let k = 0;
+      for (const dx of DOOR_X)
+        for (const z of [-1, 1])
+          for (const sgn of [-1, 1]) {
+            tA.set(dx + sgn * (LEAF_W / 2 + o), BODY_BOTTOM + LEAF_H / 2 + 0.02, z * (CAR_WIDTH / 2 + 0.035));
+            tM.compose(tA, tQ.identity(), tB.set(1, 1, 1));
+            car.doors.setMatrixAt(k++, tM);
+          }
+      car.doors.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  /** Position every car on the track and update pantographs, doors and lights. */
+  update(u: TrainUpdate): void {
+    const { route, sFront } = u;
+    for (let i = 0; i < this.cars.length; i++) {
+      const car = this.cars[i]!;
+      const sc = sFront - CAR_LENGTH / 2 - i * (CAR_LENGTH + CAR_GAP);
+      const a = route.pointAt(sc + BOGIE, tA);
+      const b = route.pointAt(sc - BOGIE, tB);
+      const fwd = tC.copy(a).sub(b).normalize();
+      const right = new Vector3().crossVectors(fwd, UP).normalize();
+      const up = new Vector3().crossVectors(right, fwd);
+      tM.makeBasis(fwd, up, right);
+      car.group.quaternion.setFromRotationMatrix(tM);
+      car.group.position.copy(a).add(b).multiplyScalar(0.5);
+      car.group.position.y += RAIL_TOP;
+      car.group.updateMatrixWorld();
+
+      if (car.pantograph) this.updatePantograph(car, car.pantograph, route, sc);
+    }
+    this.setDoors(u.doors);
+    this.windowMat.emissiveIntensity = u.night * 0.85 + u.tunnel * 0.5;
+    if (this.flash > 0) this.flash = Math.max(0, this.flash - u.dt);
+    const blink = this.flash > 0 && Math.floor(u.time * 12) % 2 === 0;
+    this.headMat.color.set(blink ? 0xffffff : 0xfff3c0).multiplyScalar(blink ? 1.6 : 1);
+    this.headlight.intensity = (u.night * 0.8 + u.tunnel) * 60 + (blink ? 80 : 0);
+  }
+
+  private updatePantograph(car: CarView, p: Pantograph, route: Route, sCarCentre: number): void {
+    const sp = sCarCentre + p.localX + 0.2;
+    const { piece, local } = route.locate(sp);
+    const wire = piece.path.pointAt(local, new Vector3());
+    wire.y += contactY(piece, local) - 0.035;
+    car.group.worldToLocal(wire);
+    p.setHeight(wire.y - p.group.position.y);
+  }
+
+  /** Route distances of the pantograph heads. */
+  pantographS(sFront: number): number[] {
+    const out: number[] = [];
+    this.cars.forEach((car, ci) => {
+      if (!car.pantograph) return;
+      out.push(sFront - CAR_LENGTH / 2 - ci * (CAR_LENGTH + CAR_GAP) + car.pantograph.localX + 0.2);
+    });
+    return out;
+  }
+
+  /** World position where a pantograph touches the contact wire. */
+  contactPoint(index: number, route: Route, sFront: number, out = new Vector3()): Vector3 {
+    const all = this.pantographS(sFront);
+    const sp = all[index % all.length]!;
+    const { piece, local } = route.locate(sp);
+    piece.path.pointAt(local, out);
+    const h = piece.path.headingAt(local);
+    const lat = staggerAt(piece.path.length, local);
+    out.x += -Math.sin(h) * lat;
+    out.z += Math.cos(h) * lat;
+    out.y += contactY(piece, local);
+    return out;
+  }
+
+  get pantographCount(): number {
+    return this.cars.filter((c) => c.pantograph).length;
+  }
+
+  dispose(): void {
+    this.group.removeFromParent();
+    this.group.traverse((o: Object3D) => {
+      const m = o as Mesh;
+      if (m.isMesh) m.geometry.dispose();
+    });
+    for (const d of this.owned) d.dispose();
+  }
+}
+
+export const TRAIN_COLOR_PREVIEW = (set: TrainSet): string => `#${new Color(set.body).getHexString()}`;

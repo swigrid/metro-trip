@@ -1,0 +1,535 @@
+import type { Color } from 'three';
+import {
+  DirectionalLight,
+  Fog,
+  HemisphereLight,
+  Mesh,
+  PCFShadowMap,
+  PerspectiveCamera,
+  PlaneGeometry,
+  Scene,
+  Timer,
+  Vector3,
+  WebGLRenderer,
+} from 'three';
+import { AudioEngine } from '../audio/audio';
+import { sectionInsulators } from '../core/catenary';
+import { inRange, type Piece } from '../core/path';
+import { Route, type Branch } from '../core/route';
+import { SaveStore, type Quality } from '../core/save';
+import { PlaySession } from '../core/session';
+import { TrainSim, type SimEvent } from '../core/trainSim';
+import { WorldTransition } from '../core/transition';
+import type { WorldId } from '../core/types';
+import { ENABLED_WORLDS, START_WORLD } from '../core/worlds';
+import { CameraRig, type CamMode } from '../render/cameraRig';
+import { makeGroundTexture, MAT } from '../render/materials';
+import { PieceView } from '../render/pieceView';
+import { Sky } from '../render/sky';
+import { Sparks } from '../render/sparks';
+import { TapRegistry, type Tappable } from '../render/tappables';
+import { TrainModel } from '../render/train';
+import { TRAIN_IDS, trainSet } from '../render/trainSets';
+import { Weather } from '../render/weather';
+import { Hud, type JunctionChoice, type JunctionSide } from '../ui/hud';
+
+export interface GameOptions {
+  /** Low-cost rendering for automated tests. */
+  e2e?: boolean;
+  seed?: number;
+}
+
+/** Distance before the junction at which the choice buttons appear (metres). */
+const JUNCTION_SHOW = 78;
+const GROUND_TILE = 30;
+
+const tmpV = new Vector3();
+const rgb = (c: { r: number; g: number; b: number }, out: Color) => out.setRGB(c.r, c.g, c.b, 'srgb');
+
+interface DebugState {
+  s: number;
+  speed: number;
+  world: WorldId;
+  junctionsPassed: number;
+  junctionVisible: boolean;
+  choice: Branch;
+  held: boolean;
+  phase: string;
+  fps: number;
+  pixelRatio: number;
+  drawCalls: number;
+  triangles: number;
+  pieces: number;
+  tappables: number;
+}
+
+function localStorageOrNull(): Storage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+export class Game {
+  private readonly renderer: WebGLRenderer;
+  private readonly scene = new Scene();
+  private readonly camera = new PerspectiveCamera(56, 16 / 10, 0.3, 1200);
+  private readonly rig: CameraRig;
+  private readonly hemi = new HemisphereLight(0xffffff, 0x556644, 1.2);
+  private readonly sun = new DirectionalLight(0xffffff, 2.4);
+  private readonly ground: Mesh;
+  private readonly sky: Sky;
+  private readonly weather: Weather;
+  private readonly sparks: Sparks;
+  private readonly audio = new AudioEngine();
+  private readonly taps = new TapRegistry();
+  private readonly hud: Hud;
+  private readonly save: SaveStore;
+  private readonly sim = new TrainSim(0);
+  private readonly session: PlaySession;
+  private readonly transition = new WorldTransition(START_WORLD);
+  private readonly views = new Map<number, PieceView>();
+  private route!: Route;
+  private train!: TrainModel;
+  private trainTap: Tappable | null = null;
+  private readonly timer = new Timer();
+  private worldSide: 1 | -1 = 1;
+  private doors = 0;
+  private doorTarget = 0;
+  private nextSpark = 3;
+  private lastPantoS: number[] = [];
+  private time = 0;
+  private fpsAcc = 0;
+  private fpsFrames = 0;
+  private fps = 60;
+  private pixelRatio: number;
+  private readonly maxPixelRatio: number;
+  private slowFor = 0;
+  private readonly opts: GameOptions;
+  private running = false;
+
+  constructor(
+    private readonly container: HTMLElement,
+    opts: GameOptions = {},
+  ) {
+    this.opts = opts;
+    this.save = new SaveStore(localStorageOrNull(), START_WORLD, TRAIN_IDS);
+    this.session = new PlaySession(this.save.data.settings.playMinutes);
+    this.audio.setVolume(this.save.data.settings.volume);
+
+    this.renderer = new WebGLRenderer({ antialias: !opts.e2e, powerPreference: 'high-performance' });
+    const dpr = window.devicePixelRatio || 1;
+    this.maxPixelRatio = this.qualityCap(this.save.data.settings.quality, dpr);
+    this.pixelRatio = this.maxPixelRatio;
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.renderer.shadowMap.enabled = !opts.e2e && this.save.data.settings.quality !== 'low';
+    this.renderer.shadowMap.type = PCFShadowMap;
+    container.prepend(this.renderer.domElement);
+
+    this.scene.fog = new Fog(0xc4e6f7, 90, 270);
+    this.scene.add(this.hemi, this.sun, this.sun.target);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(1024, 1024);
+    Object.assign(this.sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 1, far: 260 });
+    this.sun.shadow.bias = -0.0008;
+    this.sun.shadow.normalBias = 0.04;
+
+    const tex = makeGroundTexture();
+    if (tex) {
+      tex.repeat.set(900 / GROUND_TILE, 900 / GROUND_TILE);
+      MAT.ground.map = tex;
+    }
+    this.ground = new Mesh(new PlaneGeometry(900, 900), MAT.ground);
+    this.ground.rotation.x = -Math.PI / 2;
+    this.ground.receiveShadow = true;
+    this.scene.add(this.ground);
+
+    this.sky = new Sky(this.scene);
+    this.weather = new Weather(this.scene);
+    this.sparks = new Sparks(this.scene);
+    this.rig = new CameraRig(this.camera);
+
+    this.hud = new Hud(container, ENABLED_WORLDS, {
+      stop: () => this.onStop(),
+      camera: (m) => this.onCamera(m),
+      junction: (side) => this.onJunction(side),
+      anyTouch: () => this.unlockAudio(),
+    });
+
+    this.buildRoute(opts.seed ?? Math.floor(Math.random() * 1e9));
+    this.setTrain(this.save.data.trainId);
+
+    this.renderer.domElement.addEventListener('pointerdown', (e) => this.onPointer(e));
+    window.addEventListener('resize', () => this.resize());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.audio.suspend();
+      else {
+        this.audio.resume();
+        this.timer.reset();
+      }
+    });
+    // Block pinch-zoom gestures in Safari.
+    for (const ev of ['gesturestart', 'gesturechange', 'dblclick'])
+      document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
+    this.resize();
+    this.exposeDebug();
+  }
+
+  private qualityCap(q: Quality, dpr: number): number {
+    if (this.opts.e2e) return 0.5;
+    if (q === 'low') return 1;
+    if (q === 'high') return Math.min(dpr, 2);
+    return Math.min(dpr, 1.5);
+  }
+
+  // ---------- setup ----------
+
+  private buildRoute(seed: number): void {
+    const pending: [Piece, 'chain' | 'candidate'][] = [];
+    let ready = false;
+    this.route = new Route({
+      seed,
+      startWorld: START_WORLD,
+      worlds: ENABLED_WORLDS,
+      isVisited: (w) => this.save.isVisited(w),
+      stations: false,
+      listener: {
+        added: (p, role) => (ready ? this.addView(p, role) : pending.push([p, role])),
+        removed: (p) => this.removeView(p),
+        committed: (take, from, branch) => this.onCommit(take, from, branch),
+      },
+    });
+    ready = true;
+    for (const [p, role] of pending) this.addView(p, role);
+    this.sim.reset(40);
+    this.transition.reset(START_WORLD);
+    this.hud.setWorlds((w) => this.save.isVisited(w), START_WORLD);
+  }
+
+  private addView(piece: Piece, role: 'chain' | 'candidate'): void {
+    const turning = role === 'candidate' && piece.spec.bias !== 0;
+    const side = turning ? (Math.sign(piece.spec.bias) as 1 | -1) : this.worldSide;
+    const view = new PieceView(
+      piece,
+      { scene: this.scene, taps: this.taps, livePieces: () => this.route.allPieces(), side },
+      role,
+    );
+    this.views.set(piece.spec.id, view);
+  }
+
+  private removeView(piece: Piece): void {
+    const v = this.views.get(piece.spec.id);
+    if (!v) return;
+    v.dispose(this.scene);
+    this.views.delete(piece.spec.id);
+  }
+
+  setTrain(id: string): void {
+    if (this.train) {
+      this.train.dispose();
+      if (this.trainTap) this.taps.remove(this.trainTap);
+    }
+    this.train = new TrainModel(trainSet(id));
+    this.scene.add(this.train.group);
+    this.trainTap = this.taps.add(this.train.group, 'train', { radius: 4, motion: 'none' });
+    this.lastPantoS = [];
+    this.save.setTrain(id);
+  }
+
+  // ---------- input ----------
+
+  private unlockAudio(): void {
+    this.audio.unlock();
+    if (this.audio.ready) this.hud.soundReady();
+  }
+
+  private onStop(): void {
+    this.unlockAudio();
+    const held = this.sim.toggleHold();
+    this.hud.setStopped(held);
+  }
+
+  private onCamera(mode: CamMode): void {
+    this.unlockAudio();
+    this.rig.setMode(mode);
+    this.hud.setCamera(mode);
+  }
+
+  private junctionSides(): Record<JunctionSide, Branch> | null {
+    const c = this.route.candidates;
+    if (!c?.turn) return null;
+    const turnRight = c.turn.spec.bias > 0;
+    return turnRight ? { left: 'straight', right: 'turn' } : { left: 'turn', right: 'straight' };
+  }
+
+  private onJunction(side: JunctionSide): void {
+    this.unlockAudio();
+    const sides = this.junctionSides();
+    if (!sides) return;
+    if (this.route.setChoice(sides[side])) this.audio.clack();
+  }
+
+  private onPointer(e: PointerEvent): void {
+    this.unlockAudio();
+    const tp = this.taps.pick(
+      e.clientX,
+      e.clientY,
+      this.renderer.domElement.getBoundingClientRect(),
+      this.camera,
+    );
+    if (!tp) return;
+    this.taps.trigger(tp);
+    this.audio.tap(tp.kind);
+    if (tp.kind === 'train') {
+      this.spark(true, Math.floor(Math.random() * 4));
+      this.train.flashLights();
+    }
+  }
+
+  // ---------- events ----------
+
+  private onCommit(take: Piece, from: WorldId, branch: Branch): void {
+    this.spark(true, 0);
+    if (branch === 'turn' && take.spec.world !== from) {
+      this.worldSide = Math.sign(take.spec.bias || 1) as 1 | -1;
+      this.transition.enter(take.spec.world, take.s0, this.sim.s);
+      const first = this.save.visit(take.spec.world);
+      this.hud.popWorld(take.spec.world);
+      if (first) setTimeout(() => this.audio.discover(), 1400);
+    }
+    this.hud.setWorlds((w) => this.save.isVisited(w), take.spec.world);
+  }
+
+  private onSimEvent(e: SimEvent): void {
+    switch (e.type) {
+      case 'doorsOpen':
+        this.doorTarget = 1;
+        this.audio.doors(true);
+        break;
+      case 'announce':
+        this.sim.extendAnnouncement(this.audio.gong());
+        break;
+      case 'doorsClose':
+        this.doorTarget = 0;
+        this.audio.doors(false);
+        break;
+      case 'resume':
+        this.hud.setStopped(false);
+        break;
+      case 'depot':
+        this.session.sleep();
+        break;
+      default:
+        break;
+    }
+  }
+
+  private spark(big: boolean, which: number): void {
+    const p = this.train.contactPoint(which, this.route, this.sim.s, tmpV);
+    this.sparks.burst(p, big);
+    this.audio.spark(big);
+  }
+
+  // ---------- loop ----------
+
+  start(): void {
+    if (this.running) return;
+    this.running = true;
+    this.timer.connect(document);
+    this.renderer.setAnimationLoop((t) => this.frame(t));
+  }
+
+  private inTunnelAt(s: number): boolean {
+    const { piece, local } = this.route.locate(s);
+    return inRange(piece.tunnel, local, 1);
+  }
+
+  private frame(timestamp: number): void {
+    this.timer.update(timestamp);
+    const raw = this.timer.getDelta();
+    const dt = Math.min(0.1, raw);
+    this.time += dt;
+    this.measure(raw);
+
+    // Simulation.
+    if (this.session.update(dt)) this.route.requestDepot();
+    if (this.session.state === 'homeward') this.route.tryDepotNow(this.sim.s);
+    const stop = this.route.nextStop(this.sim.s - this.train.length / 2);
+    for (const ev of this.sim.update(dt, stop, this.train.length / 2)) this.onSimEvent(ev);
+    this.route.update(this.sim.s);
+
+    const sFront = this.sim.s;
+    const j = this.route.junctionS;
+    const toJ = j === null ? Infinity : j - sFront;
+    this.updateJunctionUi(toJ);
+
+    // Sparks: random, and where the pantographs pass section insulators.
+    if (this.sim.speed > 2) {
+      this.nextSpark -= dt;
+      if (this.nextSpark <= 0) {
+        this.spark(false, Math.floor(Math.random() * 4));
+        this.nextSpark = 2.5 + Math.random() * 4.5;
+      }
+    }
+    this.checkInsulators();
+
+    this.doors +=
+      Math.sign(this.doorTarget - this.doors) * Math.min(Math.abs(this.doorTarget - this.doors), dt * 1.4);
+    const tunnelFront = this.inTunnelAt(sFront - 2);
+    const tunnelAny = tunnelFront || this.inTunnelAt(sFront - this.train.length);
+
+    // Environment.
+    const env = this.transition.envAt(sFront);
+    const fog = this.scene.fog as Fog;
+    rgb(env.fog, fog.color);
+    fog.near = env.fogNear;
+    fog.far = env.fogFar;
+    rgb(env.hemiSky, this.hemi.color);
+    rgb(env.hemiGround, this.hemi.groundColor);
+    this.hemi.intensity = env.hemiIntensity * (tunnelAny ? 0.55 : 1);
+    rgb(env.sun, this.sun.color);
+    this.sun.intensity = env.sunIntensity;
+    rgb(env.ground, MAT.ground.color);
+    rgb(env.water, MAT.water.color);
+
+    this.train.update({
+      route: this.route,
+      sFront,
+      dt,
+      time: this.time,
+      doors: this.doors,
+      night: env.night,
+      tunnel: tunnelAny ? 1 : 0,
+    });
+    const front = this.train.front.position;
+    this.ground.position.set(
+      Math.round(front.x / GROUND_TILE) * GROUND_TILE,
+      0,
+      Math.round(front.z / GROUND_TILE) * GROUND_TILE,
+    );
+    this.sun.target.position.copy(front);
+    this.sun.position.copy(front).addScaledVector(this.sky.sunDir, 120);
+    if (this.sun.position.y < front.y + 25) this.sun.position.y = front.y + 25;
+
+    this.rig.update(dt, this.route, sFront, this.train.length, tunnelAny, front);
+    this.sky.update(env, this.camera.position, front, dt);
+    this.weather.update(env, this.camera.position, front, this.route.headingAt(sFront), dt);
+    this.sparks.update(dt, this.train.contactPoint(0, this.route, sFront, tmpV), env.night, this.sim.speed);
+    this.taps.update(dt, this.time);
+    this.audio.update(dt, this.sim.speed, this.transition.world, this.weather.rainNow, tunnelFront);
+
+    this.renderer.render(this.scene, this.camera);
+  }
+
+  private updateJunctionUi(toJ: number): void {
+    const c = this.route.candidates;
+    const sides = this.junctionSides();
+    const show = !!c && !!sides && toJ > 0 && toJ < JUNCTION_SHOW && this.session.state === 'playing';
+    // Highlight the chosen branch on the track while the choice is open.
+    if (c) {
+      const near = toJ < JUNCTION_SHOW + 50;
+      const sv = this.views.get(c.straight.spec.id);
+      const tv = c.turn ? this.views.get(c.turn.spec.id) : undefined;
+      sv?.setHighlight(near && c.turn ? (this.route.choice === 'straight' ? 'on' : 'off') : 'none');
+      tv?.setHighlight(near ? (this.route.choice === 'turn' ? 'on' : 'off') : 'none');
+    }
+    if (!show || !c?.turn || !sides) {
+      this.hud.showJunction(null);
+      return;
+    }
+    const make = (b: Branch): JunctionChoice => ({
+      world: b === 'turn' ? c.turn!.spec.world : c.straight.spec.world,
+      arrow: b === 'turn' ? (c.turn!.spec.bias > 0 ? 'right' : 'left') : 'straight',
+      selected: this.route.choice === b,
+    });
+    this.hud.showJunction({ left: make(sides.left), right: make(sides.right) });
+  }
+
+  private checkInsulators(): void {
+    const all = this.train.pantographS(this.sim.s);
+    for (let i = 0; i < all.length; i++) {
+      const s = all[i]!;
+      const prev = this.lastPantoS[i] ?? s;
+      this.lastPantoS[i] = s;
+      if (s <= prev) continue;
+      for (const p of this.route.chain) {
+        for (const ins of sectionInsulators(p.path.length)) {
+          const at = p.s0 + ins;
+          if (prev < at && s >= at) this.spark(false, i);
+        }
+      }
+    }
+  }
+
+  private measure(raw: number): void {
+    this.fpsAcc += raw;
+    this.fpsFrames++;
+    if (this.fpsAcc < 1) return;
+    this.fps = this.fpsFrames / this.fpsAcc;
+    this.fpsAcc = 0;
+    this.fpsFrames = 0;
+    if (this.opts.e2e || this.save.data.settings.quality !== 'auto') return;
+    // Adaptive resolution: step down when slow for a few seconds, up again when there is headroom.
+    if (this.fps < 50) this.slowFor++;
+    else this.slowFor = Math.max(0, this.slowFor - 1);
+    if (this.slowFor >= 3) {
+      this.slowFor = 0;
+      if (this.pixelRatio > 1) this.setPixelRatio(Math.max(1, this.pixelRatio - 0.25));
+      else if (this.renderer.shadowMap.enabled) {
+        this.renderer.shadowMap.enabled = false;
+        this.scene.traverse((o) => {
+          const m = (o as Mesh).material as { needsUpdate?: boolean } | undefined;
+          if (m) m.needsUpdate = true;
+        });
+      }
+    }
+  }
+
+  private setPixelRatio(pr: number): void {
+    this.pixelRatio = Math.min(this.maxPixelRatio, pr);
+    this.renderer.setPixelRatio(this.pixelRatio);
+    this.resize();
+  }
+
+  private resize(): void {
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    this.renderer.setSize(w, h);
+    this.camera.aspect = w / h;
+    this.camera.updateProjectionMatrix();
+  }
+
+  private exposeDebug(): void {
+    const state = (): DebugState => ({
+      s: this.sim.s,
+      speed: this.sim.speed,
+      world: this.transition.world,
+      junctionsPassed: this.route.junctionsPassed,
+      junctionVisible: !document.querySelector('.junction.left')?.hasAttribute('hidden'),
+      choice: this.route.choice,
+      held: this.sim.held,
+      phase: this.sim.phase,
+      fps: Math.round(this.fps),
+      pixelRatio: this.pixelRatio,
+      drawCalls: this.renderer.info.render.calls,
+      triangles: this.renderer.info.render.triangles,
+      pieces: this.views.size,
+      tappables: this.taps.list.length,
+    });
+    (window as unknown as { __metro: unknown }).__metro = {
+      get state() {
+        return state();
+      },
+      /** Test helpers: pick a branch, change camera, jump ahead along the track. */
+      choose: (b: Branch) => this.route.setChoice(b),
+      camera: (m: CamMode) => this.onCamera(m),
+      warp: (metres: number) => {
+        for (let d = 0; d < metres; d += 5) {
+          this.sim.s += 5;
+          this.route.update(this.sim.s);
+        }
+      },
+    };
+  }
+}
