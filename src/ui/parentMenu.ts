@@ -9,6 +9,8 @@ import { WORLD_ICON } from './icons';
 
 export const HOLD_MS = 3000;
 
+declare const __APP_VERSION__: string;
+
 export interface ParentState {
   playMinutes: number;
   volume: number;
@@ -17,6 +19,9 @@ export interface ParentState {
   remaining: number;
   asleep: boolean;
   recorded: WorldId[];
+  /** Measured frames per second and the current render resolution factor. */
+  fps: number;
+  pixelRatio: number;
 }
 
 export interface ParentHandlers {
@@ -145,12 +150,13 @@ export class ParentMenu {
         <section>
           <h3>Grafika</h3>
           <div class="seg">${QUALITY.map(([q, label]) => `<button type="button" data-act="quality" data-v="${q}" aria-pressed="${s.quality === q}">${label}</button>`).join('')}</div>
+          <p class="hint">Teraz ${s.fps} snímok za sekundu, rozlíšenie ${s.pixelRatio.toFixed(2)}×. Automaticky sa kvalita zníži, keď je iPad pomalý.</p>
         </section>
         <section>
           <h3>Objavené svety</h3>
           <button type="button" class="wide danger" data-act="clear">${this.confirmClear ? 'Naozaj vymazať objavy?' : 'Vymazať objavy'}</button>
         </section>
-        <footer>Ťuknutím na ✕ sa hra vráti dieťaťu.</footer>
+        <footer>Ťuknutím na ✕ sa hra vráti dieťaťu. Verzia ${__APP_VERSION__}.</footer>
       </div>`;
     this.panel.querySelectorAll<HTMLElement>('[data-act]').forEach((el) => {
       const act = el.dataset.act!;

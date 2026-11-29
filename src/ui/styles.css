@@ -582,3 +582,47 @@ body {
 .hud.asleep .train-btn {
   display: none;
 }
+
+/* ---------- portrait hint ---------- */
+
+.rotate-hint {
+  display: none;
+  position: absolute;
+  left: 50%;
+  top: 40%;
+  width: 120px;
+  height: 120px;
+  margin-left: -60px;
+  border-radius: 50%;
+  background: var(--glass);
+  place-items: center;
+  pointer-events: none;
+  animation: rotate-hint 2.4s ease-in-out 3 forwards;
+  opacity: 0;
+}
+
+.rotate-hint svg {
+  width: 64%;
+  height: 64%;
+}
+
+@media (orientation: portrait) {
+  .rotate-hint {
+    display: grid;
+  }
+}
+
+@keyframes rotate-hint {
+  15%,
+  70% {
+    opacity: 1;
+    transform: rotate(0deg);
+  }
+  45% {
+    opacity: 1;
+    transform: rotate(-90deg);
+  }
+  100% {
+    opacity: 0;
+  }
+}

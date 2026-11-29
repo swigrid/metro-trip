@@ -43,16 +43,42 @@ type Highlight = 'none' | 'on' | 'off';
 export class PieceView {
   readonly group = new Group();
   readonly piece: Piece;
-  private readonly rails: Mesh;
+  private rails: Mesh | null = null;
   private readonly owned: Tappable[] = [];
   private readonly materials: { dispose(): void }[] = [];
   private readonly taps: TapRegistry;
-  readonly station: StationInfo | null = null;
-  private readonly crowd: Crowd | null = null;
+  station: StationInfo | null = null;
+  private crowd: Crowd | null = null;
+  private readonly steps: Generator<void, void, void>;
+  /** True once every part is built and shown. */
+  ready = false;
 
   constructor(piece: Piece, deps: PieceViewDeps, role: 'chain' | 'candidate') {
     this.piece = piece;
     this.taps = deps.taps;
+    // Hidden until complete; the work is spread over several frames (see step()).
+    this.group.visible = false;
+    deps.scene.add(this.group);
+    this.steps = this.build(deps, role);
+  }
+
+  /** Do the next slice of construction; returns true when the piece is complete. */
+  step(): boolean {
+    if (this.ready) return true;
+    if (this.steps.next().done) {
+      this.ready = true;
+      this.group.visible = true;
+    }
+    return this.ready;
+  }
+
+  /** Build everything at once (start of the game, tests). */
+  finish(): void {
+    while (!this.step());
+  }
+
+  private *build(deps: PieceViewDeps, role: 'chain' | 'candidate'): Generator<void, void, void> {
+    const piece = this.piece;
     const rng = new Rng(piece.spec.seed);
     const world = WORLDS[piece.spec.world];
     const groundHex = rgbHex(world.env.ground);
@@ -60,9 +86,11 @@ export class PieceView {
     const glow = new GeoBuilder();
 
     const track = buildTrackBed(piece, b, shade(groundHex, 0.86));
-    buildCatenary(piece, b, { tunnelCeiling: TUNNEL_CEILING });
     this.rails = track.rails;
     this.group.add(track.rails, track.sleepers, track.wires);
+    yield;
+    buildCatenary(piece, b, { tunnelCeiling: TUNNEL_CEILING });
+    yield;
 
     const blockers: [number, number, number][] = [];
     const others = () => deps.livePieces();
@@ -130,12 +158,13 @@ export class PieceView {
       }
     }
     if (piece.depotS !== undefined) buildDepot(piece, b, glow);
+    yield;
 
     decorate(ctx);
+    yield;
 
     if (role === 'candidate' && piece.spec.bias !== 0)
       this.addGroundPatch(groundHex, Math.sign(piece.spec.bias));
-
     const geo = b.build();
     if (geo) {
       const m = new Mesh(geo, MAT.scenery);
@@ -143,9 +172,9 @@ export class PieceView {
       m.receiveShadow = true;
       this.group.add(m);
     }
+    yield;
     const gg = glow.build();
     if (gg) this.group.add(new Mesh(gg, MAT.glow));
-    deps.scene.add(this.group);
   }
 
   /** Ground of the next world on the outer side of a turning branch, visible before the junction. */
@@ -184,6 +213,7 @@ export class PieceView {
   }
 
   setHighlight(h: Highlight): void {
+    if (!this.rails) return;
     this.rails.material = h === 'on' ? MAT.railOn : h === 'off' ? MAT.railOff : MAT.rail;
   }
 

@@ -41,6 +41,9 @@ const tA = new Vector3();
 const tB = new Vector3();
 const tC = new Vector3();
 const tM = new Matrix4();
+const tR = new Vector3();
+const tU = new Vector3();
+const tW = new Vector3();
 const tQ = new Quaternion();
 
 /** Side profile of a car in the (x, y) plane, extruded across its width. */
@@ -397,8 +400,8 @@ export class TrainModel {
       const a = route.pointAt(sc + BOGIE, tA);
       const b = route.pointAt(sc - BOGIE, tB);
       const fwd = tC.copy(a).sub(b).normalize();
-      const right = new Vector3().crossVectors(fwd, UP).normalize();
-      const up = new Vector3().crossVectors(right, fwd);
+      const right = tR.crossVectors(fwd, UP).normalize();
+      const up = tU.crossVectors(right, fwd);
       tM.makeBasis(fwd, up, right);
       car.group.quaternion.setFromRotationMatrix(tM);
       car.group.position.copy(a).add(b).multiplyScalar(0.5);
@@ -418,7 +421,7 @@ export class TrainModel {
   private updatePantograph(car: CarView, p: Pantograph, route: Route, sCarCentre: number): void {
     const sp = sCarCentre + p.localX + 0.2;
     const { piece, local } = route.locate(sp);
-    const wire = piece.path.pointAt(local, new Vector3());
+    const wire = piece.path.pointAt(local, tW);
     wire.y += contactY(piece, local) - 0.035;
     car.group.worldToLocal(wire);
     p.setHeight(wire.y - p.group.position.y);

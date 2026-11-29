@@ -79,6 +79,9 @@ export class Hud {
 
     this.soundHint = el('div', 'sound-hint', this.root);
     this.soundHint.innerHTML = ICON.sound;
+    // Gentle hint to turn the iPad sideways (the game still runs upright).
+    const rotate = el('div', 'rotate-hint', this.root);
+    rotate.innerHTML = ICON.rotate;
 
     // The first touch anywhere unlocks sound (browser rule).
     const unlock = () => h.anyTouch();
