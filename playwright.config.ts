@@ -19,7 +19,7 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: `npx vite preview --port ${PORT} --strictPort`,
+    command: `npx vite preview --port ${PORT} --strictPort --bypass-lock`,
     port: PORT,
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,

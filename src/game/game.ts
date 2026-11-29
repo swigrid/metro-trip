@@ -31,12 +31,17 @@ import { TapRegistry, type Tappable } from '../render/tappables';
 import { TrainModel } from '../render/train';
 import { TRAIN_IDS, trainSet } from '../render/trainSets';
 import { Weather } from '../render/weather';
+import { Fx } from '../render/fx';
+import { JunctionView } from '../render/junctionView';
+import { PLATFORM_Y } from '../render/structures';
 import { Hud, type JunctionChoice, type JunctionSide } from '../ui/hud';
 
 export interface GameOptions {
   /** Low-cost rendering for automated tests. */
   e2e?: boolean;
   seed?: number;
+  /** Start in another world (debugging and screenshots). */
+  world?: WorldId;
 }
 
 /** Distance before the junction at which the choice buttons appear (metres). */
@@ -82,6 +87,9 @@ export class Game {
   private readonly sky: Sky;
   private readonly weather: Weather;
   private readonly sparks: Sparks;
+  private readonly fx: Fx;
+  private junction: { id: number; view: JunctionView } | null = null;
+  private doorSide = 0;
   private readonly audio = new AudioEngine();
   private readonly taps = new TapRegistry();
   private readonly hud: Hud;
@@ -94,7 +102,6 @@ export class Game {
   private train!: TrainModel;
   private trainTap: Tappable | null = null;
   private readonly timer = new Timer();
-  private worldSide: 1 | -1 = 1;
   private doors = 0;
   private doorTarget = 0;
   private nextSpark = 3;
@@ -148,6 +155,7 @@ export class Game {
     this.sky = new Sky(this.scene);
     this.weather = new Weather(this.scene);
     this.sparks = new Sparks(this.scene);
+    this.fx = new Fx(this.scene);
     this.rig = new CameraRig(this.camera);
 
     this.hud = new Hud(container, ENABLED_WORLDS, {
@@ -157,7 +165,7 @@ export class Game {
       anyTouch: () => this.unlockAudio(),
     });
 
-    this.buildRoute(opts.seed ?? Math.floor(Math.random() * 1e9));
+    this.buildRoute(opts.seed ?? Math.floor(Math.random() * 1e9), opts.world ?? START_WORLD);
     this.setTrain(this.save.data.trainId);
 
     this.renderer.domElement.addEventListener('pointerdown', (e) => this.onPointer(e));
@@ -185,15 +193,15 @@ export class Game {
 
   // ---------- setup ----------
 
-  private buildRoute(seed: number): void {
+  private buildRoute(seed: number, startWorld: WorldId): void {
     const pending: [Piece, 'chain' | 'candidate'][] = [];
     let ready = false;
     this.route = new Route({
       seed,
-      startWorld: START_WORLD,
+      startWorld,
       worlds: ENABLED_WORLDS,
       isVisited: (w) => this.save.isVisited(w),
-      stations: false,
+      stations: true,
       listener: {
         added: (p, role) => (ready ? this.addView(p, role) : pending.push([p, role])),
         removed: (p) => this.removeView(p),
@@ -203,16 +211,16 @@ export class Game {
     ready = true;
     for (const [p, role] of pending) this.addView(p, role);
     this.sim.reset(40);
-    this.transition.reset(START_WORLD);
-    this.hud.setWorlds((w) => this.save.isVisited(w), START_WORLD);
+    this.transition.reset(startWorld);
+    this.save.visit(startWorld);
+    this.hud.setWorlds((w) => this.save.isVisited(w), startWorld);
   }
 
   private addView(piece: Piece, role: 'chain' | 'candidate'): void {
-    const turning = role === 'candidate' && piece.spec.bias !== 0;
-    const side = turning ? (Math.sign(piece.spec.bias) as 1 | -1) : this.worldSide;
+    const side = piece.spec.side;
     const view = new PieceView(
       piece,
-      { scene: this.scene, taps: this.taps, livePieces: () => this.route.allPieces(), side },
+      { scene: this.scene, taps: this.taps, livePieces: () => this.route.allPieces(), side, fx: this.fx },
       role,
     );
     this.views.set(piece.spec.id, view);
@@ -267,7 +275,10 @@ export class Game {
     this.unlockAudio();
     const sides = this.junctionSides();
     if (!sides) return;
-    if (this.route.setChoice(sides[side])) this.audio.clack();
+    if (this.route.setChoice(sides[side])) {
+      this.audio.clack();
+      this.junction?.view.set(this.route.choice === 'turn');
+    }
   }
 
   private onPointer(e: PointerEvent): void {
@@ -281,6 +292,7 @@ export class Game {
     if (!tp) return;
     this.taps.trigger(tp);
     this.audio.tap(tp.kind);
+    this.fx.sparkle(tp.obj.getWorldPosition(new Vector3()).add(new Vector3(0, tp.radius + 0.5, 0)));
     if (tp.kind === 'train') {
       this.spark(true, Math.floor(Math.random() * 4));
       this.train.flashLights();
@@ -290,9 +302,9 @@ export class Game {
   // ---------- events ----------
 
   private onCommit(take: Piece, from: WorldId, branch: Branch): void {
+    this.views.get(take.spec.id)?.setHighlight('none');
     this.spark(true, 0);
     if (branch === 'turn' && take.spec.world !== from) {
-      this.worldSide = Math.sign(take.spec.bias || 1) as 1 | -1;
       this.transition.enter(take.spec.world, take.s0, this.sim.s);
       const first = this.save.visit(take.spec.world);
       this.hud.popWorld(take.spec.world);
@@ -301,12 +313,25 @@ export class Game {
     this.hud.setWorlds((w) => this.save.isVisited(w), take.spec.world);
   }
 
+  private stationView(pieceId: number): PieceView | undefined {
+    return this.views.get(pieceId);
+  }
+
   private onSimEvent(e: SimEvent): void {
     switch (e.type) {
       case 'doorsOpen':
+        this.doorSide = this.stationView(e.stop.pieceId)?.station?.side ?? 1;
         this.doorTarget = 1;
         this.audio.doors(true);
         break;
+      case 'boarding': {
+        const v = this.stationView(e.stop.pieceId);
+        if (v?.station) {
+          const { doors, inside } = this.train.doorways(v.station.side, PLATFORM_Y);
+          v.board(doors, inside);
+        }
+        break;
+      }
       case 'announce':
         this.sim.extendAnnouncement(this.audio.gong());
         break;
@@ -399,6 +424,7 @@ export class Game {
       dt,
       time: this.time,
       doors: this.doors,
+      doorSide: this.doorSide,
       night: env.night,
       tunnel: tunnelAny ? 1 : 0,
     });
@@ -417,6 +443,9 @@ export class Game {
     this.weather.update(env, this.camera.position, front, this.route.headingAt(sFront), dt);
     this.sparks.update(dt, this.train.contactPoint(0, this.route, sFront, tmpV), env.night, this.sim.speed);
     this.taps.update(dt, this.time);
+    this.fx.update(dt);
+    for (const v of this.views.values()) v.update(dt, this.time);
+    this.updateSwitch(dt);
     this.audio.update(dt, this.sim.speed, this.transition.world, this.weather.rainNow, tunnelFront);
 
     this.renderer.render(this.scene, this.camera);
@@ -444,6 +473,23 @@ export class Game {
       selected: this.route.choice === b,
     });
     this.hud.showJunction({ left: make(sides.left), right: make(sides.right) });
+  }
+
+  /** Keep one switch view at the upcoming junction. */
+  private updateSwitch(dt: number): void {
+    const c = this.route.candidates;
+    const id = c?.turn ? c.turn.spec.id : -1;
+    if (this.junction && this.junction.id !== id) {
+      this.junction.view.dispose(this.scene);
+      this.junction = null;
+    }
+    if (!this.junction && c?.turn) {
+      const view = new JunctionView(this.scene, this.route.last.spec.end, Math.sign(c.turn.spec.bias));
+      view.set(this.route.choice === 'turn', true);
+      this.junction = { id, view };
+    }
+    const j = this.route.junctionS;
+    this.junction?.view.update(dt, this.time, j !== null && j - this.sim.s < JUNCTION_SHOW);
   }
 
   private checkInsulators(): void {

@@ -1,11 +1,25 @@
-import { Group, InstancedMesh, Mesh, type Object3D, type Scene } from 'three';
+import { Group, InstancedMesh, Mesh, type Object3D, type Scene, type Vector3 } from 'three';
 import type { Piece } from '../core/path';
 import { Rng } from '../core/rng';
 import { WORLDS } from '../core/worlds';
 import { decorate, riverDucks, type DecorCtx } from './decor';
 import { GeoBuilder } from './kit';
 import { MAT, shade } from './materials';
-import { buildRiver, buildTrussBridge, buildTunnel, TUNNEL_CEILING } from './structures';
+import { Crowd } from './crowd';
+import type { Fx } from './fx';
+import {
+  buildDepot,
+  buildRiver,
+  buildStation,
+  buildTrussBridge,
+  buildTunnel,
+  buildViaduct,
+  stationSign,
+  TUNNEL_CEILING,
+  type StationInfo,
+} from './structures';
+import { WORLD_STYLE } from './worldStyles';
+import { WORLD_ICON } from '../ui/icons';
 import { sweep } from './sweep';
 import type { TapRegistry, Tappable } from './tappables';
 import { buildCatenary, buildTrackBed } from './trackView';
@@ -20,6 +34,7 @@ export interface PieceViewDeps {
   livePieces: () => Piece[];
   /** Persistent side of the current world run. */
   side: 1 | -1;
+  fx: Fx;
 }
 
 type Highlight = 'none' | 'on' | 'off';
@@ -32,6 +47,8 @@ export class PieceView {
   private readonly owned: Tappable[] = [];
   private readonly materials: { dispose(): void }[] = [];
   private readonly taps: TapRegistry;
+  readonly station: StationInfo | null = null;
+  private readonly crowd: Crowd | null = null;
 
   constructor(piece: Piece, deps: PieceViewDeps, role: 'chain' | 'candidate') {
     this.piece = piece;
@@ -59,6 +76,7 @@ export class PieceView {
       owned: this.owned,
       materials: this.materials,
       side: deps.side,
+      fx: deps.fx,
       block: (x, z, r) => blockers.push([x, z, r]),
       clear: (x, z, r) => {
         for (const [bx, bz, br] of blockers) if (Math.hypot(bx - x, bz - z) < br + r) return false;
@@ -68,9 +86,9 @@ export class PieceView {
       },
     };
 
+    const style = WORLD_STYLE[piece.spec.world];
     if (piece.bridge) {
-      const steel = piece.spec.world === 'meadow' ? 0xc0392b : 0x2f7d6d;
-      buildTrussBridge(piece, b, { steel, pier: 0xa7a29a });
+      buildTrussBridge(piece, b, style.bridge);
       const river = buildRiver(piece, b, rng, (x, z) => ctx.clear(x, z, 7), shade(groundHex, 0.75));
       if (river) {
         this.group.add(river.water);
@@ -83,16 +101,35 @@ export class PieceView {
         riverDucks(ctx, c.x, c.z, piece.path.headingAt(mid));
       }
     }
-    if (piece.tunnel) {
-      const snowy = piece.spec.world === 'mountains';
-      buildTunnel(piece, b, glow, rng, {
-        lining: 0x8d8f93,
-        rock: snowy ? 0x8c8580 : 0x7f776c,
-        rockDark: 0x736c66,
-        cap: snowy ? 0xf4f7fa : null,
-        portal: 0xa59c90,
-      });
+    if (piece.tunnel) buildTunnel(piece, b, glow, rng, style.tunnel);
+    if (piece.viaduct) {
+      buildViaduct(piece, b, style.viaduct);
+      // Keep scenery out from under the arches.
+      for (let s = piece.viaduct.s0; s <= piece.viaduct.s1; s += 6) {
+        const p = piece.path.pointAt(s);
+        blockers.push([p.x, p.z, 5]);
+      }
     }
+    if (piece.stationS !== undefined) {
+      const info = buildStation(piece, b, glow, style.station, rng);
+      if (info) {
+        this.station = info;
+        const sign = stationSign(piece, info, WORLD_ICON[piece.spec.world]);
+        if (sign) {
+          this.group.add(sign);
+          this.materials.push({ dispose: sign.userData.dispose as () => void });
+        }
+        for (let s = info.centre - 26; s <= info.centre + 26; s += 4) {
+          const p = piece.path.pointAt(s);
+          const h = piece.path.headingAt(s);
+          blockers.push([p.x - Math.sin(h) * info.side * 4, p.z + Math.cos(h) * info.side * 4, 5]);
+        }
+        const h = piece.path.headingAt(info.centre);
+        const face = Math.atan2(info.side * Math.cos(h), info.side * Math.sin(h));
+        this.crowd = new Crowd(this.group, deps.taps, this.owned, rng, info.waiting, info.exit, face);
+      }
+    }
+    if (piece.depotS !== undefined) buildDepot(piece, b, glow);
 
     decorate(ctx);
 
@@ -120,12 +157,12 @@ export class PieceView {
       const far = 4 + grow * (62 + Math.sin(s * 0.21) * 8);
       return outer > 0
         ? [
-            [far, 0.05],
-            [3.2, 0.05],
+            [far, 0.025],
+            [3.2, 0.025],
           ]
         : [
-            [-3.2, 0.05],
-            [-far, 0.05],
+            [-3.2, 0.025],
+            [-far, 0.025],
           ];
     };
     const pb = new GeoBuilder();
@@ -135,6 +172,15 @@ export class PieceView {
     const m = new Mesh(g, MAT.patch);
     m.receiveShadow = true;
     this.group.add(m);
+  }
+
+  /** Doors open at this station: passengers get off and on. */
+  board(doors: Vector3[], inside: Vector3[]): void {
+    this.crowd?.board(doors, inside);
+  }
+
+  update(dt: number, time: number): void {
+    this.crowd?.update(dt, time);
   }
 
   setHighlight(h: Highlight): void {

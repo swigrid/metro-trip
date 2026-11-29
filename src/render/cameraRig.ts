@@ -56,8 +56,8 @@ export class CameraRig {
         if (inTunnel) {
           route.pointAt(sFront - trainLength - 6, want);
           want.y += 3;
-        } else want.set(mid.x + rx * 16, mid.y + 4.2, mid.z + rz * 16);
-        look.set(mid.x, mid.y + 1.8, mid.z);
+        } else want.set(mid.x + rx * 16, mid.y + 5.2, mid.z + rz * 16);
+        look.set(mid.x, mid.y + 1.6, mid.z);
         break;
       }
       case 'cab': {

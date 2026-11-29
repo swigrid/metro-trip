@@ -5,7 +5,17 @@ import globals from 'globals';
 
 export default tseslint.config(
   {
-    ignores: ['dist', 'dev-dist', 'coverage', 'node_modules', 'test-results', 'playwright-report', 'public'],
+    ignores: [
+      'dist',
+      'dist-dev',
+      'dist-subdir',
+      'dev-dist',
+      'coverage',
+      'node_modules',
+      'test-results',
+      'playwright-report',
+      'public',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,

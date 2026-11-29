@@ -84,3 +84,18 @@ test('is installable and works offline (manifest + service worker)', async ({ pa
   await page.goto('./?e2e');
   await expect(page.locator('link[rel="manifest"]')).toHaveCount(1);
 });
+
+test('stops at a station, opens the doors and continues by itself', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto('./?e2e&nosw&seed=7');
+  await expect.poll(async () => (await state(page)).speed, { timeout: 30_000 }).toBeGreaterThan(4);
+  // The second piece is always a station; jump close to it.
+  await page.evaluate(() => (window as unknown as { __metro: { warp(m: number): void } }).__metro.warp(150));
+  const phase = async () =>
+    await page.evaluate(
+      () => (window as unknown as { __metro: { state: { phase: string } } }).__metro.state.phase,
+    );
+  await expect.poll(phase, { timeout: 60_000 }).toBe('boarding');
+  await expect.poll(phase, { timeout: 40_000 }).toBe('none');
+  await expect.poll(async () => (await state(page)).speed, { timeout: 20_000 }).toBeGreaterThan(1);
+});

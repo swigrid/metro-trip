@@ -1,10 +1,10 @@
-import type { Group } from 'three';
 import {
   AdditiveBlending,
   BufferGeometry,
   ConeGeometry,
   DoubleSide,
   Float32BufferAttribute,
+  type Group,
   Mesh,
   MeshBasicMaterial,
   type Object3D,
@@ -12,6 +12,7 @@ import {
 import { inRange, type Piece } from '../core/path';
 import type { Rng } from '../core/rng';
 import type { WorldId } from '../core/types';
+import type { Fx } from './fx';
 import type { GeoBuilder } from './kit';
 import { MAT } from './materials';
 import * as P from './props';
@@ -33,6 +34,7 @@ export interface DecorCtx {
   block(x: number, z: number, r: number): void;
   /** Persistent side of the current world run (where the sea or harbour is). */
   side: 1 | -1;
+  fx: Fx;
 }
 
 export interface Spot {
@@ -122,12 +124,68 @@ function ownGlow(ctx: DecorCtx, obj: Group): MeshBasicMaterial | null {
   return mat;
 }
 
+// ---------- shared pieces ----------
+
+/** Water strip on one side of the track (sea, harbour) with an optional beach or quay. */
+function waterSide(
+  ctx: DecorCtx,
+  near: number,
+  shore: { color: number; width: number; y: number } | null,
+): void {
+  const { piece, side, b } = ctx;
+  const strip = (a: number, c: number, y: number): [number, number][] =>
+    side > 0
+      ? [
+          [c, y],
+          [a, y],
+        ]
+      : [
+          [-a, y],
+          [-c, y],
+        ];
+  ctx.group.add(waterMesh(sweep(piece.path, strip(near, 320, 0.07), { step: 4, flat: true })));
+  if (shore)
+    b.triangles(
+      sweep(piece.path, strip(3.2, near + shore.width, shore.y), { step: 4, flat: true }),
+      shore.color,
+    );
+}
+
+function birdsCircling(ctx: DecorCtx, n: number, height: number, kind: 'seagull' | 'parrot'): void {
+  const { rng, piece } = ctx;
+  for (let i = 0; i < n; i++) {
+    const s = spotAt(piece, rng.range(20, piece.path.length - 20), rng.sign() * rng.range(10, 26));
+    const r = rng.range(5, 9);
+    const phase = rng.next() * 6;
+    const speed = rng.range(0.35, 0.6);
+    const y0 = height + rng.range(-2, 3);
+    const obj = P.makeObject((bb) => (kind === 'seagull' ? P.seagull(bb) : P.parrot(bb)), false);
+    obj.scale.setScalar(kind === 'seagull' ? 1.6 : 1.3);
+    addTap(ctx, obj, { x: s.x, z: s.z, y: y0 }, kind, {
+      radius: 1.4,
+      motion: 'none',
+      duration: 1.5,
+      animate: (tp, _dt, t) => {
+        const boost = tp.t > 0 ? 3 : 1;
+        const a = t * speed * boost + phase;
+        tp.obj.position.set(
+          s.x + Math.cos(a) * r,
+          y0 + Math.sin(t * 2 + phase) * 0.5 + (tp.t > 0 ? Math.sin((1 - tp.t / 1.5) * Math.PI) * 3 : 0),
+          s.z + Math.sin(a) * r,
+        );
+        tp.obj.rotation.y = -a - Math.PI;
+        tp.obj.rotation.z = Math.sin(t * 8 + phase) * 0.15;
+      },
+    });
+  }
+}
+
 // ---------- worlds ----------
 
 function meadow(ctx: DecorCtx): void {
   const { rng, b, piece } = ctx;
   const greens = [0x3f9a4a, 0x2f8a3e, 0x55b25c, 0x4a9e3f];
-  scatter(ctx, 3, 9, 30, 2.5, (s) => {
+  scatter(ctx, 2, 9, 30, 2.5, (s) =>
     addTap(
       ctx,
       P.makeObject((bb) => P.cow(bb)),
@@ -135,21 +193,66 @@ function meadow(ctx: DecorCtx): void {
       'cow',
       { radius: 1.6 },
       rng.next() * 6,
-    );
-  });
-  scatter(ctx, 26, 7, 48, 2, (s) =>
+    ),
+  );
+  scatter(ctx, 3, 8, 26, 2, (s) =>
+    addTap(
+      ctx,
+      P.makeObject((bb) => P.sheep(bb)),
+      s,
+      'sheep',
+      { radius: 1.3 },
+      rng.next() * 6,
+    ),
+  );
+  scatter(ctx, 24, 7, 48, 2, (s) =>
     P.placed(b, { x: s.x, z: s.z, s: rng.range(0.8, 1.4) }, (bb) => P.broadTree(bb, rng, rng.pick(greens))),
   );
   scatter(ctx, 10, 5, 25, 1.2, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.flowers(bb, rng)));
   scatter(ctx, 6, 6, 30, 1, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.bush(bb, rng, 0x4f9a3f)));
-  if (rng.chance(0.6)) {
+  if (rng.chance(0.55)) {
     const s = findSpot(ctx, 22, 40, 6);
     if (s) {
       P.placed(b, { x: s.x, z: s.z, ry: s.face }, (bb) => P.farmhouse(bb, 0xf2e6d0, 0xb5442f));
       ctx.block(s.x, s.z, 6);
     }
   }
-  // A fence along part of the line.
+  if (rng.chance(0.6)) {
+    const s = findSpot(ctx, 18, 36, 5);
+    if (s) {
+      const mill = P.makeObject((bb) => P.windmillTower(bb));
+      const blades = P.makeObject((bb) => P.windmillBlades(bb));
+      blades.position.set(0, 6.6, 2.1);
+      mill.add(blades);
+      addTap(ctx, mill, s, 'windmill', {
+        radius: 4,
+        duration: 3,
+        animate: (tp, dt) => {
+          blades.rotation.z -= dt * (tp.t > 0 ? 6 : 0.8);
+        },
+      });
+    }
+  }
+  if (rng.chance(0.7)) {
+    const s = findSpot(ctx, 20, 45, 4);
+    if (s) {
+      const y0 = rng.range(14, 22);
+      const phase = rng.next() * 6;
+      const obj = P.makeObject((bb) => P.balloon(bb, rng), false);
+      let lift = 0;
+      addTap(ctx, obj, { x: s.x, z: s.z, y: y0 }, 'balloon', {
+        radius: 4,
+        motion: 'none',
+        duration: 2,
+        onTap: () => (lift = Math.min(lift + 4, 12)),
+        animate: (tp, dt, t) => {
+          lift = Math.max(0, lift - dt * 0.6);
+          tp.obj.position.y = y0 + Math.sin(t * 0.4 + phase) * 1.2 + lift;
+          tp.obj.rotation.y += dt * 0.1;
+        },
+      });
+    }
+  }
   const fs = rng.range(20, piece.path.length - 40);
   const side = rng.sign();
   for (let k = 0; k < 4; k++) {
@@ -182,7 +285,7 @@ function riverDucks(ctx: DecorCtx, x: number, z: number, heading: number): void 
 
 function mountains(ctx: DecorCtx): void {
   const { rng, b, piece } = ctx;
-  scatter(ctx, 30, 6.5, 45, 2, (s) =>
+  scatter(ctx, 28, 6.5, 45, 2, (s) =>
     P.placed(b, { x: s.x, z: s.z, s: rng.range(0.8, 1.5) }, (bb) =>
       P.firTree(bb, rng, rng.pick([0x2f7a3e, 0x2a6b3a, 0x357f45]), true),
     ),
@@ -213,35 +316,22 @@ function mountains(ctx: DecorCtx): void {
         ch.face,
       );
   }
+  scatter(ctx, 2, 10, 28, 2, (s) =>
+    addTap(
+      ctx,
+      P.makeObject((bb) => P.deer(bb)),
+      s,
+      'deer',
+      { radius: 1.5 },
+      rng.next() * 6,
+    ),
+  );
 }
 
 function sea(ctx: DecorCtx): void {
   const { rng, b, piece, side } = ctx;
   const L = piece.path.length;
-  // Sea and beach on the world-run side.
-  const seaProfile: [number, number][] =
-    side > 0
-      ? [
-          [320, 0.07],
-          [15, 0.07],
-        ]
-      : [
-          [-15, 0.07],
-          [-320, 0.07],
-        ];
-  const g = sweep(piece.path, seaProfile, { step: 4, flat: true });
-  ctx.group.add(waterMesh(g));
-  const beach: [number, number][] =
-    side > 0
-      ? [
-          [17, 0.04],
-          [3.2, 0.04],
-        ]
-      : [
-          [-3.2, 0.04],
-          [-17, 0.04],
-        ];
-  b.triangles(sweep(piece.path, beach, { step: 4, flat: true }), 0xf0dcaa);
+  waterSide(ctx, 15, { color: 0xf0dcaa, width: 2, y: 0.04 });
   for (let i = 0; i < 14; i++) {
     const s = findSpot(ctx, 6, 30, 2.4, -side as 1 | -1);
     if (s)
@@ -250,6 +340,18 @@ function sea(ctx: DecorCtx): void {
   for (let i = 0; i < 4; i++) {
     const s = findSpot(ctx, 6, 12, 1.5, side);
     if (s) P.placed(b, { x: s.x, z: s.z, ry: rng.next() * 6 }, (bb) => P.beachUmbrella(bb, rng));
+  }
+  for (let i = 0; i < 2; i++) {
+    const s = findSpot(ctx, 7, 12, 1, side);
+    if (s)
+      addTap(
+        ctx,
+        P.makeObject((bb) => P.crab(bb)),
+        s,
+        'crab',
+        { radius: 1 },
+        rng.next() * 6,
+      );
   }
   for (let k = 0; k < 3; k++) {
     const s = spotAt(piece, L * (0.2 + k * 0.3), side * (26 + k * 9));
@@ -270,6 +372,7 @@ function sea(ctx: DecorCtx): void {
       rng.next() * 6,
     );
   }
+  birdsCircling(ctx, 2, 12, 'seagull');
   const lhSpot = spotAt(piece, L * 0.78, side * 16.5);
   if (ctx.clear(lhSpot.x, lhSpot.z, 4)) {
     const lh = P.makeObject((bb, gl) => P.lighthouseBody(bb, gl));
@@ -291,7 +394,6 @@ function sea(ctx: DecorCtx): void {
 function city(ctx: DecorCtx): void {
   const { rng, b, glow, piece } = ctx;
   const L = piece.path.length;
-  // Avenue parallel to the line.
   const roadSide = rng.sign();
   const road: [number, number][] =
     roadSide > 0
@@ -316,11 +418,14 @@ function city(ctx: DecorCtx): void {
   }
   const carCols = [0xd8342b, 0x2e86de, 0xffd23f, 0xf7f9fb, 0x2ea84f];
   for (let k = 0; k < 3; k++) {
-    const s = rng.range(15, L - 15);
-    const sp = spotAt(piece, s, roadSide * (k % 2 ? 11 : 14));
+    const s0 = rng.range(15, L - 15);
+    const lane = k % 2 ? 11 : 14;
+    const sp = spotAt(piece, s0, roadSide * lane);
     if (!ctx.clear(sp.x, sp.z, 2.5)) continue;
     const obj = P.makeObject((bb, gl) => P.car(bb, gl, rng.pick(carCols)));
     const mat = ownGlow(ctx, obj);
+    const dir = k % 2 ? -1 : 1;
+    let s = s0;
     addTap(
       ctx,
       obj,
@@ -328,14 +433,22 @@ function city(ctx: DecorCtx): void {
       'car',
       {
         radius: 1.8,
-        animate: (tp, _dt, t) => {
+        animate: (tp, dt, t) => {
           if (mat) mat.color.setScalar(tp.t > 0 ? (Math.floor(t * 10) % 2 ? 1.6 : 0.4) : 1);
+          // Drive slowly along the avenue, wrapping within the piece.
+          s += dir * dt * 4;
+          if (s > L - 8) s = 8;
+          if (s < 8) s = L - 8;
+          const p = spotAt(piece, s, roadSide * lane);
+          tp.obj.position.x = p.x;
+          tp.obj.position.z = p.z;
+          tp.obj.rotation.y = -piece.path.headingAt(s) + (dir < 0 ? Math.PI : 0);
         },
       },
-      -piece.path.headingAt(s) + (k % 2 ? Math.PI : 0),
+      -piece.path.headingAt(s0) + (dir < 0 ? Math.PI : 0),
     );
   }
-  scatter(ctx, 22, 18, 50, 5, (s) => {
+  scatter(ctx, 20, 18, 50, 5, (s) => {
     const w = rng.range(5, 9);
     const d = rng.range(5, 9);
     const h = rng.range(8, 26);
@@ -349,12 +462,263 @@ function city(ctx: DecorCtx): void {
       },
     });
   });
+  const fw = findSpot(ctx, 7, 12, 2);
+  if (fw) {
+    addTap(
+      ctx,
+      P.makeObject((bb, gl) => P.fireworkLauncher(bb, gl)),
+      fw,
+      'fireworks',
+      {
+        radius: 1.5,
+        onTap: (tp) => ctx.fx.fireworks(tp.obj.position.clone().setY(1.5)),
+      },
+    );
+  }
 }
 
-const DECOR: Partial<Record<WorldId, (ctx: DecorCtx) => void>> = { meadow, mountains, sea, city };
+function desert(ctx: DecorCtx): void {
+  const { rng, b, piece } = ctx;
+  const sands = [0xe6c07f, 0xd9b06a, 0xedc98c];
+  scatter(ctx, 10, 14, 70, 8, (s) =>
+    P.placed(b, { x: s.x, z: s.z }, (bb) => P.dune(bb, rng, rng.pick(sands))),
+  );
+  scatter(ctx, 3, 45, 90, 10, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.mesa(bb, rng)));
+  scatter(ctx, 7, 6, 30, 1.6, (s) =>
+    addTap(
+      ctx,
+      P.makeObject((bb) => P.cactus(bb, rng)),
+      s,
+      'cactus',
+      { radius: 1.4 },
+      rng.next() * 6,
+    ),
+  );
+  scatter(ctx, 8, 6, 35, 1.2, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.rock(bb, rng, 0xc0703f)));
+  // A caravan of camels walking slowly beside the line.
+  const cs = findSpot(ctx, 12, 20, 6);
+  if (cs) {
+    const n = rng.int(2, 3);
+    for (let i = 0; i < n; i++) {
+      let s = cs.s + i * 4.5;
+      const lateral = cs.lateral;
+      const phase = i * 0.7;
+      const at = spotAt(piece, s, lateral);
+      addTap(
+        ctx,
+        P.makeObject((bb) => P.camel(bb)),
+        at,
+        'camel',
+        {
+          radius: 2,
+          animate: (tp, dt, t) => {
+            s += dt * 0.8;
+            if (s > piece.path.length - 5) s = 5;
+            const p = spotAt(piece, s, lateral);
+            tp.obj.position.x = p.x;
+            tp.obj.position.z = p.z;
+            tp.obj.position.y = Math.abs(Math.sin(t * 2.2 + phase)) * 0.08;
+            tp.obj.rotation.y = -piece.path.headingAt(s);
+          },
+        },
+      );
+    }
+  }
+  if (rng.chance(0.75)) {
+    const s = findSpot(ctx, 40, 70, 16);
+    if (s)
+      addTap(
+        ctx,
+        P.makeObject((bb) => P.pyramid(bb, rng.range(12, 18))),
+        s,
+        'pyramid',
+        { radius: 10, duration: 1.6 },
+        0,
+      );
+  }
+  if (rng.chance(0.5)) {
+    const s = findSpot(ctx, 18, 30, 7);
+    if (s) {
+      b.cyl(4.5, 4.5, 0.04, 0x3aa6c9, { x: s.x, y: 0.06, z: s.z, sz: 0.7 }, 12);
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + rng.next();
+        P.placed(b, { x: s.x + Math.cos(a) * 5.5, z: s.z + Math.sin(a) * 4, ry: rng.next() * 6 }, (bb) =>
+          P.palm(bb, rng),
+        );
+      }
+      ctx.block(s.x, s.z, 8);
+    }
+  }
+}
+
+function jungle(ctx: DecorCtx): void {
+  const { rng, b } = ctx;
+  scatter(ctx, 30, 7, 48, 2.5, (s) =>
+    P.placed(b, { x: s.x, z: s.z, s: rng.range(0.8, 1.3) }, (bb) => P.jungleTree(bb, rng)),
+  );
+  scatter(ctx, 18, 5, 26, 1, (s) =>
+    P.placed(b, { x: s.x, z: s.z, s: rng.range(0.8, 1.5) }, (bb) => P.fern(bb, rng)),
+  );
+  scatter(ctx, 8, 5, 22, 1, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.bush(bb, rng, 0x2f7a35)));
+  scatter(ctx, 3, 7, 20, 1.5, (s) =>
+    addTap(
+      ctx,
+      P.makeObject((bb) => P.monkey(bb)),
+      s,
+      'monkey',
+      { radius: 1.2 },
+      s.face,
+    ),
+  );
+  birdsCircling(ctx, 3, 9, 'parrot');
+  scatter(ctx, 4, 6, 20, 1, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.mushroom(bb, rng)));
+}
+
+function harbor(ctx: DecorCtx): void {
+  const { rng, b, piece, side } = ctx;
+  const L = piece.path.length;
+  waterSide(ctx, 14, { color: 0x9aa1a8, width: 1, y: 0.35 });
+  // Quay edge with bollards.
+  for (let s = 6; s < L - 4; s += 12) {
+    const sp = spotAt(piece, s, side * 13.6);
+    if (ctx.clear(sp.x, sp.z, 0.5)) P.placed(b, { x: sp.x, z: sp.z, y: 0.35 }, (bb) => P.bollard(bb));
+  }
+  const cols = [0xd8342b, 0x2e86de, 0xffd23f, 0x2ea84f, 0xf39c12, 0x8e44ad, 0x16a085];
+  scatter(ctx, 10, 9, 34, 4.5, (s) => {
+    const n = rng.int(1, 3);
+    P.placed(b, { x: s.x, z: s.z, ry: -piece.path.headingAt(s.s) }, (bb) => {
+      for (let i = 0; i < n; i++) P.container(bb, rng.pick(cols), { y: i * 2.55 });
+    });
+  });
+  scatter(ctx, 2, 22, 40, 10, (s) =>
+    P.placed(b, { x: s.x, z: s.z, ry: s.face }, (bb) =>
+      P.warehouse(bb, rng.pick([0x8f9aa6, 0xb5442f, 0x5b6a85])),
+    ),
+  );
+  // Gantry crane at the quay: tap and the spreader runs out over the water.
+  const cs = spotAt(piece, L * 0.45, side * 10.5);
+  if (ctx.clear(cs.x, cs.z, 3)) {
+    const crane = P.makeObject((bb) => P.gantryCrane(bb));
+    const spreader = P.makeObject((bb) => {
+      bb.box(2.6, 1, 3, 0x3a3f46, { y: 0 });
+      bb.box(0.08, 6, 0.08, 0x2b2f36, { y: 3.5 });
+      P.container(bb, rng.pick(cols), { y: -3, ry: Math.PI / 2 });
+    });
+    spreader.position.set(0, 12, -2);
+    crane.add(spreader);
+    let target = -2;
+    addTap(
+      ctx,
+      crane,
+      cs,
+      'crane',
+      {
+        radius: 8,
+        duration: 4,
+        onTap: () => (target = target < 5 ? 14 : -2),
+        animate: (_tp, dt) => {
+          spreader.position.z += (target - spreader.position.z) * Math.min(1, dt * 0.8);
+        },
+      },
+      -piece.path.headingAt(L * 0.45) + (side > 0 ? 0 : Math.PI),
+    );
+  }
+  // Ship moored further out and a tug that potters about.
+  const shp = spotAt(piece, L * 0.7, side * 34);
+  addTap(
+    ctx,
+    P.makeObject((bb) => P.ship(bb, rng)),
+    shp,
+    'ship',
+    { radius: 14, duration: 2 },
+    -piece.path.headingAt(L * 0.7),
+  );
+  const tg = spotAt(piece, L * 0.25, side * 24);
+  const phase = rng.next() * 6;
+  addTap(
+    ctx,
+    P.makeObject((bb) => P.tug(bb)),
+    { ...tg, y: 0.1 },
+    'tug',
+    {
+      radius: 3,
+      animate: (tp, _dt, t) => {
+        const a = t * 0.12 + phase;
+        tp.obj.position.x = tg.x + Math.cos(a) * 8;
+        tp.obj.position.z = tg.z + Math.sin(a) * 8;
+        tp.obj.rotation.y = -a - Math.PI / 2;
+      },
+    },
+  );
+  birdsCircling(ctx, 3, 14, 'seagull');
+}
+
+function rainbow(ctx: DecorCtx): void {
+  const { rng, b, piece } = ctx;
+  const greens = [0x5f9e45, 0x6aa84f, 0x4f8f3f];
+  scatter(ctx, 8, 30, 80, 10, (s) =>
+    P.placed(b, { x: s.x, z: s.z }, (bb) => P.hillMound(bb, rng, rng.pick(greens))),
+  );
+  scatter(ctx, 18, 7, 45, 2, (s) =>
+    P.placed(b, { x: s.x, z: s.z, s: rng.range(0.8, 1.3) }, (bb) =>
+      P.broadTree(bb, rng, rng.pick([0x3f8f45, 0x2f7a3e])),
+    ),
+  );
+  scatter(ctx, 10, 5, 28, 1.5, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.puddle(bb, rng)));
+  scatter(ctx, 8, 5, 25, 1, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.mushroom(bb, rng)));
+  scatter(ctx, 3, 6, 18, 1, (s) =>
+    addTap(
+      ctx,
+      P.makeObject((bb) => P.frog(bb)),
+      s,
+      'frog',
+      { radius: 1 },
+      rng.next() * 6,
+    ),
+  );
+  scatter(ctx, 3, 7, 18, 1.5, (s) =>
+    addTap(
+      ctx,
+      P.makeObject((bb) => P.umbrellaPerson(bb, rng)),
+      s,
+      'umbrella',
+      { radius: 1.6, duration: 1.2 },
+      s.face,
+    ),
+  );
+  // Low clouds you can tap.
+  for (let i = 0; i < 2; i++) {
+    const s = spotAt(piece, rng.range(20, piece.path.length - 20), rng.sign() * rng.range(14, 30));
+    const y = rng.range(13, 18);
+    const cloud = P.makeObject((bb) => {
+      for (let k = 0; k < 5; k++)
+        bb.ico(
+          2.2 + (k % 2),
+          0xffffff,
+          { x: (k - 2) * 2.6, y: Math.sin(k) * 0.6, z: Math.cos(k * 1.7) * 1.2, sy: 0.75 },
+          1,
+        );
+    }, false);
+    addTap(ctx, cloud, { x: s.x, z: s.z, y }, 'cloud', {
+      radius: 5,
+      onTap: (tp) => ctx.fx.sparkle(tp.obj.position.clone()),
+    });
+  }
+}
+
+const DECOR: Record<WorldId, (ctx: DecorCtx) => void> = {
+  meadow,
+  mountains,
+  sea,
+  city,
+  desert,
+  jungle,
+  harbor,
+  rainbow,
+};
 
 export function decorate(ctx: DecorCtx): void {
-  DECOR[ctx.piece.spec.world]?.(ctx);
+  DECOR[ctx.piece.spec.world](ctx);
 }
 
 export { riverDucks };
