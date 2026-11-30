@@ -14,7 +14,11 @@ import {
 
 const N = 140;
 
-function glowTexture(): CanvasTexture | null {
+let sharedGlow: CanvasTexture | null = null;
+
+/** A soft round glow (shared by sparks and lamp halos), or null without a DOM. */
+export function glowTexture(): CanvasTexture | null {
+  if (sharedGlow) return sharedGlow;
   if (typeof document === 'undefined') return null;
   const c = document.createElement('canvas');
   c.width = c.height = 64;
@@ -26,7 +30,8 @@ function glowTexture(): CanvasTexture | null {
   grad.addColorStop(1, 'rgba(120,180,255,0)');
   g.fillStyle = grad;
   g.fillRect(0, 0, 64, 64);
-  return new CanvasTexture(c);
+  sharedGlow = new CanvasTexture(c);
+  return sharedGlow;
 }
 
 /** Electric sparks from the pantograph: particles, a blue flash and a glow. */
@@ -76,8 +81,12 @@ export class Sparks {
     return this.seed / 2147483647;
   }
 
-  /** Burst at a world position; `big` for junctions and taps. */
-  burst(at: Vector3, big: boolean): void {
+  /**
+   * Burst at a world position; `big` for junctions and taps. `flash` lights the
+   * scene with the blue flash (ours); sparks of a train coming the other way
+   * are only particles, so they never move our train's light away.
+   */
+  burst(at: Vector3, big: boolean, flash = true): void {
     let made = 0;
     const want = big ? 60 : 26;
     for (let i = 0; i < N && made < want; i++) {
@@ -87,6 +96,7 @@ export class Sparks {
       this.vel[i]!.set((this.rnd() - 0.5) * 6, this.rnd() * 3.5 + 0.5, (this.rnd() - 0.5) * 6);
       made++;
     }
+    if (!flash) return;
     this.light.position.copy(at);
     this.glow.position.copy(at);
     this.flash = big ? 0.24 : 0.16;

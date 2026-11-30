@@ -4,6 +4,8 @@ import { Raycaster, Vector2, Vector3 } from 'three';
 /** Every kind of thing a child can tap; each has its own reaction and sound. */
 export type TapKind =
   | 'train'
+  /** A train coming the other way on the second track. */
+  | 'oncoming'
   | 'cow'
   | 'duck'
   | 'sheep'
@@ -91,6 +93,7 @@ const DEFAULT_MOTION: Partial<Record<TapKind, Motion>> = {
   fireworks: 'none',
   cloud: 'pulse',
   train: 'none',
+  oncoming: 'none',
 };
 
 const ray = new Raycaster();

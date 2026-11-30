@@ -33,9 +33,11 @@ const WORLD: Record<WorldId, string> = {
 
 /**
  * Every thing a child can tap. The train itself answers with its horn only:
- * effects that speak for themselves (horn, sparks) get no word.
+ * effects that speak for themselves (horn, sparks) get no word. A train
+ * coming the other way sounds its horn and is then named like the child's
+ * own trains (TRAIN above).
  */
-const TAP: Record<Exclude<TapKind, 'train'>, string> = {
+const TAP: Record<Exclude<TapKind, 'train' | 'oncoming'>, string> = {
   cow: 'A cow',
   duck: 'A duck',
   sheep: 'A sheep',

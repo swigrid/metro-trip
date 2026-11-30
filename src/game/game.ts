@@ -1,6 +1,7 @@
 import type { Color } from 'three';
 import {
   BackSide,
+  Box3,
   BufferGeometry,
   DirectionalLight,
   Float32BufferAttribute,
@@ -22,6 +23,15 @@ import { Narrator, Occasional, type SayOptions } from '../audio/speech';
 import { CLIPS, ClipVoice } from '../audio/voice';
 import { sectionInsulators } from '../core/catenary';
 import { fieldPoints, worldAt, type FieldPoint, type FieldSource } from '../core/groundField';
+import {
+  frontS,
+  ModelPool,
+  oncomingLine,
+  OncomingPlanner,
+  OncomingTraffic,
+  type Oncoming,
+  type TrafficEvent,
+} from '../core/oncoming';
 import { inRange, type Piece } from '../core/path';
 import { Route, type Branch, type RemoveReason } from '../core/route';
 import { SaveStore, type Quality } from '../core/save';
@@ -36,11 +46,19 @@ import { GroundField } from '../render/groundField';
 import { makeGroundTexture, MAT, MAT_TIME } from '../render/materials';
 import { lighthouseBeamMaterial } from '../render/decor';
 import { PieceView } from '../render/pieceView';
-import { boundsOf, Recycler, type Leftover } from '../render/recycler';
+import { boundsOf, outOfSight, Recycler, type Leftover } from '../render/recycler';
 import { Sky } from '../render/sky';
 import { Sparks } from '../render/sparks';
 import { TapRegistry, type Tappable } from '../render/tappables';
-import { TrainModel, type TrainBase } from '../render/train';
+import {
+  routeTrack,
+  secondTrack,
+  TrainModel,
+  trainLength,
+  type TrainBase,
+  type TrainLook,
+  type TrainTrack,
+} from '../render/train';
 import { SteamTrain } from '../render/steamTrain';
 import { TRAIN_IDS, TRAIN_SETS, trainSet } from '../render/trainSets';
 import { Weather } from '../render/weather';
@@ -92,6 +110,14 @@ const TRAVEL_COOLDOWN_S = 60;
 const TRAVEL_CHANCE = 0.4;
 /** ...and only after this many seconds without any other word. */
 const TRAVEL_QUIET_S = 12;
+/** Trains coming the other way: no spot light of their own (lights cost every material), halos instead. */
+const ONCOMING_LOOK: TrainLook = { headlight: false, halos: true };
+/** Built models of trains coming the other way, kept for the next ones: one of every set. */
+const ONCOMING_POOL = TRAIN_SETS.length;
+/** The model of the next train coming the other way is built this many seconds before it is due. */
+const ONCOMING_PREPARE_S = 12;
+/** Sparks of a train coming the other way are heard only this close (metres). */
+const ONCOMING_SPARK_HEARD_M = 35;
 
 const tmpV = new Vector3();
 const rgb = (c: { r: number; g: number; b: number }, out: Color) => out.setRGB(c.r, c.g, c.b, 'srgb');
@@ -149,10 +175,39 @@ interface DebugState {
   /** Slowest frame (JavaScript time, ms) and slowest slice of building track (ms) since the last reset. */
   maxFrameMs: number;
   maxStepMs: number;
+  /** Trains coming the other way: where they are, how far from ours, whether they greeted and flash now. */
+  oncoming: {
+    id: number;
+    set: string;
+    s: number;
+    dist: number;
+    speed: number;
+    greeted: boolean;
+    flashing: boolean;
+    /** Times it flashed its lights since it appeared, and the brightest its lamp halos glowed (0..1). */
+    flashes: number;
+    peakGlow: number;
+  }[];
+  /** Horns of trains coming the other way: sounded (counted by the game) and actually played (sound on). */
+  otherHorns: number;
+  otherHornsPlayed: number;
+  greetings: number;
+  answers: number;
+  /** Seconds until the next train coming the other way is due. */
+  oncomingDue: number;
 }
 
 /** A switch or a piece the train has left, waiting until it is out of sight. */
 type Left = Leftover & { view?: PieceView };
+
+/** A train coming the other way as it is drawn. */
+interface OncomingView {
+  train: Oncoming;
+  model: TrainBase;
+  track: TrainTrack;
+  tap: Tappable;
+  nextSpark: number;
+}
 
 function localStorageOrNull(): Storage | null {
   try {
@@ -209,7 +264,19 @@ export class Game {
   private readonly transition = new WorldTransition(START_WORLD);
   private readonly views = new Map<number, PieceView>();
   private route!: Route;
+  /** The route as the track our train runs on. */
+  private ownTrack!: TrainTrack;
   private train!: TrainBase;
+  /** Trains coming the other way on the second track, and their models. */
+  private traffic!: OncomingTraffic;
+  private readonly oncoming = new Map<number, OncomingView>();
+  private readonly oncomingPool = new ModelPool<TrainBase>(ONCOMING_POOL, (m) => m.dispose());
+  /** Pieces the train has passed that are still in the scene (a train coming the other way runs on along them). */
+  private readonly behind: Piece[] = [];
+  /** Every piece whose track is in the scene. */
+  private readonly shown = new Set<Piece>();
+  private readonly oncomingBox = new Box3();
+  private otherHorns = 0;
   private trainTap: Tappable | null = null;
   private readonly timer = new Timer();
   private doors = 0;
@@ -384,9 +451,23 @@ export class Game {
     const samples = new Group();
     for (const m of [MAT.water, beam, beamBack, MAT.sceneryDouble]) samples.add(new Mesh(tri, m));
     samples.visible = false;
+    // Every train that may come the other way is built now, so none has to be built during
+    // the ride (that would cost a frame), and their materials (halos, smoke) are ready too.
+    const models = TRAIN_IDS.filter((id) => !this.oncomingPool.has(id)).map((id) => ({
+      id,
+      model: this.buildOncoming(id),
+    }));
+    for (const { model } of models) {
+      model.group.visible = model.effects.visible = false;
+      samples.add(model.group, model.effects);
+    }
     this.scene.add(samples);
     this.renderer.compile(this.scene, this.camera);
     this.scene.remove(samples);
+    for (const { id, model } of models) {
+      samples.remove(model.group, model.effects);
+      this.oncomingPool.give(id, model);
+    }
     tri.dispose();
     beam.dispose();
     beamBack.dispose();
@@ -463,6 +544,8 @@ export class Game {
   private newDay(): void {
     for (const v of this.views.values()) v.dispose(this.scene);
     this.views.clear();
+    this.shown.clear();
+    this.behind.length = 0;
     this.junction?.view.dispose(this.scene);
     this.junction = null;
     this.recycler.clear();
@@ -531,6 +614,11 @@ export class Game {
   // ---------- setup ----------
 
   private buildRoute(seed: number, startWorld: WorldId): void {
+    for (const v of [...this.oncoming.values()]) this.releaseOncoming(v);
+    this.traffic = new OncomingTraffic(new OncomingPlanner(seed ^ 0x2c1b3c6d, TRAIN_IDS), (id) =>
+      trainLength(trainSet(id).cars),
+    );
+    this.traffic.avoid = this.save.data.trainId;
     const pending: Piece[] = [];
     let ready = false;
     this.route = new Route({
@@ -545,6 +633,7 @@ export class Game {
         committed: (take, from, branch) => this.onCommit(take, from, branch),
       },
     });
+    this.ownTrack = routeTrack(this.route);
     ready = true;
     for (const p of pending) this.addView(p);
     // Everything at the start is built right away (behind the first frame), its land already in place.
@@ -573,6 +662,7 @@ export class Game {
       fx: this.fx,
     });
     this.views.set(piece.spec.id, view);
+    this.shown.add(piece);
     this.tracks = null;
   }
 
@@ -587,9 +677,16 @@ export class Game {
     this.views.delete(piece.spec.id);
     this.tracks = null;
     if (why === 'replaced' || !v.ready) {
+      // A train coming the other way along a branch replaced ahead (the way home) goes with it.
+      for (const o of [...this.oncoming.values()])
+        if (o.train.line.has(piece)) {
+          this.traffic.remove(o.train);
+          this.releaseOncoming(o);
+        }
       this.disposeView(v);
       return;
     }
+    if (why === 'passed') this.behind.push(piece);
     // The unused branch: plain grey rails, drawn under the ones the train took where they overlap.
     if (why === 'dropped') v.setHighlight('off');
     this.leftViews.add(v);
@@ -604,6 +701,9 @@ export class Game {
   private disposeView(v: PieceView): void {
     v.dispose(this.scene);
     this.leftViews.delete(v);
+    this.shown.delete(v.piece);
+    const i = this.behind.indexOf(v.piece);
+    if (i >= 0) this.behind.splice(i, 1);
     this.fieldCache.delete(v.piece);
     this.tracks = null;
   }
@@ -620,6 +720,7 @@ export class Game {
     this.trainTap = this.taps.add(this.train.group, 'train', { radius: 4, motion: 'none' });
     this.lastPantoS = [];
     this.save.setTrain(id);
+    if (this.traffic) this.traffic.avoid = id;
   }
 
   // ---------- input ----------
@@ -662,7 +763,30 @@ export class Game {
     this.hornUntil = now + len * 1000;
     this.train.flashLights();
     if (this.train instanceof SteamTrain) this.train.blowWhistle(Math.max(0.35, len - 0.25));
+    // A train coming the other way close by answers once ours has sounded.
+    this.traffic.honked(this.train.front.position, len);
     return len;
+  }
+
+  /** A train coming the other way sounds its own horn or whistle and flashes its lights. */
+  private otherHorn(v: OncomingView): number {
+    const len = this.audio.playHorn(v.model.set.horn, 'other');
+    v.model.flashLights();
+    if (v.model instanceof SteamTrain) v.model.blowWhistle(Math.max(0.35, len - 0.25));
+    this.otherHorns++;
+    return len;
+  }
+
+  /**
+   * The child tapped a train coming the other way: its horn, its lights, then
+   * its name. The name follows the rules of any tapped thing, not the pause of
+   * the train picker's buttons, which share the same words.
+   */
+  private tapOncoming(v: OncomingView): void {
+    this.traffic.tapped(v.train);
+    const len = this.otherHorn(v);
+    if (this.paused || this.session.state === 'asleep') return;
+    this.narrator.say(phrase('train', v.train.setId), { delay: len });
   }
 
   private onCamera(mode: CamMode): void {
@@ -708,8 +832,18 @@ export class Game {
     );
     if (!tp) return;
     this.taps.trigger(tp);
-    this.fx.sparkle(tp.obj.getWorldPosition(new Vector3()).add(new Vector3(0, tp.radius + 0.5, 0)));
-    if (tp.kind === 'train') {
+    const other = tp.kind === 'oncoming' ? [...this.oncoming.values()].find((o) => o.tap === tp) : null;
+    // A train's group stays at the origin: the sparkle goes over its first car.
+    const over =
+      tp.kind === 'train'
+        ? this.train.front.position.clone()
+        : other
+          ? other.model.front.position.clone()
+          : tp.obj.getWorldPosition(new Vector3());
+    this.fx.sparkle(over.add(new Vector3(0, tp.radius + 0.5, 0)));
+    if (tp.kind === 'oncoming') {
+      if (other) this.tapOncoming(other);
+    } else if (tp.kind === 'train') {
       this.honk();
       if (this.train instanceof SteamTrain) this.train.puff(true);
       else this.spark(true, Math.floor(Math.random() * 4));
@@ -846,7 +980,7 @@ export class Game {
       if (big) this.train.puff(false);
       return;
     }
-    const p = this.train.contactPoint(which, this.route, this.sim.s, tmpV);
+    const p = this.train.contactPoint(which, this.ownTrack, this.sim.s, tmpV);
     this.sparks.burst(p, big);
     this.audio.spark(big);
   }
@@ -964,7 +1098,7 @@ export class Game {
     // Land and water are not blended here: each piece keeps its world's colours (ground field, paintWater).
 
     this.train.update({
-      route: this.route,
+      track: this.ownTrack,
       sFront,
       dt,
       time: this.time,
@@ -1004,9 +1138,10 @@ export class Game {
     this.trackCamera(front, dt);
     this.sky.update(env, this.camera.position, front, dt);
     this.weather.update(env, this.camera.position, front, this.route.headingAt(sFront), dt);
+    this.updateOncoming(dt, sFront, dim < 1 ? 0 : env.night, fog.far);
     this.sparks.update(
       dt,
-      this.train.contactPoint(0, this.route, sFront, tmpV),
+      this.train.contactPoint(0, this.ownTrack, sFront, tmpV),
       env.night,
       this.train.electric ? this.sim.speed : 0,
     );
@@ -1031,6 +1166,111 @@ export class Game {
 
     this.renderer.render(this.scene, this.camera);
     this.maxFrameMs = Math.max(this.maxFrameMs, performance.now() - t0);
+  }
+
+  /**
+   * Trains coming the other way: new ones appear far ahead and out of sight,
+   * every one runs along the second track, greets ours as they meet, answers
+   * the child's horn, and goes once it is behind ours and out of sight.
+   */
+  private updateOncoming(dt: number, sFront: number, night: number, fogFar: number): void {
+    const events = this.traffic.update(dt, {
+      ourS: sFront,
+      ourFront: this.train.front.position,
+      ourLength: this.train.length,
+      line: () => oncomingLine(this.route, this.behind, this.session.state !== 'playing'),
+      inSight: (t) => !outOfSight(this.oncomingBounds(t), this.camera, fogFar),
+      hasTrack: (p) => this.shown.has(p),
+    });
+    for (const ev of events) this.onTraffic(ev);
+    for (const v of this.oncoming.values()) {
+      const t = v.train;
+      const { piece, local } = t.line.locate(t.u);
+      const tunnel = inRange(piece.tunnel, piece.path2.baseS(local), 1) ? 1 : 0;
+      v.model.update({
+        track: v.track,
+        sFront: -t.u,
+        dt,
+        time: this.time,
+        speed: t.speed,
+        doors: 0,
+        doorSide: 1,
+        night,
+        tunnel,
+      });
+      if (v.model instanceof SteamTrain) v.model.takeBeats();
+      // Electric trains spark on their wire too (without lighting up the scene).
+      if (v.model.electric && t.speed > 2) {
+        v.nextSpark -= dt;
+        if (v.nextSpark <= 0) {
+          v.nextSpark = 2.5 + Math.random() * 4.5;
+          this.sparks.burst(
+            v.model.contactPoint(Math.floor(Math.random() * 4), v.track, -t.u, tmpV),
+            false,
+            false,
+          );
+          if (t.dist < ONCOMING_SPARK_HEARD_M) this.audio.spark(false);
+        }
+      }
+    }
+    // The next train's model is built ahead of time, while nothing else is going on.
+    if (this.traffic.due < ONCOMING_PREPARE_S && !this.oncomingPool.has(this.traffic.upcoming)) {
+      const id = this.traffic.upcoming;
+      this.oncomingPool.give(id, this.buildOncoming(id));
+    }
+  }
+
+  private onTraffic(ev: TrafficEvent): void {
+    switch (ev.type) {
+      case 'spawn': {
+        const t = ev.train;
+        const model = this.oncomingPool.take(t.setId) ?? this.buildOncoming(t.setId);
+        model.group.visible = model.effects.visible = true;
+        model.flashes = model.peakGlow = 0;
+        this.scene.add(model.group, model.effects);
+        const tap = this.taps.add(model.group, 'oncoming', { radius: 4, motion: 'none' });
+        this.oncoming.set(t.id, { train: t, model, track: secondTrack(t.line), tap, nextSpark: 2 });
+        break;
+      }
+      case 'greet':
+      case 'answer': {
+        const v = this.oncoming.get(ev.train.id);
+        if (v) this.otherHorn(v);
+        break;
+      }
+      case 'gone': {
+        const v = this.oncoming.get(ev.train.id);
+        if (v) this.releaseOncoming(v);
+        break;
+      }
+      default:
+        break;
+    }
+  }
+
+  private buildOncoming(setId: string): TrainBase {
+    const set = trainSet(setId);
+    return set.kind === 'steam' ? new SteamTrain(set, ONCOMING_LOOK) : new TrainModel(set, ONCOMING_LOOK);
+  }
+
+  /** A train coming the other way has gone: its model waits for the next one. */
+  private releaseOncoming(v: OncomingView): void {
+    this.oncoming.delete(v.train.id);
+    this.taps.remove(v.tap);
+    this.scene.remove(v.model.group, v.model.effects);
+    this.oncomingPool.give(v.train.setId, v.model);
+  }
+
+  /** Where a train coming the other way is (or would appear), with room for its roof and wires. */
+  private oncomingBounds(t: Oncoming): Box3 {
+    const box = this.oncomingBox.makeEmpty();
+    for (const d of [0, t.length / 2, t.length]) box.expandByPoint(t.line.pointAt(t.u + d, tmpV));
+    box.min.x -= 3;
+    box.min.z -= 3;
+    box.max.x += 3;
+    box.max.z += 3;
+    box.max.y += 6;
+    return box;
   }
 
   /**
@@ -1266,6 +1506,22 @@ export class Game {
       camRate: this.camRate,
       maxFrameMs: this.maxFrameMs,
       maxStepMs: PieceView.slowestStep,
+      oncoming: [...this.oncoming.values()].map(({ train: t, model }) => ({
+        id: t.id,
+        set: t.setId,
+        s: frontS(t),
+        dist: t.dist,
+        speed: t.speed,
+        greeted: t.greeted,
+        flashing: model.flashing,
+        flashes: model.flashes,
+        peakGlow: model.peakGlow,
+      })),
+      otherHorns: this.otherHorns,
+      otherHornsPlayed: this.audio.hornsPlayed.other,
+      greetings: this.traffic.greetings,
+      answers: this.traffic.answers,
+      oncomingDue: this.traffic.due,
     });
     (window as unknown as { __metro: unknown }).__metro = {
       get state() {
@@ -1279,6 +1535,19 @@ export class Game {
         this.session.elapsed = this.session.limitMinutes * 60 - 0.1;
       },
       camera: (m: CamMode) => this.onCamera(m),
+      /** Let the next train coming the other way come soon (it still appears only out of sight). */
+      oncomingSoon: (seconds = 0.5) => {
+        this.traffic.due = Math.min(this.traffic.due, seconds);
+      },
+      /** Tap the nearest train coming the other way, as a finger would. */
+      tapOncoming: () => {
+        const v = [...this.oncoming.values()].sort((a, b) => a.train.dist - b.train.dist)[0];
+        if (!v) return false;
+        this.unlockAudio();
+        this.taps.trigger(v.tap);
+        this.tapOncoming(v);
+        return true;
+      },
       /** English clips that were played (text and time). */
       voicePlayed: () => this.voice.played,
       voiceUrls: () => [...CLIPS.values()],

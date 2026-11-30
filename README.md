@@ -32,6 +32,14 @@ svete. V hre nie je ani jedno písmeno.
 - **Trúbenie:** oranžové tlačidlo vedľa stop tlačidla (na výšku nad ním). Každá súprava má vlastný zvuk:
   metro elektrický dvojtónový klaksón, parné vlaky píšťalu s obláčikom pary. Rýchle opakované ťukanie sa
   nevrství.
+- **Druhá koľaj a vlaky oproti:** celá trať je dvojkoľajná, aj mosty, viadukty, tunely a depo, a trolejové vedenie
+  visí nad oboma koľajami na výložníkoch zo stožiarov za druhou koľajou. Naše metro jazdí vpravo a po ľavej koľaji
+  asi každých 30 až 90 sekúnd príde oproti iná súprava, nikdy rovnaká ako dieťaťa: metro inej farby so zberačom na
+  drôte a iskrami alebo parný vlak s dymom. Väčšinou jeden, výnimočne dva za sebou. Keď sa vlaky stretnú, ten druhý
+  zatrúbi svojím klaksónom či píšťalou a zabliká svetlami. Keď dieťa zatrúbi a vlak oproti je blízko, odpovie mu.
+  Ťuknutie naň: zatrúbi, zabliká a hlas povie jeho meno („Blue steam train“). Stanicou prejde pomaly a nezastaví;
+  nástupište je vždy na strane dverí nášho vlaku, takže vlak oproti prejde za ním a nezakryje dvere. Na výhybke je
+  dvojkoľajná aj odbočka do iného sveta a vlak oproti prichádza vždy z tej vetvy, ktorej koľaj nekrižuje našu.
 - **Kamery** (dole vpravo): za vlakom, zboku, z kabíny a z výšky. Záber sa sám prispôsobí tvaru obrazovky
   (iPhone na šírku či na výšku, iPad, monitor), aby bol vždy vidieť celý vlak, trať a výhybka pred ním a nič
   z toho nebolo pod tlačidlami.
