@@ -17,6 +17,8 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1200,
+    // The English word clips stay separate files (loaded when needed, precached).
+    assetsInlineLimit: (file) => (file.endsWith('.mp3') ? false : undefined),
   },
   server: { host: true },
   preview: { host: true, allowedHosts: true },
@@ -45,7 +47,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,ico}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,ico,mp3}'],
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,

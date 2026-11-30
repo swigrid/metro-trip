@@ -5,22 +5,24 @@ import {
   Narrator,
   Occasional,
   REPEAT_GAP_S,
-  SPEECH_RATE,
-  pickVoice,
-  voiceScore,
   type SpeechOut,
-  type VoiceLike,
 } from '../src/audio/speech';
 
-/** A speech engine that records what it was asked to do; phrases end when the test says so. */
+/** A clip player that records what it was asked to do; phrases end when the test says so. */
 class FakeOut implements SpeechOut {
   ready = true;
-  spoken: { text: string; rate: number; volume: number }[] = [];
+  /** Phrases without a recording. */
+  missing = new Set<string>();
+  spoken: { text: string }[] = [];
   cancels = 0;
   private done: (() => void) | null = null;
 
-  speak(text: string, rate: number, volume: number, done: () => void): void {
-    this.spoken.push({ text, rate, volume });
+  has(text: string): boolean {
+    return !this.missing.has(text);
+  }
+
+  speak(text: string, done: () => void): void {
+    this.spoken.push({ text });
     this.done = done;
   }
 
@@ -52,16 +54,27 @@ const setup = () => {
 };
 
 describe('Narrator', () => {
-  it('says a tapped word after a short debounce, slowly and at the game volume', () => {
+  it('says a tapped word after a short debounce', () => {
     const { out, n, run } = setup();
-    n.volume = 0.5;
     n.say('A cow');
     run(DEBOUNCE_S / 2);
     expect(out.texts).toEqual([]);
     run(DEBOUNCE_S);
-    expect(out.spoken).toEqual([{ text: 'A cow', rate: SPEECH_RATE.normal, volume: 0.5 }]);
-    expect(SPEECH_RATE.normal).toBeCloseTo(0.85);
-    expect(SPEECH_RATE.slow).toBeLessThan(SPEECH_RATE.normal);
+    expect(out.texts).toEqual(['A cow']);
+  });
+
+  it('a phrase without a recording is not said at all, nothing else steps in', () => {
+    const { out, n, run } = setup();
+    out.missing.add('A unicorn');
+    n.say('A unicorn');
+    run(1);
+    expect(out.texts).toEqual([]);
+    expect(n.speaking).toBe(false);
+    n.say('A cow');
+    n.say('A unicorn');
+    run(1);
+    // The missing one does not cancel the word that has a clip.
+    expect(out.texts).toEqual(['A cow']);
   });
 
   it('rapid taps keep only the last word: nothing queues up', () => {
@@ -235,79 +248,5 @@ describe('Occasional', () => {
     r = 0;
     expect(o.allow('spark', 10)).toBe(false);
     expect(o.allow('spark', 60)).toBe(true);
-  });
-});
-
-const v = (name: string, lang: string, extra: Partial<VoiceLike> = {}): VoiceLike => ({
-  name,
-  lang,
-  voiceURI: name,
-  localService: true,
-  default: false,
-  ...extra,
-});
-
-describe('choosing the voice', () => {
-  it('prefers premium and enhanced English voices, British or American', () => {
-    const voices = [
-      v('Samantha', 'en-US', { voiceURI: 'com.apple.voice.compact.en-US.Samantha' }),
-      v('Daniel', 'en-GB', { voiceURI: 'com.apple.voice.compact.en-GB.Daniel' }),
-      v('Karen', 'en-AU'),
-      v('Daniel (Enhanced)', 'en-GB', { voiceURI: 'com.apple.voice.enhanced.en-GB.Daniel' }),
-      v('Laura', 'sk-SK', { default: true }),
-    ];
-    expect(pickVoice(voices)?.name).toBe('Daniel (Enhanced)');
-    const premium = v('Zoe (Premium)', 'en-US', { voiceURI: 'com.apple.voice.premium.en-US.Zoe' });
-    expect(pickVoice([...voices, premium])?.name).toBe('Zoe (Premium)');
-    // Without enhanced voices: British first, then American, then other English.
-    expect(pickVoice(voices.slice(0, 3))?.name).toBe('Daniel');
-    expect(pickVoice([voices[0]!, voices[2]!])?.name).toBe('Samantha');
-    expect(pickVoice([voices[2]!])?.name).toBe('Karen');
-  });
-
-  it('never picks a network voice, a joke voice or another language', () => {
-    expect(voiceScore(v('Google UK English Female', 'en-GB', { localService: false }))).toBe(-Infinity);
-    expect(voiceScore(v('Microsoft Libby Online (Natural)', 'en-GB', { localService: false }))).toBe(
-      -Infinity,
-    );
-    for (const joke of ['Bad News', 'Bubbles', 'Zarvox', 'Whisper', 'Albert', 'Fred'])
-      expect(voiceScore(v(joke, 'en-US')), joke).toBe(-Infinity);
-    expect(voiceScore(v('Laura', 'sk-SK'))).toBe(-Infinity);
-    expect(pickVoice([v('Laura', 'sk-SK'), v('Bubbles', 'en-US')])).toBeNull();
-    expect(pickVoice([])).toBeNull();
-  });
-
-  it('picks the best real voice that Safari and Chrome on a Mac list', () => {
-    // English voices as WebKit on macOS reports them (name|lang|voiceURI).
-    const safari = [
-      'Daniel|en-GB|com.apple.voice.super-compact.en-GB.Daniel',
-      'Samantha|en-US|com.apple.voice.compact.en-US.Samantha',
-      'Daniel|en-GB|com.apple.voice.compact.en-GB.Daniel',
-      'Karen|en-AU|com.apple.voice.super-compact.en-AU.Karen',
-      'Albert|en-US|com.apple.speech.synthesis.voice.Albert',
-      'Wobble|en-US|com.apple.speech.synthesis.voice.Deranged',
-      'Superstar|en-US|com.apple.speech.synthesis.voice.Princess',
-    ].map((line) => {
-      const [name, lang, voiceURI] = line.split('|') as [string, string, string];
-      return { ...v(name, lang), voiceURI };
-    });
-    expect(pickVoice(safari)?.voiceURI).toBe('com.apple.voice.compact.en-GB.Daniel');
-    // Chrome lists the old Eloquence voices under longer names.
-    const chrome = [
-      'Eddy (English (United Kingdom))|en-GB',
-      'Rocko (English (United States))|en-US',
-      'Bad News|en-US',
-      'Daniel|en-GB',
-      'Samantha|en-US',
-    ].map((line) => v(...(line.split('|') as [string, string])));
-    expect(pickVoice(chrome)?.name).toBe('Daniel');
-  });
-
-  it('accepts Android style language tags and ranks robotic voices low', () => {
-    expect(voiceScore(v('English United Kingdom', 'en_GB'))).toBeGreaterThan(0);
-    expect(
-      pickVoice([v('Rocko', 'en-US', { voiceURI: 'com.apple.eloquence.en-US.Rocko' }), v('Moira', 'en-IE')])
-        ?.name,
-    ).toBe('Moira');
   });
 });

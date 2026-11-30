@@ -654,10 +654,6 @@ body {
   gap: 8px;
 }
 
-.parent-card .seg + .seg {
-  margin-top: 8px;
-}
-
 .parent-card .wide {
   width: 100%;
   margin-top: 10px;

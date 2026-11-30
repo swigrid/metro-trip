@@ -42,7 +42,9 @@ svete. V hre nie je ani jedno písmeno.
   „Jungle“, „Harbour“, „Rainbow“), dvere v stanici („Open the doors!“, „Doors opening“, „Close the doors!“,
   „Doors closing“) a každú ťukaciu vec („A cow“, „A lighthouse“, „Hello!“ pri cestujúcich…). Občas aj „Tunnel!“,
   „Bridge!“ či „Spark!“. Rýchle ťukanie sa nehromadí: nové slovo preruší staré a to isté slovo sa hneď
-  neopakuje. Všetky frázy sú na jednom mieste v `src/audio/phrases.ts`.
+  neopakuje. Hovorí nahratý ženský hlas s britskou angličtinou (vopred nahrané klipy, nie hlas zariadenia),
+  takže znie všade rovnako a funguje aj bez internetu. Všetky frázy sú na jednom mieste v
+  `src/audio/phrases.ts`.
 - Zvuk aj slová sa zapnú po prvom ťuknutí (pravidlo prehliadača).
 
 ## Pre rodiča
@@ -54,10 +56,8 @@ nastavíš:
   dôjde do depa, zhasnú svetlá, zaznie uspávanka a obrazovka prejde do noci. Ďalšiu jazdu spustíš tlačidlom
   **Nový deň**,
 - **hlasitosť** a **kvalitu grafiky**,
-- **anglické slová**: zapnuté alebo vypnuté (predvolene zapnuté), normálna alebo pomalá rýchlosť a tlačidlo
-  **Vypočuť ukážku**. Hovorí vstavaný hlas zariadenia, bez internetu. Menu ukáže, ktorý hlas sa použije. Krajší
-  hlas stiahneš cez Nastavenia → Prístupnosť → Hovorený obsah → Hlasy → Angličtina (napríklad Daniel alebo
-  Serena vo vylepšenej kvalite); hra si sama vyberie najlepší dostupný britský alebo americký hlas,
+- **anglické slová**: zapnuté alebo vypnuté (predvolene zapnuté) a tlačidlo **Vypočuť ukážku**. Slová idú
+  podľa hlasitosti hry,
 - **hlásenia staníc** nahraté tvojím hlasom, pre každý svet jedno, najviac 8 sekúnd. Nahrávky ostávajú len v
   iPade (IndexedDB), nikam sa neposielajú,
 - **vymazanie objavených svetov**.
@@ -98,7 +98,31 @@ npm run lint         # ESLint + Prettier
 npm test             # vitest: trať, výhybky, svety, prechody, stanice a dvere, záber kamery, depo, ukladanie
 npm run test:e2e     # Playwright vo WebKite s iPad a iPhone rozlíšením (po npm run build)
 npm run icons        # vygeneruje PNG ikony zo scripts/icon.svg
+npm run voice        # nahrá anglické frázy, ktoré ešte nemajú klip (pozri Anglický hlas)
 ```
+
+### Anglický hlas
+
+Anglické slová sú malé mp3 klipy v `src/audio/voice/` (spolu asi 0,5 MB), nahraté vopred offline na Macu
+neurónovým hlasom [Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) (britský ženský hlas `bf_lily`).
+Hra ich prehráva cez Web Audio a service worker ich má v offline cache. Ku každej fráze skript nahrá niekoľko
+podaní a lokálny rozpoznávač reči Whisper vyberie to, ktorému najlepšie rozumie; čo vybral, je v
+`src/audio/voice/voice.json`. Test overí, že každá fráza z `phrases.ts` má svoj klip, inak hra mlčí.
+
+Nástroje sú mimo repa v `~/Downloads/metro-na-vylete/tts` (iný priečinok cez `METRO_TTS_DIR`), potrebný je aj
+`ffmpeg`:
+
+```sh
+T=~/Downloads/metro-na-vylete/tts
+uv venv $T/venv --python 3.12 && uv pip install --python $T/venv/bin/python kokoro-onnx soundfile faster-whisper
+mkdir -p $T/models && cd $T/models
+curl -LO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/kokoro-v1.0.onnx
+curl -LO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
+```
+
+Novú frázu dopíš do `src/audio/phrases.ts` a spusti `npm run voice`. Iný hlas:
+`npm run voice -- --all --voice bf_emma` (britské ženské hlasy: `bf_emma`, `bf_isabella`, `bf_alice`,
+`bf_lily`). Frázy, ktoré kód ešte nemá, sa dajú nahrať vopred: `npm run voice -- "Open the doors!"`.
 
 Nasadenie: workflow `Deploy (GitHub Pages)` po každom pushi do `main` zostaví hru s `BASE_PATH=/metro-trip/` a
 nasadí ju na <https://swigrid.github.io/metro-trip/>. Build funguje aj na inom statickom hostingu; predvolená
@@ -123,8 +147,8 @@ kamera v zábere, napríklad dvere v stanici).
   obrazovke jedny, inak dvoje) a plynulo k nim a späť preletí bez prechodu cez vlak. Parné vlaky sú v
   `steamTrain`, dym a para v `smoke` (jedna inštancovaná geometria s recyklovanými obláčikmi).
 - `src/audio`: zvuky syntetizované cez Web Audio (aj klaksóny a píšťaly každej súpravy), nahrávky hlásení a
-  anglické slová: frázy (`phrases`) a ich hovorenie cez Web Speech API (`speech`: výber hlasu, debounce,
-  rušenie predchádzajúceho slova, ticho počas hlásenia na stanici).
+  anglické slová: frázy (`phrases`), kedy čo povedať (`speech`: debounce, rušenie predchádzajúceho slova, ticho
+  počas hlásenia na stanici) a prehrávanie nahratých klipov (`voice`).
 - `src/ui`: piktogramové ovládanie, výber súpravy, rodičovské menu a noc v depe.
 
 Výkon: rozlíšenie je obmedzené na 1,5× a automaticky klesá až na 1×, prípadne sa vypnú tiene, keď hra beží pod

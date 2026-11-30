@@ -124,3 +124,22 @@ export function phrase<G extends PhraseGroup>(group: G, item: PhraseItem<G>): st
   const words = PHRASEBOOK[group] as Readonly<Record<string, string>>;
   return Object.hasOwn(words, item) ? words[item]! : null;
 }
+
+/**
+ * File name (without extension) of the recorded clip of a phrase, in
+ * `src/audio/voice/`: "Let's go!" becomes "lets-go".
+ */
+export const clipName = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+/** Every phrase the game can say, each once (`scripts/generate-voice.mjs` records them). */
+export function allPhrases(): string[] {
+  const out = new Set<string>();
+  for (const words of Object.values(PHRASEBOOK) as Readonly<Record<string, string>>[])
+    for (const text of Object.values(words)) out.add(text);
+  return [...out];
+}

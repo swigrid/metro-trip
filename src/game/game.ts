@@ -14,7 +14,8 @@ import {
 } from 'three';
 import { AudioEngine } from '../audio/audio';
 import { phrase, type PhraseGroup, type PhraseItem, type TravelWord } from '../audio/phrases';
-import { Narrator, Occasional, SPEECH_RATE, WebSpeech, type SayOptions } from '../audio/speech';
+import { Narrator, Occasional, type SayOptions } from '../audio/speech';
+import { CLIPS, ClipVoice } from '../audio/voice';
 import { sectionInsulators } from '../core/catenary';
 import { inRange, type Piece } from '../core/path';
 import { Route, type Branch } from '../core/route';
@@ -98,9 +99,9 @@ interface DebugState {
   /** Smoke and steam puffs in the air. */
   smoke: number;
   horns: number;
-  /** The English phrase said last and the device voice (null when there is none). */
+  /** The English phrase said last and how many recorded clips are loaded. */
   said: string;
-  voice: string | null;
+  voiceClips: number;
   fov: number;
   /** The camera could fit the train, the track ahead and the junction. */
   shotFits: boolean;
@@ -138,8 +139,8 @@ export class Game {
   private junction: { id: number; view: JunctionView } | null = null;
   private doorSide = 0;
   private readonly audio = new AudioEngine();
-  private readonly speech = new WebSpeech();
-  private readonly narrator = new Narrator(this.speech);
+  private readonly voice = new ClipVoice(this.audio);
+  private readonly narrator = new Narrator(this.voice);
   private readonly travelWords = new Occasional<TravelWord>(TRAVEL_COOLDOWN_S, TRAVEL_CHANCE);
   /** Station whose recorded announcement was loaded last, and whether the train is in a tunnel or on a bridge. */
   private prefetchedStation = -1;
@@ -251,10 +252,6 @@ export class Game {
         this.save.updateSettings({ voice: on });
         this.applyVoice();
       },
-      setVoiceRate: (r) => {
-        this.save.updateSettings({ voiceRate: r });
-        this.applyVoice();
-      },
       testVoice: () => this.sayVoiceSample(),
       setQuality: (q) => {
         this.save.updateSettings({ quality: q });
@@ -321,7 +318,6 @@ export class Game {
   private applyVoice(): void {
     const st = this.save.data.settings;
     this.narrator.enabled = st.voice;
-    this.narrator.rate = SPEECH_RATE[st.voiceRate];
     this.narrator.volume = st.volume;
     if (!st.voice || st.volume <= 0) this.narrator.stop();
   }
@@ -359,8 +355,6 @@ export class Game {
       volume: st.volume,
       quality: st.quality,
       voice: st.voice,
-      voiceRate: st.voiceRate,
-      voiceName: this.speech.voiceName,
       remaining: this.session.remaining,
       asleep: this.session.state === 'asleep',
       recorded: await this.recordings.list(),
@@ -510,7 +504,7 @@ export class Game {
   private unlockAudio(): void {
     if (this.session.state !== 'asleep') void this.keepAwake(true);
     this.audio.unlock();
-    this.speech.unlock();
+    this.voice.preload();
     if (this.audio.ready) this.hud.soundReady();
   }
 
@@ -1050,7 +1044,7 @@ export class Game {
       smoke: this.train instanceof SteamTrain ? this.train.smoke.alive : 0,
       horns: this.horns,
       said: this.narrator.last,
-      voice: this.speech.voiceName,
+      voiceClips: this.voice.loaded,
       fov: this.camera.fov,
       shotFits: this.rig.last?.fits ?? true,
       cam: this.rig.mode,
@@ -1072,6 +1066,9 @@ export class Game {
         this.session.elapsed = this.session.limitMinutes * 60 - 0.1;
       },
       camera: (m: CamMode) => this.onCamera(m),
+      /** English clips that were played (text and time). */
+      voicePlayed: () => this.voice.played,
+      voiceUrls: () => [...CLIPS.values()],
       /** What the camera framed last: the screen, the field of view and whether it all fitted. */
       framing: () => ({
         screen: this.rig.screen,

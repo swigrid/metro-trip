@@ -3,8 +3,6 @@ import { isWorldId, type WorldId } from './types';
 export const SAVE_KEY = 'metro-na-vylete:v1';
 export const PLAY_MINUTE_OPTIONS = [10, 15, 20, 30, 0] as const;
 export type Quality = 'auto' | 'high' | 'low';
-/** How fast the English words are spoken. */
-export type VoiceRate = 'normal' | 'slow';
 
 export interface Settings {
   /** Minutes of play before the metro goes to sleep; 0 = no limit. */
@@ -14,7 +12,6 @@ export interface Settings {
   quality: Quality;
   /** Say in English what the child picked. */
   voice: boolean;
-  voiceRate: VoiceRate;
 }
 
 export interface SaveData {
@@ -28,7 +25,6 @@ export const DEFAULT_SETTINGS: Settings = {
   volume: 0.8,
   quality: 'auto',
   voice: true,
-  voiceRate: 'normal',
 };
 export const DEFAULT_TRAIN = 'green';
 
@@ -76,7 +72,6 @@ export function parseSave(raw: string | null, startWorld: WorldId, trainIds: rea
       volume: num(s.volume, 0, 1, DEFAULT_SETTINGS.volume),
       quality,
       voice: typeof s.voice === 'boolean' ? s.voice : DEFAULT_SETTINGS.voice,
-      voiceRate: s.voiceRate === 'slow' ? 'slow' : 'normal',
     },
   };
 }

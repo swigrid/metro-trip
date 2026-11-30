@@ -42,6 +42,8 @@ export interface HornPlan {
   duration: number;
 }
 
+/** Level of the recorded English words (clips are already evened out). */
+const VOICE_GAIN = 1;
 const HORN_RELEASE = 0.12;
 const WHISTLE_RELEASE = 0.2;
 
@@ -529,6 +531,34 @@ export class AudioEngine {
     s.connect(g).connect(dest);
     s.start(ctx.currentTime + delay);
     return buf.duration;
+  }
+
+  /**
+   * Play one recorded English word now, at the game volume. `ended` runs when
+   * it has finished; the returned function stops it early with a short fade.
+   */
+  playVoice(buf: AudioBuffer, ended: () => void): (() => void) | null {
+    const dest = this.out();
+    if (!dest) return null;
+    const ctx = this.ctx!;
+    const s = ctx.createBufferSource();
+    s.buffer = buf;
+    const g = ctx.createGain();
+    g.gain.value = VOICE_GAIN;
+    s.connect(g).connect(dest);
+    s.onended = () => {
+      g.disconnect();
+      ended();
+    };
+    s.start();
+    return () => {
+      s.onended = () => g.disconnect();
+      const t = ctx.currentTime;
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(g.gain.value, t);
+      g.gain.linearRampToValueAtTime(0, t + 0.04);
+      s.stop(t + 0.05);
+    };
   }
 
   /** Soft lullaby when the metro goes to sleep in the depot. */

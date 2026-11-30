@@ -1,7 +1,7 @@
 {
   "name": "metro-na-vylete",
   "private": true,
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "description": "Kids' 3D game: an electric metro rides on its own through worlds, junctions and overhead lines.",
   "engines": {
@@ -17,7 +17,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "icons": "node scripts/gen-icons.mjs"
+    "icons": "node scripts/gen-icons.mjs",
+    "voice": "node scripts/generate-voice.mjs"
   },
   "dependencies": {
     "three": "^0.187.0"

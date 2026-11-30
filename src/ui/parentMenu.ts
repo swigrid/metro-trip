@@ -3,7 +3,7 @@
  * Short Slovak labels are fine here: it is for the parent, not the child.
  */
 import { VoiceRecorder } from '../audio/recordings';
-import { PLAY_MINUTE_OPTIONS, type Quality, type VoiceRate } from '../core/save';
+import { PLAY_MINUTE_OPTIONS, type Quality } from '../core/save';
 import type { WorldId } from '../core/types';
 import { WORLD_ICON } from './icons';
 
@@ -15,10 +15,8 @@ export interface ParentState {
   playMinutes: number;
   volume: number;
   quality: Quality;
-  /** English words on taps, how fast, and the device voice that says them (null: none). */
+  /** Say in English what the child picked (recorded clips). */
   voice: boolean;
-  voiceRate: VoiceRate;
-  voiceName: string | null;
   /** Seconds of play left (Infinity without a limit). */
   remaining: number;
   asleep: boolean;
@@ -34,8 +32,7 @@ export interface ParentHandlers {
   setVolume(v: number): void;
   setQuality(q: Quality): void;
   setVoice(on: boolean): void;
-  setVoiceRate(r: VoiceRate): void;
-  /** Say a sample word so the parent hears the voice and speed. */
+  /** Say a sample word so the parent hears the voice. */
   testVoice(): void;
   clearDiscoveries(): void;
   newDay(): void;
@@ -45,16 +42,6 @@ export interface ParentHandlers {
   opened(): void;
   closed(): void;
 }
-
-const VOICE_RATE: [VoiceRate, string][] = [
-  ['normal', 'Normálna rýchlosť'],
-  ['slow', 'Pomalá rýchlosť'],
-];
-
-/** Where iOS and iPadOS keep extra voices (Slovak system language). */
-const VOICE_SETTINGS = 'Nastavenia → Prístupnosť → Hovorený obsah → Hlasy → Angličtina';
-
-const escapeHtml = (t: string): string => t.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 const QUALITY: [Quality, string][] = [
   ['auto', 'Automaticky'],
@@ -153,16 +140,8 @@ export class ParentMenu {
             <button type="button" data-act="voice" data-v="on" aria-pressed="${s.voice}">Zapnuté</button>
             <button type="button" data-act="voice" data-v="off" aria-pressed="${!s.voice}">Vypnuté</button>
           </div>
-          <div class="seg">${VOICE_RATE.map(
-            ([r, label]) =>
-              `<button type="button" data-act="voiceRate" data-v="${r}" aria-pressed="${s.voiceRate === r}" ${s.voice ? '' : 'disabled'}>${label}</button>`,
-          ).join('')}</div>
-          <p class="hint">Po ťuknutí hra po anglicky povie, čo dieťa vybralo: vlak, svet, zvieratko, výhybku, kameru či stanicu. ${
-            s.voiceName
-              ? `Hovorí hlas zariadenia ${escapeHtml(s.voiceName)}. Krajší hlas stiahneš cez ${VOICE_SETTINGS} (napríklad Daniel alebo Serena vo vylepšenej kvalite).`
-              : `Toto zariadenie zatiaľ nemá anglický hlas, hra bude bez slov. Hlas stiahneš cez ${VOICE_SETTINGS}.`
-          }</p>
-          <button type="button" class="wide" data-act="voiceTest" ${s.voice && s.voiceName ? '' : 'disabled'}>▶ Vypočuť ukážku</button>
+          <p class="hint">Po ťuknutí hra po anglicky povie, čo dieťa vybralo: vlak, svet, zvieratko, výhybku, kameru či stanicu. Hovorí nahratý ženský hlas s britskou angličtinou, funguje aj bez internetu.</p>
+          <button type="button" class="wide" data-act="voiceTest" ${s.voice ? '' : 'disabled'}>▶ Vypočuť ukážku</button>
         </section>
         <section>
           <h3>Hlásenia staníc</h3>
@@ -217,9 +196,6 @@ export class ParentMenu {
         break;
       case 'voice':
         this.h.setVoice(el.dataset.v === 'on');
-        break;
-      case 'voiceRate':
-        this.h.setVoiceRate(el.dataset.v as VoiceRate);
         break;
       case 'voiceTest':
         this.h.testVoice();

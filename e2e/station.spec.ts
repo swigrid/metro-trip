@@ -1,5 +1,4 @@
 import { expect, test, type Page } from '@playwright/test';
-import { fakeSpeech, type Said } from './fakeSpeech';
 
 /*
  * A whole station stop, tap by tap, on an iPad and an iPhone (upright and sideways):
@@ -27,13 +26,14 @@ interface Debug {
     warp(m: number): void;
     endDay(): void;
     shotOnScreen(): { x: number; y: number; z: number }[];
+    /** English clips played so far. */
+    voicePlayed(): { text: string; at: number }[];
   };
-  __speech: { said: Said[] };
 }
 
 const state = (page: Page) => page.evaluate(() => (window as unknown as Debug).__metro.state);
 const texts = (page: Page) =>
-  page.evaluate(() => (window as unknown as Debug).__speech.said.map((s) => s.text));
+  page.evaluate(() => (window as unknown as Debug).__metro.voicePlayed().map((p) => p.text));
 const STATION_WORDS = ['Open the doors!', 'Doors opening', 'Close the doors!', 'Doors closing', "Let's go!"];
 const stationWords = async (page: Page) => (await texts(page)).filter((t) => STATION_WORDS.includes(t));
 
@@ -83,10 +83,6 @@ async function checkDoorShot(page: Page) {
     expect(under?.name ?? null).toBeNull();
   }
 }
-
-test.beforeEach(async ({ page }) => {
-  await page.addInitScript(fakeSpeech);
-});
 
 test('a whole station by taps: open the doors, everyone gets on, close them, off it goes', async ({
   page,
