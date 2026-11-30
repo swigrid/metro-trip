@@ -9,13 +9,21 @@ svete. V hre nie je ani jedno písmeno.
 
 ## Ako sa to hrá
 
-- **Všetko ide samo.** Veľké červené tlačidlo metro zastaví, zelené ho pustí. Samo sa pohne po 3 sekundách.
+- **Všetko ide samo,** okrem dverí v stanici (pozri nižšie). Veľké červené tlačidlo metro zastaví, zelené ho
+  pustí. Samo sa pohne po 3 sekundách.
 - **Výhybka:** ťuknutie na piktogram iného sveta znamená odbočiť. Vybraná vetva koľají zožltne, výmena cvakne a
   šípka na stojane sa otočí.
 - **Svety:** lúky s riekou, zasnežené hory s tunelmi, more s plážou a majákom, mesto v noci s nadzemnou traťou,
   púšť s ťavami a viaduktmi, džungľa, prístav s loďami a žeriavmi, dážď s dúhou. Hore vľavo sa rozsvieti každý
   objavený svet.
-- **Stanice:** metro samo zastaví, otvorí dvere, ľudia vystúpia a nastúpia, zaznie gong (a hlásenie) a pokračuje.
+- **Stanice:** metro samo zastaví, zaznie gong (a nahraté hlásenie) a kamera sa plynulo otočí na dvere na strane
+  nástupišťa. Potom **vlak čaká na dieťa**: veľké zelené tlačidlo s dverami sa trasie a hra povie „Open the
+  doors!“. Po ťuknutí „Doors opening“, dvere sa otvoria, ľudia vystúpia a nastúpia. Keď sú všetci vnútri, trasie sa
+  modré tlačidlo a hra povie „Close the doors!“. Po ťuknutí „Doors closing“, dvere sa zatvoria, vlak sa pohne
+  („Let's go!“) a kamera sa vráti na zvolený pohľad (ak dieťa medzitým ťuklo na inú kameru, na tú novú). Bez
+  ťuknutia vlak zo stanice neodíde; asi každých 18 sekúnd výzvu zopakuje a tlačidlo sa trasie výraznejšie. Parné
+  vlaky pri zastavení a rozbehu syčia parou. Výhybkové tlačidlá sa počas stanice neukazujú. Keď uplynie čas hrania a
+  nikto na dvere neťukne, metro zaspí priamo v stanici.
 - **Trúbenie:** oranžové tlačidlo vedľa stop tlačidla (na výšku nad ním). Každá súprava má vlastný zvuk:
   metro elektrický dvojtónový klaksón, parné vlaky píšťalu s obláčikom pary. Rýchle opakované ťukanie sa
   nevrství.
@@ -31,8 +39,8 @@ svete. V hre nie je ani jedno písmeno.
   („Green train“, „Black steam train“), štart a stop („Let's go!“, „Stop!“), trúbenie („Toot toot!“ až po
   klaksóne), výhybku („Left!“, „Right!“, „Straight on!“), kameru („Behind the train“, „Side view“, „In the cab“,
   „From above“), nový svet („Meadow and river“, „Mountains and snow“, „Sea and beach“, „City at night“, „Desert“,
-  „Jungle“, „Harbour“, „Rainbow“), stanicu („Station!“, „Doors opening“, po gongu „All aboard!“, „Doors
-  closing“) a každú ťukaciu vec („A cow“, „A lighthouse“, „Hello!“ pri cestujúcich…). Občas aj „Tunnel!“,
+  „Jungle“, „Harbour“, „Rainbow“), dvere v stanici („Open the doors!“, „Doors opening“, „Close the doors!“,
+  „Doors closing“) a každú ťukaciu vec („A cow“, „A lighthouse“, „Hello!“ pri cestujúcich…). Občas aj „Tunnel!“,
   „Bridge!“ či „Spark!“. Rýchle ťukanie sa nehromadí: nové slovo preruší staré a to isté slovo sa hneď
   neopakuje. Všetky frázy sú na jednom mieste v `src/audio/phrases.ts`.
 - Zvuk aj slová sa zapnú po prvom ťuknutí (pravidlo prehliadača).
@@ -87,7 +95,7 @@ npm run dev          # vývojový server
 npm run build        # produkčný build do dist/
 npm run preview      # náhľad buildu (aj s offline service workerom)
 npm run lint         # ESLint + Prettier
-npm test             # vitest: trať, výhybky, svety, prechody, stanice, depo, ukladanie, nahrávky
+npm test             # vitest: trať, výhybky, svety, prechody, stanice a dvere, záber kamery, depo, ukladanie
 npm run test:e2e     # Playwright vo WebKite s iPad a iPhone rozlíšením (po npm run build)
 npm run icons        # vygeneruje PNG ikony zo scripts/icon.svg
 ```
@@ -98,19 +106,22 @@ relatívna cesta `./` funguje v koreni aj v podadresári, prípadne nastav `BASE
 
 Ladenie: `?seed=123` zopakuje rovnakú trať, `?world=desert` začne v inom svete, `?nosw` vypne service worker,
 `?e2e` zníži kvalitu pre testy. Stav hry je v `window.__metro.state`, pomocníci sú `__metro.warp(m)`,
-`__metro.choose('turn')`, `__metro.camera('side')`, `__metro.endDay()`, `__metro.framing()` (záber kamery) a
-`__metro.trainOnScreen()` (kde je vlak na obrazovke).
+`__metro.choose('turn')`, `__metro.camera('side')`, `__metro.endDay()`, `__metro.framing()` (záber kamery),
+`__metro.trainOnScreen()` (kde je vlak na obrazovke) a `__metro.shotOnScreen()` (kde sú body, ktoré musí mať
+kamera v zábere, napríklad dvere v stanici).
 
 ### Štruktúra
 
 - `src/core`: čistá logika bez grafiky. Generovanie trate (`trackPlan`, `path`, `route`), pohyb vlaku a stanice
-  (`trainSim`), trolejové vedenie (`catenary`), svety a prechody (`worlds`, `env`, `transition`), časovač
-  (`session`) a ukladanie (`save`). Všetko je pokryté testami v `tests/`.
+  (`trainSim`: v stanici stavový automat príchod → čaká na otvorenie → nástup → čaká na zatvorenie → odchod),
+  trolejové vedenie (`catenary`), svety a prechody (`worlds`, `env`, `transition`), časovač (`session`) a
+  ukladanie (`save`). Všetko je pokryté testami v `tests/`.
 - `src/render`: Three.js grafika. Kusy trate sa stavajú postupne cez niekoľko snímok, aby výhybka nespôsobila
   zaseknutie. Statické veci každého kusa sú spojené do jednej geometrie s farbami vo vrcholoch. Kamera
   (`cameraRig`, `framing`) pre každý pohľad vymenuje body, ktoré musia byť v zábere, a z pomeru strán
-  obrazovky a polohy tlačidiel dopočíta zorný uhol a odstup. Parné vlaky sú v `steamTrain`, dym a para v
-  `smoke` (jedna inštancovaná geometria s recyklovanými obláčikmi).
+  obrazovky a polohy tlačidiel dopočíta zorný uhol a odstup. V stanici rovnako počíta záber na dvere (na úzkej
+  obrazovke jedny, inak dvoje) a plynulo k nim a späť preletí bez prechodu cez vlak. Parné vlaky sú v
+  `steamTrain`, dym a para v `smoke` (jedna inštancovaná geometria s recyklovanými obláčikmi).
 - `src/audio`: zvuky syntetizované cez Web Audio (aj klaksóny a píšťaly každej súpravy), nahrávky hlásení a
   anglické slová: frázy (`phrases`) a ich hovorenie cez Web Speech API (`speech`: výber hlasu, debounce,
   rušenie predchádzajúceho slova, ticho počas hlásenia na stanici).

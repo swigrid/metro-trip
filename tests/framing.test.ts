@@ -3,9 +3,19 @@ import { describe, expect, it } from 'vitest';
 import { inRange } from '../src/core/path';
 import { Route } from '../src/core/route';
 import { ENABLED_WORLDS } from '../src/core/worlds';
-import { CAM_MODES, CameraRig, type CamMode, type RigInput } from '../src/render/cameraRig';
+import {
+  CAM_MODES,
+  CameraRig,
+  focusDoors,
+  ONE_DOOR_ASPECT,
+  type CamMode,
+  type DoorFocus,
+  type RigInput,
+} from '../src/render/cameraRig';
 import { fitShot, screenFrame, type PxRect, type ScreenFrame } from '../src/render/framing';
-import { trainLength } from '../src/render/train';
+import { SteamTrain } from '../src/render/steamTrain';
+import { TrainModel, trainLength, type TrainBase } from '../src/render/train';
+import { TRAIN_SETS, type MetroSet, type SteamSet } from '../src/render/trainSets';
 
 /** Width : height of the screens the game must work on, from an upright iPhone to a 32:9 monitor. */
 const ASPECTS: [string, number][] = [
@@ -25,12 +35,13 @@ const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v
  * The HUD as laid out by styles.css (sizes follow the shorter screen side),
  * so the test knows which parts of the screen the buttons cover.
  */
-function hud(
+function hudRects(
   width: number,
   height: number,
   junction: boolean,
   safe = { left: 0, right: 0, top: 0, bottom: 0 },
-) {
+  door = false,
+): PxRect[] {
   const vmin = Math.min(width, height) / 100;
   const edge = clamp(2.2 * vmin, 12, 18);
   const stop = clamp(17.5 * vmin, 64, 132);
@@ -72,7 +83,28 @@ function hud(
     rects.push({ left: L, right: L + jn, top, bottom: top + jn + 10, soft: true });
     rects.push({ left: R - jn, right: R, top, bottom: top + jn + 10, soft: true });
   }
-  return screenFrame(width, height, safe, rects);
+  if (door) {
+    // The station door button: between the stop and camera buttons, above the camera row on an upright screen.
+    const camsW = 4 * cam + 3 * camGap;
+    const leftGroup = stop + gap + horn;
+    const upright = width < height;
+    const room = R - camsW - (L + leftGroup) - 2 * gap;
+    const size = upright ? clamp(26 * vmin, 92, 190) : clamp(Math.min(26 * vmin, room), 92, 190);
+    const mid = upright ? width / 2 : (L + leftGroup + R - camsW) / 2;
+    const bottom = upright ? B - cam - 2 * gap : B;
+    rects.push({ left: mid - size / 2, right: mid + size / 2, top: bottom - size, bottom });
+  }
+  return rects;
+}
+
+function hud(
+  width: number,
+  height: number,
+  junction: boolean,
+  safe = { left: 0, right: 0, top: 0, bottom: 0 },
+  door = false,
+) {
+  return screenFrame(width, height, safe, hudRects(width, height, junction, safe, door));
 }
 
 /** Screen size in CSS pixels for an aspect ratio, with the shorter side `short` pixels. */
@@ -305,5 +337,250 @@ describe('camera views on any screen', () => {
         expect(sb.eye.distanceTo(sa.eye)).toBeLessThan(1e-6);
       }
     });
+  });
+});
+
+/** One train of every kind: metro with 3 and 4 cars, steam trains with a tender, a tank engine, 3 coaches. */
+const TRAINS: TrainBase[] = ['green', 'blue', 'steam-green', 'steam-blue', 'steam-black'].map((id) => {
+  const set = TRAIN_SETS.find((t) => t.id === id)!;
+  return set.kind === 'steam' ? new SteamTrain(set as SteamSet) : new TrainModel(set as MetroSet);
+});
+
+/** Every station on a seeded ride, with the train standing at it as the game stops it. */
+function stations(seed: number, train: TrainBase, visit: (inp: RigInput, d: DoorFocus) => void): number {
+  const route = new Route({
+    seed,
+    startWorld: 'meadow',
+    worlds: ENABLED_WORLDS,
+    isVisited: () => false,
+    stations: true,
+  });
+  const L = train.length;
+  let seen = -1;
+  let n = 0;
+  for (let s = 40; s < 2500; s += 5) {
+    route.update(s);
+    if (route.junctionsPassed % 2 === 1 && route.candidates?.turn) route.setChoice('turn');
+    const stop = route.nextStop(s - L / 2);
+    if (!stop || stop.kind !== 'station' || stop.pieceId === seen) continue;
+    const sFront = stop.s + L / 2;
+    if (sFront > s + 60) continue;
+    seen = stop.pieceId;
+    const piece = route.allPieces().find((p) => p.spec.id === stop.pieceId)!;
+    // The platform is on the side away from the poles (as buildStation puts it).
+    const side = (-piece.spec.poleSide || 1) as 1 | -1;
+    const doors: DoorFocus = { side, s: train.doorS(sFront), mid: sFront - L / 2, ...train.doorFrame };
+    const inp: RigInput = {
+      route,
+      sFront,
+      trainLength: L,
+      inTunnel: false,
+      front: route.pointAt(sFront - 3.1),
+      junction: null,
+      doors,
+    };
+    visit(inp, doors);
+    n++;
+  }
+  return n;
+}
+
+describe('close-up of the doors at a station', () => {
+  const rig = new CameraRig(new PerspectiveCamera());
+
+  it('picks the doors nearest the middle of the train: one on an upright phone, two otherwise', () => {
+    const d: DoorFocus = {
+      side: 1,
+      s: [98.35, 95.45, 91.7, 88.8, 85.05, 82.15],
+      mid: 90.25,
+      halfWidth: 0.62,
+      bottom: 1.08,
+      top: 3.03,
+      carHalf: 1.25,
+    };
+    expect(focusDoors(d, 9 / 19.5)).toEqual([91.7]);
+    expect(focusDoors(d, ONE_DOOR_ASPECT - 0.01)).toHaveLength(1);
+    expect(focusDoors(d, 4 / 3).sort()).toEqual([88.8, 91.7]);
+  });
+
+  for (const [name, aspect] of ASPECTS) {
+    for (const short of [375, 834]) {
+      it(`${name}, shorter side ${short} px: doors in the picture, none under a button`, () => {
+        const [w, h] = sizeFor(aspect, short);
+        // With and without the junction buttons, and with a notch and home bar.
+        const safe =
+          aspect < 1
+            ? { left: 0, right: 0, top: 59, bottom: 34 }
+            : { left: 59, right: 59, top: 0, bottom: 21 };
+        const screens = [hud(w, h, false, undefined, true), hud(w, h, true, safe, true)];
+        const failures: string[] = [];
+        let checked = 0;
+        for (const train of TRAINS)
+          stations(11, train, (inp, d) => {
+            for (const screen of screens) {
+              const shot = rig.shot('doors', inp, screen);
+              const bad = offenders(screen, shot);
+              checked++;
+              // Every doorway in the shot: both edges, top and bottom, and the people's heads in front.
+              expect(shot.points.length).toBe(focusDoors(d, screen.aspect).length * 5);
+              if (!shot.fits || bad.length)
+                failures.push(
+                  `${train.set.id} s=${inp.sFront.toFixed(0)}: fits=${shot.fits} ${bad.join(' ')}`,
+                );
+              // Out on the platform side, inside the strip kept free of scenery, under the roof's edge.
+              const base = inp.route.pointAt(d.mid);
+              const lateral =
+                (shot.eye.x - base.x) * -Math.sin(inp.route.headingAt(d.mid)) +
+                (shot.eye.z - base.z) * Math.cos(inp.route.headingAt(d.mid));
+              expect(lateral * d.side).toBeGreaterThan(9);
+              expect(lateral * d.side).toBeLessThan(15.5);
+              expect(shot.eye.y - base.y).toBeLessThan(4.6);
+            }
+          });
+        expect(checked).toBeGreaterThan(20);
+        expect(failures.slice(0, 8)).toEqual([]);
+      });
+    }
+  }
+
+  it('the door button fits the screen, clear of the other buttons, on phones and tablets', () => {
+    const sizes: [number, number][] = [
+      [393, 852],
+      [852, 393],
+      [393, 659],
+      [375, 667],
+      [667, 375],
+      [834, 1194],
+      [1194, 834],
+      [1024, 768],
+      [768, 1024],
+    ];
+    for (const [w, h] of sizes)
+      for (const safe of [
+        { left: 0, right: 0, top: 0, bottom: 0 },
+        w < h ? { left: 0, right: 0, top: 59, bottom: 34 } : { left: 59, right: 59, top: 0, bottom: 21 },
+      ]) {
+        const rects = hudRects(w, h, true, safe, true);
+        const door = rects.at(-1)!;
+        const label = `${w}x${h}`;
+        expect(door.right - door.left, label).toBeGreaterThanOrEqual(92);
+        expect(door.left, label).toBeGreaterThanOrEqual(safe.left);
+        expect(door.right, label).toBeLessThanOrEqual(w - safe.right);
+        expect(door.top, label).toBeGreaterThanOrEqual(safe.top);
+        expect(door.bottom, label).toBeLessThanOrEqual(h - safe.bottom);
+        for (const r of rects.slice(0, -1)) {
+          const overlap =
+            Math.min(r.right, door.right) - Math.max(r.left, door.left) > 0 &&
+            Math.min(r.bottom, door.bottom) - Math.max(r.top, door.top) > 0;
+          expect(overlap, `${label}: door button overlaps ${JSON.stringify(r)}`).toBe(false);
+        }
+      }
+  });
+
+  /**
+   * Run the rig like the game does and return how far the camera is from where
+   * the view wants it. It also checks that the camera never flies through the train.
+   */
+  function settle(r: CameraRig, inp: RigInput, seconds: number, move = 0): number {
+    const cam = r.camera;
+    let s = inp.sFront;
+    for (let t = 0; t < seconds; t += DT_CAM) {
+      s += move * DT_CAM;
+      inp.sFront = s;
+      inp.front = inp.route.pointAt(s - 3.1);
+      r.update(DT_CAM, inp);
+      expect(
+        insideTrain(inp, cam.position),
+        `camera inside the train at t=${t.toFixed(2)} ${r.showing} ${JSON.stringify(rel(inp, cam.position))}`,
+      ).toBe(false);
+    }
+    return cam.position.distanceTo(r.last!.eye) + Math.abs(cam.fov - r.last!.fov) * 0.01;
+  }
+
+  function rel(inp: RigInput, p: Vector3) {
+    const base = inp.route.pointAt(inp.sFront - inp.trainLength / 2);
+    const h = inp.route.headingAt(inp.sFront - inp.trainLength / 2);
+    const dx = p.x - base.x;
+    const dz = p.z - base.z;
+    return [dx * Math.cos(h) + dz * Math.sin(h), -dx * Math.sin(h) + dz * Math.cos(h), p.y - base.y].map(
+      (v) => +v.toFixed(2),
+    );
+  }
+
+  /** Is `p` inside the train's box (with the camera's near plane as a margin)? */
+  function insideTrain(inp: RigInput, p: Vector3): boolean {
+    const { route, sFront, trainLength: L } = inp;
+    const base = route.pointAt(sFront - L / 2);
+    const h = route.headingAt(sFront - L / 2);
+    const dx = p.x - base.x;
+    const dz = p.z - base.z;
+    const along = dx * Math.cos(h) + dz * Math.sin(h);
+    const lat = -dx * Math.sin(h) + dz * Math.cos(h);
+    return Math.abs(along) < L / 2 + 0.3 && Math.abs(lat) < 1.25 + 0.3 && p.y - base.y < 3.9 + 0.3;
+  }
+  const DT_CAM = 1 / 60;
+
+  for (const mode of CAM_MODES) {
+    it(`${mode}: turns to the doors after stopping and glides back to ${mode} when leaving`, () => {
+      const [w, h] = sizeFor(1194 / 834, 834);
+      const r = new CameraRig(new PerspectiveCamera(56, w / h, 0.3, 1200));
+      r.screen = hud(w, h, false, undefined, true);
+      let done = false;
+      stations(4242, TRAINS[0]!, (inp) => {
+        if (done) return;
+        done = true;
+        r.setMode(mode);
+        const doors = inp.doors!;
+        // Riding in: the picked view.
+        inp.doors = null;
+        expect(settle(r, inp, 3)).toBeLessThan(0.05);
+        expect(r.showing).toBe(mode);
+        const before = r.camera.position.clone();
+        // Standing at the platform: a smooth turn to the doors, not a jump.
+        inp.doors = doors;
+        r.update(DT_CAM, inp);
+        expect(r.camera.position.distanceTo(before)).toBeLessThan(1.5);
+        expect(r.showing).toBe('doors');
+        expect(settle(r, inp, 4)).toBeLessThan(0.05);
+        expect(r.mode).toBe(mode);
+        // Leaving: back to the view picked before the station, also smoothly.
+        inp.doors = null;
+        const atDoors = r.camera.position.clone();
+        r.update(DT_CAM, inp);
+        expect(r.camera.position.distanceTo(atDoors)).toBeLessThan(1.5);
+        expect(r.showing).toBe(mode);
+        expect(settle(r, inp, 5, 6)).toBeLessThan(0.3);
+      });
+      expect(done).toBe(true);
+    });
+  }
+
+  it('a view picked during the station takes over when the train leaves', () => {
+    const [w, h] = sizeFor(9 / 19.5, 393);
+    const r = new CameraRig(new PerspectiveCamera(56, w / h, 0.3, 1200));
+    r.screen = hud(w, h, false, undefined, true);
+    let done = false;
+    stations(11, TRAINS[2]!, (inp) => {
+      if (done) return;
+      done = true;
+      const doors = inp.doors!;
+      inp.doors = null;
+      settle(r, inp, 3);
+      inp.doors = doors;
+      settle(r, inp, 2);
+      const atDoors = r.camera.position.clone();
+      // The child taps the cab view while the doors are open: the doors stay in the picture...
+      r.setMode('cab');
+      r.update(DT_CAM, inp);
+      expect(r.showing).toBe('doors');
+      expect(r.camera.position.distanceTo(atDoors)).toBeLessThan(0.1);
+      // ...and once the train leaves the camera glides into the cab, then rides with it.
+      inp.doors = null;
+      r.update(DT_CAM, inp);
+      expect(r.camera.position.distanceTo(atDoors)).toBeLessThan(1.5);
+      expect(settle(r, inp, 5, 6)).toBeLessThan(0.01);
+      expect(r.showing).toBe('cab');
+    });
+    expect(done).toBe(true);
   });
 });

@@ -295,6 +295,8 @@ export const PLATFORM_Y = 1.02;
 const PLATFORM_EDGE = 1.62;
 const PLATFORM_WIDTH = 4.6;
 export const PLATFORM_HALF = 23;
+/** The pictogram sign hangs this far behind the platform's centre (metres). */
+const SIGN_BACK = 8.5;
 
 export interface StationStyle {
   platform: number;
@@ -396,8 +398,8 @@ export function buildStation(
     );
     glow.sphere(0.18, 0xfff1c4, { x: p.x, y: p.y + roofY - 0.25, z: p.z }, 6, 4);
   }
-  // Benches.
-  for (const s of [c - 9, c + 3]) {
+  // Benches, away from the middle of the platform so they do not stand in front of the doors the camera shows.
+  for (const s of [c - 11, c + 8]) {
     const p = at(piece, s, side * (PLATFORM_EDGE + PLATFORM_WIDTH - 1.0), PLATFORM_Y);
     const ry = -path.headingAt(s);
     b.box(2.2, 0.12, 0.6, 0x8a5a36, { x: p.x, y: p.y + 0.5, z: p.z, ry });
@@ -463,9 +465,10 @@ export function stationSign(piece: Piece, info: StationInfo, iconSvg: string): M
   img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(iconSvg.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" '))}`;
   const mat = new MeshBasicMaterial({ map: tex, side: DoubleSide });
   const mesh = new Mesh(new PlaneGeometry(2.6, 1.3), mat);
-  const p = at(piece, info.centre - 2, info.side * (PLATFORM_EDGE + 1.3), PLATFORM_Y + 2.45);
+  // Towards the back of the platform, so it never hangs in front of the doors the camera shows at a stop.
+  const p = at(piece, info.centre - SIGN_BACK, info.side * (PLATFORM_EDGE + 1.3), PLATFORM_Y + 2.45);
   mesh.position.copy(p);
-  mesh.rotation.y = -piece.path.headingAt(info.centre);
+  mesh.rotation.y = -piece.path.headingAt(info.centre - SIGN_BACK);
   mesh.userData.dispose = () => {
     mat.dispose();
     tex.dispose();

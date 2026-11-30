@@ -395,6 +395,28 @@ export abstract class TrainBase {
     return out;
   }
 
+  /** Route distances of the doorways' centres, front to back (none on cars without passenger doors). */
+  doorS(sFront: number): number[] {
+    const out: number[] = [];
+    this.cars.forEach((car, ci) => {
+      const sc = sFront - CAR_LENGTH / 2 - ci * (CAR_LENGTH + CAR_GAP);
+      for (const dx of [...car.doorX].sort((a, b) => b - a)) out.push(sc + dx);
+    });
+    return out;
+  }
+
+  /** Size of a doorway for the camera: half its width, its bottom and top above the formation, the car's half width. */
+  get doorFrame(): { halfWidth: number; bottom: number; top: number; carHalf: number } {
+    const d = this.doorSpec;
+    if (!d) return { halfWidth: 0.6, bottom: RAIL_TOP + 0.6, top: RAIL_TOP + 2.6, carHalf: CAR_WIDTH / 2 };
+    return {
+      halfWidth: d.leafW,
+      bottom: RAIL_TOP + d.bottom,
+      top: RAIL_TOP + d.bottom + d.leafH,
+      carHalf: d.halfWidth,
+    };
+  }
+
   /** World positions of the doorways on one side (at platform height) and the step into the car. */
   doorways(side: number, platformY: number): { doors: Vector3[]; inside: Vector3[] } {
     const doors: Vector3[] = [];

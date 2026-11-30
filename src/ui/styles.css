@@ -19,6 +19,7 @@
   --world-gap: clamp(4px, 1vmin, 8px);
   --junction: clamp(88px, 22vmin, 168px);
   --train-btn: clamp(52px, 10vmin, 76px);
+  --door: clamp(92px, 26vmin, 190px);
   /* The hidden parent corner (top right) stays free of buttons. */
   --corner: 100px;
   color-scheme: dark;
@@ -268,6 +269,133 @@ body {
   box-shadow: 0 0 0 10px rgba(255, 210, 63, 0.7);
 }
 
+/* Station door button: big, at the bottom between the stop and camera buttons
+   (above the camera row on an upright screen), and it wiggles until the child
+   taps it. Only the inner disc moves, so the button's box (which the camera
+   frames around) stays put. */
+.doorbtn {
+  --left-group: calc(var(--stop) + var(--gap) + var(--horn));
+  --cams-w: calc(4 * var(--cam) + 3 * var(--cam-gap));
+  /* The free space between the two groups of buttons, from its left to its right edge. */
+  --free-l: calc(var(--safe-l) + var(--edge) + var(--left-group) + var(--gap));
+  --free-r: calc(100vw - var(--safe-r) - var(--edge) - var(--cams-w) - var(--gap));
+  --door-size: clamp(92px, min(var(--door), var(--free-r) - var(--free-l)), 190px);
+  position: absolute;
+  left: calc((var(--free-l) + var(--free-r) - var(--door-size)) / 2);
+  bottom: calc(var(--edge) + var(--safe-b));
+  width: var(--door-size);
+  height: var(--door-size);
+  background: none;
+  box-shadow: none;
+}
+
+@media (orientation: portrait) {
+  .doorbtn {
+    --door-size: var(--door);
+    left: calc(50% - var(--door-size) / 2);
+    bottom: calc(var(--edge) + var(--safe-b) + var(--cam) + 2 * var(--gap));
+  }
+}
+
+.doorbtn .disc {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  border: clamp(5px, 0.9vmin, 8px) solid #fff;
+  background: #2ea84f;
+  box-shadow:
+    0 6px 18px rgba(0, 0, 0, 0.3),
+    0 0 0 0 rgba(255, 210, 63, 0.7);
+  animation:
+    door-in 0.3s ease-out,
+    wiggle 1.6s ease-in-out 0.3s infinite;
+}
+
+.doorbtn.close .disc {
+  background: #2e86de;
+}
+
+.doorbtn .disc svg {
+  width: 74%;
+  height: 74%;
+}
+
+/* Nobody tapped for a while: shake harder and glow. */
+.doorbtn.urgent .disc {
+  animation:
+    shake 0.9s ease-in-out infinite,
+    halo 0.9s ease-out infinite;
+}
+
+@keyframes door-in {
+  from {
+    transform: scale(0.3);
+  }
+}
+
+@keyframes wiggle {
+  0%,
+  48%,
+  100% {
+    transform: rotate(0) scale(1);
+  }
+  6% {
+    transform: rotate(-14deg) scale(1.07);
+  }
+  14% {
+    transform: rotate(12deg) scale(1.07);
+  }
+  22% {
+    transform: rotate(-10deg) scale(1.05);
+  }
+  30% {
+    transform: rotate(8deg) scale(1.04);
+  }
+  38% {
+    transform: rotate(-4deg) scale(1.02);
+  }
+}
+
+@keyframes shake {
+  0%,
+  100% {
+    transform: translateX(0) rotate(0) scale(1.06);
+  }
+  12% {
+    transform: translateX(-6%) rotate(-18deg) scale(1.12);
+  }
+  25% {
+    transform: translateX(6%) rotate(16deg) scale(1.12);
+  }
+  38% {
+    transform: translateX(-5%) rotate(-14deg) scale(1.1);
+  }
+  50% {
+    transform: translateX(5%) rotate(12deg) scale(1.1);
+  }
+  62% {
+    transform: translateX(-3%) rotate(-8deg) scale(1.08);
+  }
+  75% {
+    transform: translateX(2%) rotate(5deg) scale(1.07);
+  }
+}
+
+@keyframes halo {
+  0% {
+    box-shadow:
+      0 6px 18px rgba(0, 0, 0, 0.3),
+      0 0 0 0 rgba(255, 210, 63, 0.75);
+  }
+  100% {
+    box-shadow:
+      0 6px 18px rgba(0, 0, 0, 0.3),
+      0 0 0 clamp(14px, 4vmin, 30px) rgba(255, 210, 63, 0);
+  }
+}
+
 .sound-hint {
   position: absolute;
   left: 50%;
@@ -338,6 +466,12 @@ body {
   .stopgo.go,
   .sound-hint {
     animation: none;
+  }
+
+  /* The door button still has to say "tap me": a glow instead of a wiggle. */
+  .doorbtn .disc,
+  .doorbtn.urgent .disc {
+    animation: halo 1.2s ease-out infinite;
   }
 }
 
@@ -641,6 +775,7 @@ body {
 .hud.asleep .horn,
 .hud.asleep .cams,
 .hud.asleep .junction,
+.hud.asleep .doorbtn,
 .hud.asleep .train-btn {
   display: none;
 }

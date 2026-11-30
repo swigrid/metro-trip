@@ -85,13 +85,15 @@ const CONTROL = {
   horn: 'Toot toot!',
 } as const;
 
+/**
+ * At a station the train waits for the child: a prompt when a door button
+ * appears (and now and then again), and the words for what the tap does.
+ */
 const STATION = {
-  /** The train starts braking for a platform. */
-  arrive: 'Station!',
-  doorsOpen: 'Doors opening',
-  /** After the chime and the parent's announcement, before the doors close. */
-  allAboard: 'All aboard!',
-  doorsClose: 'Doors closing',
+  openDoors: 'Open the doors!',
+  doorsOpening: 'Doors opening',
+  closeDoors: 'Close the doors!',
+  doorsClosing: 'Doors closing',
 } as const;
 
 /** Said only now and then while riding, so they do not get tiring. */

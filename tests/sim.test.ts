@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTO_RESUME_S, CRUISE_SPEED, DWELL, TrainSim, type SimEvent } from '../src/core/trainSim';
+import { AUTO_RESUME_S, CRUISE_SPEED, TrainSim, type SimEvent } from '../src/core/trainSim';
 import { PlaySession } from '../src/core/session';
 import type { StopPoint } from '../src/core/route';
 
@@ -41,17 +41,15 @@ describe('TrainSim', () => {
     expect(sim.speed).toBeGreaterThan(v);
   });
 
-  it('brakes exactly to a station and runs the full dwell sequence', () => {
+  it('brakes to a station and waits there for the doors (see station.test.ts)', () => {
     const sim = new TrainSim();
     run(sim, 8);
     const stop: StopPoint = { pieceId: 7, s: sim.s + 150, kind: 'station' };
     const events = run(sim, 60, stop, 7);
-    const types = events.map((e) => e.type);
-    expect(types).toEqual(['arrive', 'doorsOpen', 'boarding', 'announce', 'doorsClose', 'depart']);
-    // It departed and does not stop at the same station again.
-    expect(sim.s).toBeGreaterThan(stop.s + 7 + 50);
-    const total = Object.values(DWELL).reduce((a, b) => a + b, 0);
-    expect(total).toBeGreaterThan(8);
+    expect(events.map((e) => e.type)).toEqual(['arrive', 'awaitOpen', 'remind', 'remind']);
+    expect(sim.phase).toBe('awaitOpen');
+    expect(sim.s).toBeCloseTo(stop.s + 7, 2);
+    expect(sim.speed).toBe(0);
   });
 
   it('stops within centimetres of the stop point', () => {
@@ -65,42 +63,25 @@ describe('TrainSim', () => {
     expect(sim.s).toBeCloseTo(stop.s + 7, 2);
   });
 
-  it('waits at the station while held, then departs', () => {
-    const sim = new TrainSim();
-    run(sim, 8);
-    const stop: StopPoint = { pieceId: 3, s: sim.s + 60, kind: 'station' };
-    expect(run(sim, 25, stop, 0).at(-1)?.type).toBe('depart');
-    sim.reset(0);
-    run(sim, 8);
-    const stop2: StopPoint = { pieceId: 4, s: sim.s + 60, kind: 'station' };
-    run(sim, 14, stop2, 0);
-    sim.held = true;
-    sim.holdLeft = 999;
-    let events = run(sim, 20, stop2, 0);
-    expect(events.some((e) => e.type === 'depart')).toBe(false);
-    sim.held = false;
-    events = run(sim, 1, stop2, 0);
-    expect(events.some((e) => e.type === 'depart')).toBe(true);
-  });
-
-  it('extends the announcement for a longer recording', () => {
+  it('extends the arrival for the chime and a longer recording', () => {
     const sim = new TrainSim();
     run(sim, 8);
     const stop: StopPoint = { pieceId: 9, s: sim.s + 40, kind: 'station' };
     let t = 0;
-    let announceAt = -1;
-    let closeAt = -1;
+    let arriveAt = -1;
+    let promptAt = -1;
     for (; t < 60; t += 1 / 60) {
       for (const e of sim.update(1 / 60, stop, 0)) {
-        if (e.type === 'announce') {
-          announceAt = t;
+        if (e.type === 'arrive') {
+          arriveAt = t;
           sim.extendAnnouncement(6);
         }
-        if (e.type === 'doorsClose') closeAt = t;
+        if (e.type === 'awaitOpen') promptAt = t;
       }
-      if (closeAt > 0) break;
+      if (promptAt > 0) break;
     }
-    expect(closeAt - announceAt).toBeGreaterThan(5.9);
+    expect(promptAt - arriveAt).toBeGreaterThan(5.9);
+    expect(promptAt - arriveAt).toBeLessThan(6.2);
   });
 
   it('falls asleep in the depot', () => {

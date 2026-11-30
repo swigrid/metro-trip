@@ -9,26 +9,50 @@ const SERVICE_DECEL = 1.2;
 const HOLD_DECEL = 4.5;
 /** After the stop button the train starts again on its own. */
 export const AUTO_RESUME_S = 3;
+/** While the train waits for a tap on a door button, the prompt is repeated this often (seconds). */
+export const REMIND_S = 18;
 
-export type StationPhase = 'none' | 'arrived' | 'doorsOpen' | 'boarding' | 'announce' | 'doorsClosing';
+/**
+ * A station stop. The train stops on its own, but the doors are the child's:
+ * the train waits for a tap to open them and for another one to close them,
+ * and never leaves the platform before that.
+ *
+ *   arrived → awaitOpen → (tap) doorsOpening → boarding → awaitClose → (tap) doorsClosing → none
+ */
+export type StationPhase =
+  | 'none'
+  /** Standing still: the chime and the parent's announcement, while the camera turns to the doors. */
+  | 'arrived'
+  /** The open-doors button wiggles; nothing happens until it is tapped. */
+  | 'awaitOpen'
+  | 'doorsOpening'
+  /** Passengers get off and on; ends when the game reports that everyone is in. */
+  | 'boarding'
+  /** The close-doors button wiggles; nothing happens until it is tapped. */
+  | 'awaitClose'
+  | 'doorsClosing';
+
+/** Which door button the child should see now. */
+export type DoorPrompt = 'open' | 'close';
 
 export type SimEvent =
   | { type: 'arrive'; stop: StopPoint }
+  | { type: 'awaitOpen'; stop: StopPoint }
   | { type: 'doorsOpen'; stop: StopPoint }
   | { type: 'boarding'; stop: StopPoint }
-  | { type: 'announce'; stop: StopPoint }
+  | { type: 'awaitClose'; stop: StopPoint }
   | { type: 'doorsClose'; stop: StopPoint }
+  /** The child has not tapped the door button for a while: say the prompt again. */
+  | { type: 'remind'; stop: StopPoint; prompt: DoorPrompt; count: number }
   | { type: 'depart'; stop: StopPoint }
   | { type: 'depot'; stop: StopPoint }
   | { type: 'resume' };
 
-/** Seconds spent in each phase of a station stop. */
+/** Seconds spent in the timed phases of a station stop. */
 export const DWELL = {
+  /** Minimum; the game extends it to fit the chime and a recorded announcement. */
   arrived: 0.7,
-  doorsOpen: 1.2,
-  boarding: 5.5,
-  /** Minimum; the game can extend it to fit a recorded announcement. */
-  announce: 2.6,
+  doorsOpening: 1.2,
   doorsClosing: 1.6,
 } as const;
 
@@ -46,10 +70,13 @@ export class TrainSim {
   holdLeft = 0;
   phase: StationPhase = 'none';
   phaseLeft = 0;
+  /** Seconds the train has been waiting for the current door tap. */
+  waiting = 0;
+  /** How many times the current prompt was repeated. */
+  reminders = 0;
   stop: StopPoint | null = null;
   asleep = false;
   private readonly served = new Set<number>();
-  private announceExtra = 0;
 
   constructor(startS = 0) {
     this.s = startS;
@@ -63,6 +90,12 @@ export class TrainSim {
     return this.speed < 0.05;
   }
 
+  /** The door button to show: only while the train waits for that tap. */
+  get doorPrompt(): DoorPrompt | null {
+    if (this.asleep) return null;
+    return this.phase === 'awaitOpen' ? 'open' : this.phase === 'awaitClose' ? 'close' : null;
+  }
+
   /** Stop button: hold the train; pressing again releases it. */
   toggleHold(): boolean {
     if (this.asleep) return false;
@@ -71,10 +104,30 @@ export class TrainSim {
     return this.held;
   }
 
-  /** Let a recorded announcement play to its end before the doors close. */
+  /** Let the chime and a recorded announcement play to their end before the door button shows. */
   extendAnnouncement(seconds: number): void {
-    if (this.phase === 'announce') this.phaseLeft = Math.max(this.phaseLeft, seconds);
-    else this.announceExtra = Math.max(0, seconds - DWELL.announce);
+    if (this.phase === 'arrived') this.phaseLeft = Math.max(this.phaseLeft, seconds);
+  }
+
+  /** The child tapped the open-doors button. */
+  openDoors(): SimEvent[] {
+    if (this.phase !== 'awaitOpen' || !this.stop) return [];
+    this.enter('doorsOpening', DWELL.doorsOpening);
+    return [{ type: 'doorsOpen', stop: this.stop }];
+  }
+
+  /** Everyone got off and on: the close-doors button may show. */
+  boarded(): SimEvent[] {
+    if (this.phase !== 'boarding' || !this.stop) return [];
+    this.enter('awaitClose', 0);
+    return [{ type: 'awaitClose', stop: this.stop }];
+  }
+
+  /** The child tapped the close-doors button. */
+  closeDoors(): SimEvent[] {
+    if (this.phase !== 'awaitClose' || !this.stop) return [];
+    this.enter('doorsClosing', DWELL.doorsClosing);
+    return [{ type: 'doorsClose', stop: this.stop }];
   }
 
   /**
@@ -94,6 +147,8 @@ export class TrainSim {
     }
 
     if (this.dwelling) {
+      // Standing at the platform: the train never moves here, whatever the time.
+      this.speed = 0;
       this.advanceDwell(dt, events);
       return events;
     }
@@ -116,6 +171,13 @@ export class TrainSim {
     return events;
   }
 
+  private enter(phase: StationPhase, seconds: number): void {
+    this.phase = phase;
+    this.phaseLeft = seconds;
+    this.waiting = 0;
+    this.reminders = 0;
+  }
+
   private arrive(stop: StopPoint, events: SimEvent[]): void {
     this.stop = stop;
     this.served.add(stop.pieceId);
@@ -124,36 +186,34 @@ export class TrainSim {
       events.push({ type: 'depot', stop });
       return;
     }
-    this.phase = 'arrived';
-    this.phaseLeft = DWELL.arrived;
+    this.enter('arrived', DWELL.arrived);
     events.push({ type: 'arrive', stop });
   }
 
   private advanceDwell(dt: number, events: SimEvent[]): void {
     const stop = this.stop!;
+    const prompt = this.doorPrompt;
+    if (prompt) {
+      // Only a tap moves on from here; now and then the prompt is said again.
+      this.waiting += dt;
+      if (this.waiting >= REMIND_S * (this.reminders + 1)) {
+        this.reminders++;
+        events.push({ type: 'remind', stop, prompt, count: this.reminders });
+      }
+      return;
+    }
+    // Boarding ends when the game reports that everyone is in (`boarded`).
+    if (this.phase === 'boarding') return;
     this.phaseLeft -= dt;
     if (this.phaseLeft > 0) return;
     switch (this.phase) {
       case 'arrived':
-        this.phase = 'doorsOpen';
-        this.phaseLeft = DWELL.doorsOpen;
-        events.push({ type: 'doorsOpen', stop });
+        this.enter('awaitOpen', 0);
+        events.push({ type: 'awaitOpen', stop });
         break;
-      case 'doorsOpen':
-        this.phase = 'boarding';
-        this.phaseLeft = DWELL.boarding;
+      case 'doorsOpening':
+        this.enter('boarding', 0);
         events.push({ type: 'boarding', stop });
-        break;
-      case 'boarding':
-        this.phase = 'announce';
-        this.phaseLeft = DWELL.announce + this.announceExtra;
-        this.announceExtra = 0;
-        events.push({ type: 'announce', stop });
-        break;
-      case 'announce':
-        this.phase = 'doorsClosing';
-        this.phaseLeft = DWELL.doorsClosing;
-        events.push({ type: 'doorsClose', stop });
         break;
       case 'doorsClosing':
         // A held train waits with closed doors until it is released.
@@ -161,7 +221,7 @@ export class TrainSim {
           this.phaseLeft = 0.1;
           break;
         }
-        this.phase = 'none';
+        this.enter('none', 0);
         this.stop = null;
         events.push({ type: 'depart', stop });
         break;
@@ -175,7 +235,7 @@ export class TrainSim {
     this.s = startS;
     this.speed = 0;
     this.held = false;
-    this.phase = 'none';
+    this.enter('none', 0);
     this.stop = null;
     this.asleep = false;
     this.served.clear();

@@ -69,6 +69,14 @@ export const ICON = {
   whistle: svg(
     '<path d="M15 16 Q22 6 29 16Z" fill="#151a22"/><rect x="15" y="15" width="14" height="17" rx="2" fill="#151a22"/><rect x="13" y="23" width="18" height="3" fill="#ffb21f"/><rect x="20" y="32" width="4" height="11" fill="#151a22"/><path d="M24 38 H35" stroke="#151a22" stroke-width="3" stroke-linecap="round"/><g fill="#fff" stroke="#151a22" stroke-width="1.5"><circle cx="35" cy="19" r="5"/><circle cx="40" cy="12" r="6"/><circle cx="43" cy="21" r="4"/></g>',
   ),
+  /** Open the doors: two door leaves slid apart, a lit doorway and arrows pointing out. */
+  doorsOpen: svg(
+    '<rect x="13" y="5" width="22" height="39" rx="3" fill="#151a22"/><rect x="15.5" y="7.5" width="17" height="34" rx="1.5" fill="#ffe08a"/><rect x="15.5" y="7.5" width="4.5" height="34" rx="1" fill="#fff"/><rect x="28" y="7.5" width="4.5" height="34" rx="1" fill="#fff"/><path d="M21.5 41.5 h5" stroke="#ffb21f" stroke-width="2"/><g fill="#ffd23f" stroke="#151a22" stroke-width="2" stroke-linejoin="round"><path d="M11 15 L2 24.5 L11 34Z"/><path d="M37 15 L46 24.5 L37 34Z"/></g>',
+  ),
+  /** Close the doors: the two leaves meet in the middle, arrows pointing in. */
+  doorsClose: svg(
+    '<rect x="13" y="5" width="22" height="39" rx="3" fill="#151a22"/><rect x="15.5" y="7.5" width="8" height="34" rx="1" fill="#fff"/><rect x="24.5" y="7.5" width="8" height="34" rx="1" fill="#fff"/><rect x="17" y="11" width="5" height="11" rx="1" fill="#7fc4ff"/><rect x="26" y="11" width="5" height="11" rx="1" fill="#7fc4ff"/><g fill="#ffd23f" stroke="#151a22" stroke-width="2" stroke-linejoin="round"><path d="M2 15 L11 24.5 L2 34Z"/><path d="M46 15 L37 24.5 L46 34Z"/></g>',
+  ),
   moon: svg(
     '<path d="M30 6 a17 17 0 1 0 12 26 a14 14 0 0 1 -12 -26" fill="#ffe08a"/><circle cx="12" cy="10" r="1.6" fill="#fff"/><circle cx="40" cy="8" r="1.2" fill="#fff"/><circle cx="6" cy="30" r="1.2" fill="#fff"/>',
   ),

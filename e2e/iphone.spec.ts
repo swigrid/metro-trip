@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { autoDoors } from './autoDoors';
 
 /* iPhone in Safari and as an app on the home screen, upright and sideways. */
 
@@ -11,6 +12,11 @@ interface Debug {
   };
 }
 const state = (page: Page) => page.evaluate(() => (window as unknown as Debug).__metro.state);
+
+// These tests ride along; at a station someone has to tap the doors (see station.spec.ts).
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(autoDoors);
+});
 const BUTTONS = ['.stopgo', '.horn', '.cam', '.train-btn', '.junction:not([hidden])'];
 
 /** Rectangles of every visible control, in CSS pixels. */
