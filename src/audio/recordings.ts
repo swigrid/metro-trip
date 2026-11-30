@@ -90,8 +90,14 @@ export class VoiceRecorder {
     return !!this.rec && this.rec.state === 'recording';
   }
 
-  /** Start recording; resolves with the clip when stopped (or after the limit). */
-  async start(): Promise<Promise<Blob | null>> {
+  /**
+   * Turn the microphone on and start recording. Resolves as soon as it
+   * records; `clip` then resolves with the recording when it is stopped (or
+   * after the limit). The clip is wrapped in an object on purpose: an async
+   * function that returned the clip's promise itself would have it unwrapped
+   * by `await`, which would then wait until the recording is over.
+   */
+  async start(): Promise<{ clip: Promise<Blob | null> }> {
     this.stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true },
     });
@@ -113,7 +119,7 @@ export class VoiceRecorder {
     };
     this.rec.start();
     this.timer = setTimeout(() => this.stop(), MAX_RECORDING_S * 1000);
-    return result;
+    return { clip: result };
   }
 
   stop(): void {
@@ -126,4 +132,18 @@ export class VoiceRecorder {
     this.stream?.getTracks().forEach((t) => t.stop());
     this.stream = null;
   }
+}
+
+/**
+ * One recording from the parent menu: `started` runs as soon as the microphone
+ * is on (the menu shows the recording state and its Stop button), and the
+ * result is the clip once the parent stops or the time limit ends it.
+ */
+export async function recordClip(
+  rec: Pick<VoiceRecorder, 'start'>,
+  started: () => void | Promise<void>,
+): Promise<Blob | null> {
+  const { clip } = await rec.start();
+  await started();
+  return clip;
 }
