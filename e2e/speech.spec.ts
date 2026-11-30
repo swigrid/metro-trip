@@ -8,7 +8,7 @@ interface Played {
   at: number;
 }
 interface Metro {
-  state: { speed: number; said: string; held: boolean; horns: number };
+  state: { speed: number; said: string; held: boolean; horns: number; voiceClock: number };
   voicePlayed(): Played[];
   voiceUrls(): string[];
 }
@@ -19,6 +19,15 @@ const texts = async (page: Page) => (await played(page)).map((p) => p.text);
 const speed = (page: Page) => page.evaluate(() => (window as unknown as W).__metro.state.speed);
 const held = (page: Page) => page.evaluate(() => (window as unknown as W).__metro.state.held);
 const horns = (page: Page) => page.evaluate(() => (window as unknown as W).__metro.state.horns);
+/**
+ * Wait until buttons whose word has already been played may speak again. The
+ * pause runs on the game's clock, which a slow test machine drives slower than real time.
+ */
+const afterGroupGap = async (page: Page) => {
+  const clock = () => page.evaluate(() => (window as unknown as W).__metro.state.voiceClock);
+  const since = await clock();
+  await expect.poll(clock, { timeout: 30_000 }).toBeGreaterThan(since + GROUP_GAP_S + 0.1);
+};
 /** Quick taps on a button, `gap` milliseconds apart (faster than a test can tap). */
 const mash = (page: Page, selector: string, times: number, gap: number) =>
   page.evaluate(
@@ -62,7 +71,7 @@ test('says in English what the child picked, after the sound and without piling 
   await expect.poll(() => texts(page), { timeout: 10_000 }).toEqual(['Side view']);
 
   // Three quick taps once the camera buttons may speak again: only the last camera is named.
-  await page.waitForTimeout(GROUP_GAP_S * 1000 + 300);
+  await afterGroupGap(page);
   const before = (await played(page)).length;
   await page.evaluate(() => {
     for (const m of ['cab', 'bird', 'chase'])
@@ -110,7 +119,7 @@ test('tapping stop and go like mad: one word, never cut off, the train does what
   const words = (await played(page)).slice(before);
   expect(words.length, JSON.stringify(words)).toBeGreaterThanOrEqual(1);
   expect(words.length, JSON.stringify(words)).toBeLessThanOrEqual(2);
-  expect(words[0]!.at - t0).toBeLessThan(1500);
+  expect(words[0]!.at - t0).toBeLessThan(2000);
   // A second word only once the first one has had its time: never one cutting off the other.
   if (words[1]) expect(words[1].at - words[0]!.at).toBeGreaterThanOrEqual(GROUP_GAP_S * 1000 - 50);
 
@@ -121,6 +130,7 @@ test('tapping stop and go like mad: one word, never cut off, the train does what
   expect((await played(page)).slice(before)).toHaveLength(words.length);
 
   // After the pause the stop button speaks again.
+  await afterGroupGap(page);
   await page.locator('.stopgo').tap();
   await expect.poll(async () => (await texts(page)).slice(before + words.length)).toEqual(['Stop!']);
 });

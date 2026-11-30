@@ -120,6 +120,8 @@ interface DebugState {
   horns: number;
   /** The English phrase said last and how many recorded clips are loaded. */
   said: string;
+  /** The Narrator's own clock (seconds): its pauses are counted in game frames. */
+  voiceClock: number;
   voiceClips: number;
   fov: number;
   /** The camera could fit the train, the track ahead and the junction. */
@@ -1246,6 +1248,7 @@ export class Game {
       smoke: this.train instanceof SteamTrain ? this.train.smoke.alive : 0,
       horns: this.horns,
       said: this.narrator.last,
+      voiceClock: this.narrator.time,
       voiceClips: this.voice.loaded,
       fov: this.camera.fov,
       shotFits: this.rig.last?.fits ?? true,

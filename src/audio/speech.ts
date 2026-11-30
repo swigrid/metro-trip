@@ -93,6 +93,11 @@ export class Narrator {
     return !!this.talking;
   }
 
+  /** Seconds this narrator has run (its pauses are counted in this time). */
+  get time(): number {
+    return this.clock;
+  }
+
   /** The phrase said most recently. */
   get last(): string {
     return this.lastText;
