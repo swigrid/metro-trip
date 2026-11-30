@@ -1,5 +1,7 @@
 # Metro na výlete
 
+**Hrať: <https://swigrid.github.io/metro-trip/>** (Safari na iPade, na šírku)
+
 Detská 3D hra pre iPad. Elektrické metro jazdí samo cez osem svetov pod trolejovým vedením, cez mosty,
 viadukty a tunely. Zberač na streche sa šmýka po drôte a občas preskočí iskra. Pred výhybkou pulzujú dva
 veľké piktogramy a ťuknutím dieťa vyberie, kam metro pôjde. Bez ťuknutia ide rovno a ostane v tom istom
@@ -38,9 +40,12 @@ Hra si pamätá objavené svety, vybranú súpravu a nastavenia. Nepoužíva sie
 
 ## Inštalácia na iPad
 
-1. Otvor adresu hry v Safari.
-2. Zdieľať → **Pridať na plochu**. Hra sa spúšťa na celú obrazovku a funguje aj bez internetu.
-3. Prvé spustenie urob s internetom, hra sa pri ňom celá uloží do iPadu.
+1. V Safari otvor <https://swigrid.github.io/metro-trip/>.
+2. Ťukni na **Zdieľať** (štvorček so šípkou) → **Pridať na plochu** → **Pridať**. Na ploche pribudne ikona
+   Metro.
+3. Spusti hru z ikony na ploche, pobeží na celú obrazovku. Pri prvom spustení s internetom sa celá uloží do
+   iPadu a potom ide aj bez internetu (napríklad v lietadle).
+4. Novú verziu si hra stiahne sama pri ďalšom spustení s internetom.
 
 ### Riadený prístup (aby dieťa neodišlo z hry)
 
@@ -67,10 +72,9 @@ npm run test:e2e     # Playwright vo WebKite s iPad rozlíšením (po npm run bu
 npm run icons        # vygeneruje PNG ikony zo scripts/icon.svg
 ```
 
-Build funguje na akomkoľvek statickom hostingu. Pre podadresár nastav `BASE_PATH`, napríklad
-`BASE_PATH=/metro-na-vylete/ npm run build`. Predvolená relatívna cesta `./` funguje v koreni aj v podadresári.
-Workflow `Deploy (GitHub Pages, manual)` je pripravený, ale spúšťa sa len ručne (repo musí byť verejné a Pages
-nastavené na GitHub Actions).
+Nasadenie: workflow `Deploy (GitHub Pages)` po každom pushi do `main` zostaví hru s `BASE_PATH=/metro-trip/` a
+nasadí ju na <https://swigrid.github.io/metro-trip/>. Build funguje aj na inom statickom hostingu; predvolená
+relatívna cesta `./` funguje v koreni aj v podadresári, prípadne nastav `BASE_PATH`.
 
 Ladenie: `?seed=123` zopakuje rovnakú trať, `?world=desert` začne v inom svete, `?nosw` vypne service worker,
 `?e2e` zníži kvalitu pre testy. Stav hry je v `window.__metro.state`, pomocníci sú `__metro.warp(m)`,

@@ -1,9 +1,10 @@
-# Deployment to GitHub Pages. Prepared but NOT enabled: it only runs when started
-# by hand (Actions → Deploy → Run workflow) and needs the repository to be public
-# with Pages set to "GitHub Actions". The hosting decision is still open.
-name: Deploy (GitHub Pages, manual)
+# Deploys the game to GitHub Pages (https://swigrid.github.io/metro-trip/) after
+# every push to main. It can also be started by hand from the Actions tab.
+name: Deploy (GitHub Pages)
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -25,6 +26,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
+      - run: npm run lint
       - run: npm test
       - name: Build for https://<owner>.github.io/<repo>/
         run: BASE_PATH=/${{ github.event.repository.name }}/ npm run build
