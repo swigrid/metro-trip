@@ -1,6 +1,8 @@
 import {
+  type BufferGeometry,
   CanvasTexture,
   Color,
+  Float32BufferAttribute,
   DoubleSide,
   MeshBasicMaterial,
   MeshLambertMaterial,
@@ -29,11 +31,30 @@ export const MAT = {
   }),
   sleeper: new MeshLambertMaterial({ color: 0x7a6a58, flatShading: true }),
   wire: new MeshBasicMaterial({ color: 0x2b2622 }),
-  water: new MeshPhongMaterial({ color: 0x3f9bd8, specular: 0xcfeaff, shininess: 90, flatShading: true }),
-  ground: new MeshLambertMaterial({ color: 0x68a64c }),
-  /** Ground of the next world beside a turning branch; sits just above the ground plane. */
-  patch: new MeshLambertMaterial({ vertexColors: true }),
+  /** Every piece paints its water in its own world's colour (see `paintWater`). */
+  water: new MeshPhongMaterial({
+    color: 0xffffff,
+    vertexColors: true,
+    specular: 0xcfeaff,
+    shininess: 90,
+    flatShading: true,
+  }),
+  /** The endless ground plane; each place gets its world's colour from the ground field. */
+  ground: new MeshLambertMaterial({ color: 0xffffff }),
 };
+
+/**
+ * Give water geometry one colour: the water of the world its piece belongs
+ * to, so the sea behind the train keeps its colour when the train enters a
+ * world with other water. `rgb` holds sRGB components (0..1), as in EnvParams.
+ */
+export function paintWater(geo: BufferGeometry, rgb: { r: number; g: number; b: number }): void {
+  const c = new Color().setRGB(rgb.r, rgb.g, rgb.b, 'srgb');
+  const n = geo.attributes.position!.count;
+  const col = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+  geo.setAttribute('color', new Float32BufferAttribute(col, 3));
+}
 
 /** Shared clock for animated materials (seconds). */
 export const MAT_TIME = { value: 0 };

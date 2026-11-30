@@ -81,10 +81,25 @@ export class PiecePath {
       .normalize();
   }
 
-  /** Horizontal heading at `s`, matching Pose.ang (direction (cos, 0, sin)). */
+  /**
+   * Horizontal heading at `s`, matching Pose.ang (direction (cos, 0, sin)).
+   * It turns continuously with `s` (the chord over one sample step around
+   * `s`), so a camera far to the side of a curving train glides instead of
+   * stepping every half metre.
+   */
   headingAt(s: number): number {
-    const [i] = this.locate(s);
-    return Math.atan2(this.zs[i + 1]! - this.zs[i]!, this.xs[i + 1]! - this.xs[i]!);
+    const step = this.length / (this.n - 1);
+    const [i0, t0] = this.locate(s - step / 2);
+    const [i1, t1] = this.locate(s + step / 2);
+    const x0 = this.xs[i0]! + (this.xs[i0 + 1]! - this.xs[i0]!) * t0;
+    const z0 = this.zs[i0]! + (this.zs[i0 + 1]! - this.zs[i0]!) * t0;
+    const x1 = this.xs[i1]! + (this.xs[i1 + 1]! - this.xs[i1]!) * t1;
+    const z1 = this.zs[i1]! + (this.zs[i1 + 1]! - this.zs[i1]!) * t1;
+    if (Math.abs(x1 - x0) + Math.abs(z1 - z0) < 1e-9) {
+      const [i] = this.locate(s);
+      return Math.atan2(this.zs[i + 1]! - this.zs[i]!, this.xs[i + 1]! - this.xs[i]!);
+    }
+    return Math.atan2(z1 - z0, x1 - x0);
   }
 
   /** Unit vector pointing to the right of the direction of travel (XZ plane). */

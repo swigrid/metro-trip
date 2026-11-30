@@ -14,9 +14,17 @@ export interface Candidates {
   turn: Piece | null;
 }
 
+/**
+ * Why a piece left the route: the branch the train did not take, track the
+ * train has left behind, or a candidate replaced before the train got there
+ * (the way home to the depot).
+ */
+export type RemoveReason = 'dropped' | 'passed' | 'replaced';
+
 export interface RouteListener {
   added?(piece: Piece, role: 'chain' | 'candidate'): void;
-  removed?(piece: Piece): void;
+  /** The piece is no longer part of the route; its scenery may stay until it is out of sight. */
+  removed?(piece: Piece, why: RemoveReason): void;
   committed?(taken: Piece, fromWorld: WorldId, branch: Branch): void;
 }
 
@@ -143,10 +151,10 @@ export class Route {
     const take = branch === 'turn' ? c.turn! : c.straight;
     const drop = branch === 'turn' ? c.straight : c.turn;
     const fromWorld = this.world;
-    if (drop) this.removePiece(drop);
+    if (drop) this.removePiece(drop, 'dropped');
     this.chain.push(take);
     this.junctionsPassed++;
-    while (this.chain.length > this.opts.keep) this.removePiece(this.chain.shift()!);
+    while (this.chain.length > this.opts.keep) this.removePiece(this.chain.shift()!, 'passed');
     this.candidates = null;
     this.choice = 'straight';
     this.opts.listener.committed?.(take, fromWorld, branch);
@@ -207,15 +215,15 @@ export class Route {
     return out;
   }
 
-  private removePiece(p: Piece): void {
+  private removePiece(p: Piece, why: RemoveReason): void {
     this.sinceStation.delete(p.spec.id);
-    this.opts.listener.removed?.(p);
+    this.opts.listener.removed?.(p, why);
   }
 
   private dropCandidates(): void {
     if (!this.candidates) return;
-    this.removePiece(this.candidates.straight);
-    if (this.candidates.turn) this.removePiece(this.candidates.turn);
+    this.removePiece(this.candidates.straight, 'replaced');
+    if (this.candidates.turn) this.removePiece(this.candidates.turn, 'replaced');
     this.candidates = null;
     this.choice = 'straight';
   }

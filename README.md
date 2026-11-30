@@ -16,6 +16,11 @@ svete. V hre nie je ani jedno písmeno.
 - **Svety:** lúky s riekou, zasnežené hory s tunelmi, more s plážou a majákom, mesto v noci s nadzemnou traťou,
   púšť s ťavami a viaduktmi, džungľa, prístav s loďami a žeriavmi, dážď s dúhou. Hore vľavo sa rozsvieti každý
   objavený svet.
+- **Prechod do iného sveta:** do nového sveta sa ide, nič sa naraz neprepne. Už pred výhybkou je za odbočkou
+  vidieť krajinu a trať nového sveta (sneh, piesok, mesto). Výhybka aj trať, po ktorej vlak prišiel, ostávajú na
+  mieste v starom svete a zmiznú, až keď sú ďaleko za vlakom a mimo záberu. Zem má hranicu medzi svetmi priamo
+  za výhybkou a obloha, hmla, svetlo a počasie sa menia postupne asi na 220 metroch za ňou. Keď dieťa neťukne,
+  vlak ide rovno a odbočka s kúskom iného sveta ostane bokom a stratí sa za vlakom.
 - **Stanice:** metro samo zastaví, zaznie gong (a nahraté hlásenie) a kamera sa plynulo otočí na dvere na strane
   nástupišťa. Potom **vlak čaká na dieťa**: veľké zelené tlačidlo s dverami sa trasie a hra povie „Open the
   doors!“. Po ťuknutí „Doors opening“, dvere sa otvoria, ľudia vystúpia a nastúpia. Keď sú všetci vnútri, trasie sa
@@ -131,17 +136,23 @@ relatívna cesta `./` funguje v koreni aj v podadresári, prípadne nastav `BASE
 Ladenie: `?seed=123` zopakuje rovnakú trať, `?world=desert` začne v inom svete, `?nosw` vypne service worker,
 `?e2e` zníži kvalitu pre testy. Stav hry je v `window.__metro.state`, pomocníci sú `__metro.warp(m)`,
 `__metro.choose('turn')`, `__metro.camera('side')`, `__metro.endDay()`, `__metro.framing()` (záber kamery),
-`__metro.trainOnScreen()` (kde je vlak na obrazovke) a `__metro.shotOnScreen()` (kde sú body, ktoré musí mať
-kamera v zábere, napríklad dvere v stanici).
+`__metro.trainOnScreen()` (kde je vlak na obrazovke), `__metro.shotOnScreen()` (kde sú body, ktoré musí mať
+kamera v zábere, napríklad dvere v stanici), `__metro.scene()` (kusy trate a výhybky v scéne aj s ich svetom),
+`__metro.lookBack(true)` (pohľad späť na snímky), `__metro.resetStats()` a `__metro.programs()` (počet shaderov).
+E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný cez `E2E_PORT=4291 npm run test:e2e`.
 
 ### Štruktúra
 
 - `src/core`: čistá logika bez grafiky. Generovanie trate (`trackPlan`, `path`, `route`), pohyb vlaku a stanice
   (`trainSim`: v stanici stavový automat príchod → čaká na otvorenie → nástup → čaká na zatvorenie → odchod),
-  trolejové vedenie (`catenary`), svety a prechody (`worlds`, `env`, `transition`), časovač (`session`) a
-  ukladanie (`save`). Všetko je pokryté testami v `tests/`.
-- `src/render`: Three.js grafika. Kusy trate sa stavajú postupne cez niekoľko snímok, aby výhybka nespôsobila
-  zaseknutie. Statické veci každého kusa sú spojené do jednej geometrie s farbami vo vrcholoch. Kamera
+  trolejové vedenie (`catenary`), svety a prechody (`worlds`, `env`, `transition`: obloha a počasie podľa
+  polohy vlaku; `groundField`: ktorému svetu patrí ktoré miesto zeme), časovač (`session`) a ukladanie
+  (`save`). Všetko je pokryté testami v `tests/`.
+- `src/render`: Three.js grafika. Kusy trate sa stavajú po malých kúskoch (najviac 3 ms za snímku, aj krajina
+  sveta po pár veciach), aby výhybka nespôsobila zaseknutie, a všetky shadery sa skompilujú už pri štarte.
+  Zem sfarbuje shader podľa sveta najbližšej trate (`groundField`), voda má farbu svojho sveta. Trať, výhybky a
+  nezvolené odbočky, ktoré vlak opustil, recykluje `recycler`, až keď sú za vlakom a mimo záberu kamery.
+  Statické veci každého kusa sú spojené do jednej geometrie s farbami vo vrcholoch. Kamera
   (`cameraRig`, `framing`) pre každý pohľad vymenuje body, ktoré musia byť v zábere, a z pomeru strán
   obrazovky a polohy tlačidiel dopočíta zorný uhol a odstup. V stanici rovnako počíta záber na dvere (na úzkej
   obrazovke jedny, inak dvoje) a plynulo k nim a späť preletí bez prechodu cez vlak. Parné vlaky sú v
