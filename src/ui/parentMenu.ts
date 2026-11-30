@@ -159,8 +159,8 @@ export class ParentMenu {
           ).join('')}</div>
           <p class="hint">Po ťuknutí hra po anglicky povie, čo dieťa vybralo: vlak, svet, zvieratko, výhybku, kameru či stanicu. ${
             s.voiceName
-              ? `Hovorí hlas zariadenia ${escapeHtml(s.voiceName)}. Krajší hlas stiahneš v ${VOICE_SETTINGS} (napríklad Daniel alebo Serena, vylepšený).`
-              : `Toto zariadenie zatiaľ nemá anglický hlas, hra bude bez slov. Hlas stiahneš v ${VOICE_SETTINGS}.`
+              ? `Hovorí hlas zariadenia ${escapeHtml(s.voiceName)}. Krajší hlas stiahneš cez ${VOICE_SETTINGS} (napríklad Daniel alebo Serena vo vylepšenej kvalite).`
+              : `Toto zariadenie zatiaľ nemá anglický hlas, hra bude bez slov. Hlas stiahneš cez ${VOICE_SETTINGS}.`
           }</p>
           <button type="button" class="wide" data-act="voiceTest" ${s.voice && s.voiceName ? '' : 'disabled'}>▶ Vypočuť ukážku</button>
         </section>

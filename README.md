@@ -48,7 +48,7 @@ nastavíš:
 - **hlasitosť** a **kvalitu grafiky**,
 - **anglické slová**: zapnuté alebo vypnuté (predvolene zapnuté), normálna alebo pomalá rýchlosť a tlačidlo
   **Vypočuť ukážku**. Hovorí vstavaný hlas zariadenia, bez internetu. Menu ukáže, ktorý hlas sa použije. Krajší
-  hlas stiahneš v Nastavenia → Prístupnosť → Hovorený obsah → Hlasy → Angličtina (napríklad Daniel alebo
+  hlas stiahneš cez Nastavenia → Prístupnosť → Hovorený obsah → Hlasy → Angličtina (napríklad Daniel alebo
   Serena vo vylepšenej kvalite); hra si sama vyberie najlepší dostupný britský alebo americký hlas,
 - **hlásenia staníc** nahraté tvojím hlasom, pre každý svet jedno, najviac 8 sekúnd. Nahrávky ostávajú len v
   iPade (IndexedDB), nikam sa neposielajú,
