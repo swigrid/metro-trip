@@ -1,8 +1,8 @@
 # Metro na výlete
 
-**Hrať: <https://swigrid.github.io/metro-trip/>** (Safari na iPade, na šírku)
+**Hrať: <https://swigrid.github.io/metro-trip/>** (Safari na iPade alebo iPhone, na šírku aj na výšku)
 
-Detská 3D hra pre iPad. Elektrické metro jazdí samo cez osem svetov pod trolejovým vedením, cez mosty,
+Detská 3D hra pre iPad a iPhone. Elektrické metro alebo starý parný vlak jazdí samo cez osem svetov pod trolejovým vedením, cez mosty,
 viadukty a tunely. Zberač na streche sa šmýka po drôte a občas preskočí iskra. Pred výhybkou pulzujú dva
 veľké piktogramy a ťuknutím dieťa vyberie, kam metro pôjde. Bez ťuknutia ide rovno a ostane v tom istom
 svete. V hre nie je ani jedno písmeno.
@@ -16,9 +16,15 @@ svete. V hre nie je ani jedno písmeno.
   púšť s ťavami a viaduktmi, džungľa, prístav s loďami a žeriavmi, dážď s dúhou. Hore vľavo sa rozsvieti každý
   objavený svet.
 - **Stanice:** metro samo zastaví, otvorí dvere, ľudia vystúpia a nastúpia, zaznie gong (a hlásenie) a pokračuje.
-- **Kamery** (dole vpravo): za vlakom, zboku, z kabíny a z výšky.
-- **Súprava** (hore vpravo): zelená, žltá, červená alebo modrá.
-- **Ťukanie:** vlak (húkačka a iskra), kravy, ovce, kačky, veterný mlyn, balóny, snehuliak, chata, srnky, loďky,
+- **Trúbenie:** oranžové tlačidlo vedľa stop tlačidla (na výšku nad ním). Každá súprava má vlastný zvuk:
+  metro elektrický dvojtónový klaksón, parné vlaky píšťalu s obláčikom pary. Rýchle opakované ťukanie sa
+  nevrství.
+- **Kamery** (dole vpravo): za vlakom, zboku, z kabíny a z výšky. Záber sa sám prispôsobí tvaru obrazovky
+  (iPhone na šírku či na výšku, iPad, monitor), aby bol vždy vidieť celý vlak, trať a výhybka pred ním a nič
+  z toho nebolo pod tlačidlami.
+- **Súprava** (hore vpravo): štyri súpravy metra (zelená, žltá, červená, modrá) a štyri staré parné vlaky
+  (zelený, červený, modrý a čierny). Parné vlaky dymia z komína, čuchcú a nemajú zberač, takže neiskria.
+- **Ťukanie:** vlak (klaksón alebo píšťala, iskra či obláčik), kravy, ovce, kačky, veterný mlyn, balóny, snehuliak, chata, srnky, loďky,
   maják, čajky, kraby, domy, autá, ohňostroj, kaktusy, ťavy, pyramída, papagáje, opice, žeriav, loď, remorkér,
   žaby, dáždniky, mraky a cestujúci.
 - Zvuk sa zapne po prvom ťuknutí (pravidlo prehliadača).
@@ -38,14 +44,16 @@ nastavíš:
 
 Hra si pamätá objavené svety, vybranú súpravu a nastavenia. Nepoužíva sieť, analytiku ani reklamy.
 
-## Inštalácia na iPad
+## Inštalácia na iPad a iPhone
 
 1. V Safari otvor <https://swigrid.github.io/metro-trip/>.
 2. Ťukni na **Zdieľať** (štvorček so šípkou) → **Pridať na plochu** → **Pridať**. Na ploche pribudne ikona
    Metro.
 3. Spusti hru z ikony na ploche, pobeží na celú obrazovku. Pri prvom spustení s internetom sa celá uloží do
-   iPadu a potom ide aj bez internetu (napríklad v lietadle).
-4. Novú verziu si hra stiahne sama pri ďalšom spustení s internetom.
+   zariadenia a potom ide aj bez internetu (napríklad v lietadle).
+4. Novú verziu si hra stiahne sama: keď ju otvoríš s internetom, o pár sekúnd sa sama znovu načíta už v novej
+   verzii. Ak ostala otvorená na pozadí, stačí sa do nej vrátiť (staršie verzie do 0.1.0 treba raz úplne
+   zavrieť a znovu otvoriť). Číslo verzie je dole v rodičovskom menu.
 
 ### Riadený prístup (aby dieťa neodišlo z hry)
 
@@ -54,8 +62,8 @@ Hra si pamätá objavené svety, vybranú súpravu a nastavenia. Nepoužíva sie
 3. Spusti hru z plochy a **trikrát stlač** horné (alebo domovské) tlačidlo → **Spustiť**.
 4. Koniec: znova trikrát stlač tlačidlo, zadaj kód a ťukni na **Ukončiť**.
 
-V možnostiach Riadeného prístupu môžeš vypnúť otáčanie obrazovky (hra je na šírku) a nastaviť aj časový limit
-iPadu.
+V možnostiach Riadeného prístupu môžeš vypnúť otáčanie obrazovky (hra ide na šírku aj na výšku) a nastaviť aj
+časový limit zariadenia.
 
 ## Vývoj
 
@@ -68,7 +76,7 @@ npm run build        # produkčný build do dist/
 npm run preview      # náhľad buildu (aj s offline service workerom)
 npm run lint         # ESLint + Prettier
 npm test             # vitest: trať, výhybky, svety, prechody, stanice, depo, ukladanie, nahrávky
-npm run test:e2e     # Playwright vo WebKite s iPad rozlíšením (po npm run build)
+npm run test:e2e     # Playwright vo WebKite s iPad a iPhone rozlíšením (po npm run build)
 npm run icons        # vygeneruje PNG ikony zo scripts/icon.svg
 ```
 
@@ -78,7 +86,8 @@ relatívna cesta `./` funguje v koreni aj v podadresári, prípadne nastav `BASE
 
 Ladenie: `?seed=123` zopakuje rovnakú trať, `?world=desert` začne v inom svete, `?nosw` vypne service worker,
 `?e2e` zníži kvalitu pre testy. Stav hry je v `window.__metro.state`, pomocníci sú `__metro.warp(m)`,
-`__metro.choose('turn')`, `__metro.camera('side')` a `__metro.endDay()`.
+`__metro.choose('turn')`, `__metro.camera('side')`, `__metro.endDay()`, `__metro.framing()` (záber kamery) a
+`__metro.trainOnScreen()` (kde je vlak na obrazovke).
 
 ### Štruktúra
 
@@ -86,8 +95,11 @@ Ladenie: `?seed=123` zopakuje rovnakú trať, `?world=desert` začne v inom svet
   (`trainSim`), trolejové vedenie (`catenary`), svety a prechody (`worlds`, `env`, `transition`), časovač
   (`session`) a ukladanie (`save`). Všetko je pokryté testami v `tests/`.
 - `src/render`: Three.js grafika. Kusy trate sa stavajú postupne cez niekoľko snímok, aby výhybka nespôsobila
-  zaseknutie. Statické veci každého kusa sú spojené do jednej geometrie s farbami vo vrcholoch.
-- `src/audio`: zvuky syntetizované cez Web Audio a nahrávky hlásení.
+  zaseknutie. Statické veci každého kusa sú spojené do jednej geometrie s farbami vo vrcholoch. Kamera
+  (`cameraRig`, `framing`) pre každý pohľad vymenuje body, ktoré musia byť v zábere, a z pomeru strán
+  obrazovky a polohy tlačidiel dopočíta zorný uhol a odstup. Parné vlaky sú v `steamTrain`, dym a para v
+  `smoke` (jedna inštancovaná geometria s recyklovanými obláčikmi).
+- `src/audio`: zvuky syntetizované cez Web Audio (aj klaksóny a píšťaly každej súpravy) a nahrávky hlásení.
 - `src/ui`: piktogramové ovládanie, výber súpravy, rodičovské menu a noc v depe.
 
 Výkon: rozlíšenie je obmedzené na 1,5× a automaticky klesá až na 1×, prípadne sa vypnú tiene, keď hra beží pod

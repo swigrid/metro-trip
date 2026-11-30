@@ -1,5 +1,6 @@
 import type { WorldId } from '../core/types';
 import { CAM_MODES, type CamMode } from '../render/cameraRig';
+import type { PxInsets, PxRect } from '../render/framing';
 import { ICON, WORLD_ICON } from './icons';
 
 export type JunctionSide = 'left' | 'right';
@@ -13,6 +14,7 @@ export interface JunctionChoice {
 
 export interface HudHandlers {
   stop(): void;
+  horn(): void;
   camera(mode: CamMode): void;
   junction(side: JunctionSide): void;
   anyTouch(): void;
@@ -33,6 +35,11 @@ const el = <K extends keyof HTMLElementTagNameMap>(
 export class Hud {
   readonly root: HTMLDivElement;
   private readonly stopBtn: HTMLButtonElement;
+  private readonly hornBtn: HTMLButtonElement;
+  private readonly cams: HTMLDivElement;
+  private readonly safeProbe: HTMLDivElement;
+  /** Set when buttons appear or disappear, so the camera can frame around them again. */
+  layoutChanged = true;
   private readonly camBtns = new Map<CamMode, HTMLButtonElement>();
   private readonly junction: Record<JunctionSide, HTMLButtonElement>;
   private readonly worldsEl: HTMLDivElement;
@@ -59,8 +66,11 @@ export class Hud {
 
     this.stopBtn = this.button('stopgo stop', 'Zastaviť', () => h.stop());
     this.stopBtn.innerHTML = ICON.stop;
+    this.hornBtn = this.button('horn', 'Zatrúbiť', () => h.horn());
+    this.setHorn('metro');
 
     const cams = el('div', 'cams', this.root);
+    this.cams = cams;
     cams.setAttribute('role', 'group');
     cams.setAttribute('aria-label', 'Kamera');
     const labels: Record<CamMode, string> = {
@@ -79,9 +89,7 @@ export class Hud {
 
     this.soundHint = el('div', 'sound-hint', this.root);
     this.soundHint.innerHTML = ICON.sound;
-    // Gentle hint to turn the iPad sideways (the game still runs upright).
-    const rotate = el('div', 'rotate-hint', this.root);
-    rotate.innerHTML = ICON.rotate;
+    this.safeProbe = el('div', 'safe-probe', this.root);
 
     // The first touch anywhere unlocks sound (browser rule).
     const unlock = () => h.anyTouch();
@@ -115,6 +123,46 @@ export class Hud {
     return b;
   }
 
+  /** Horn pictogram: an air horn for the metro, a steam whistle for steam trains. */
+  setHorn(kind: 'metro' | 'steam'): void {
+    this.hornBtn.innerHTML = kind === 'steam' ? ICON.whistle : ICON.horn;
+    this.hornBtn.dataset.kind = kind;
+  }
+
+  /** Safe-area insets (notch, Dynamic Island, home indicator) in CSS pixels. */
+  safeInsets(): PxInsets {
+    const cs = getComputedStyle(this.safeProbe);
+    const px = (v: string) => parseFloat(v) || 0;
+    return {
+      left: px(cs.paddingLeft),
+      right: px(cs.paddingRight),
+      top: px(cs.paddingTop),
+      bottom: px(cs.paddingBottom),
+    };
+  }
+
+  /** Where the buttons are, so the camera keeps the train out from under them. */
+  buttonRects(): PxRect[] {
+    const out: PxRect[] = [];
+    const add = (e: Element | null, soft = false) => {
+      if (!e) return;
+      const r = e.getBoundingClientRect();
+      if (r.width < 1 || r.height < 1) return;
+      out.push({ left: r.left, top: r.top, right: r.right, bottom: r.bottom, ...(soft ? { soft } : {}) });
+    };
+    add(this.stopBtn);
+    add(this.hornBtn);
+    add(this.cams);
+    add(this.worldsEl);
+    add(this.root.querySelector('.train-btn'));
+    // Junction buttons show only for a few seconds: keep the view clear of them when possible.
+    if (!this.junction.left.hidden) {
+      add(this.junction.left, true);
+      add(this.junction.right, true);
+    }
+    return out;
+  }
+
   soundReady(): void {
     this.soundHint.classList.add('gone');
   }
@@ -135,6 +183,7 @@ export class Hud {
       if (this.junctionKey) {
         this.junction.left.hidden = this.junction.right.hidden = true;
         this.junctionKey = '';
+        this.layoutChanged = true;
       }
       return;
     }
@@ -142,6 +191,7 @@ export class Hud {
       .map((s) => `${choices[s].world}:${choices[s].arrow}:${choices[s].selected}`)
       .join('|');
     if (key === this.junctionKey) return;
+    if (!this.junctionKey) this.layoutChanged = true;
     this.junctionKey = key;
     for (const side of ['left', 'right'] as const) {
       const c = choices[side];

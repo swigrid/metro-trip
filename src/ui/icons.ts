@@ -1,5 +1,6 @@
 /* Pictograms only: the game never shows letters to the child. */
 import type { WorldId } from '../core/types';
+import type { ChimneyShape } from '../render/trainSets';
 
 const svg = (body: string, view = '0 0 48 48') => `<svg viewBox="${view}" aria-hidden="true">${body}</svg>`;
 
@@ -60,8 +61,13 @@ export const ICON = {
   sound: svg(
     '<path d="M8 18 H16 L27 9 V39 L16 30 H8Z" fill="#fff"/><path d="M32 17 Q37 24 32 31 M36 12 Q44 24 36 36" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/>',
   ),
-  rotate: svg(
-    '<rect x="14" y="6" width="20" height="34" rx="4" fill="none" stroke="#fff" stroke-width="3"/><path d="M6 30 Q4 44 20 44" stroke="#ffd23f" stroke-width="3" fill="none"/><path d="M16 40 L21 44 L16 48" stroke="#ffd23f" stroke-width="3" fill="none"/>',
+  /** Twin air horns of a metro train, with sound waves. */
+  horn: svg(
+    '<path d="M7 10 V38" stroke="#151a22" stroke-width="3.5" stroke-linecap="round"/><path d="M8 13 H17 L35 6 V24 L17 17 H8Z" fill="#151a22"/><path d="M8 29 H16 L30 23 V39 L16 33 H8Z" fill="#151a22"/><g fill="none" stroke="#151a22" stroke-width="3" stroke-linecap="round"><path d="M39 10 Q42 15 39 20"/><path d="M35 27 Q38 31 35 35"/><path d="M41 25 Q45 31 41 37"/></g>',
+  ),
+  /** Steam whistle blowing a white cloud. */
+  whistle: svg(
+    '<path d="M15 16 Q22 6 29 16Z" fill="#151a22"/><rect x="15" y="15" width="14" height="17" rx="2" fill="#151a22"/><rect x="13" y="23" width="18" height="3" fill="#ffb21f"/><rect x="20" y="32" width="4" height="11" fill="#151a22"/><path d="M24 38 H35" stroke="#151a22" stroke-width="3" stroke-linecap="round"/><g fill="#fff" stroke="#151a22" stroke-width="1.5"><circle cx="35" cy="19" r="5"/><circle cx="40" cy="12" r="6"/><circle cx="43" cy="21" r="4"/></g>',
   ),
   moon: svg(
     '<path d="M30 6 a17 17 0 1 0 12 26 a14 14 0 0 1 -12 -26" fill="#ffe08a"/><circle cx="12" cy="10" r="1.6" fill="#fff"/><circle cx="40" cy="8" r="1.2" fill="#fff"/><circle cx="6" cy="30" r="1.2" fill="#fff"/>',
@@ -72,4 +78,45 @@ export const ICON = {
 export const trainIcon = (body: string, accent: string, stripe: string): string =>
   svg(
     `<rect x="8" y="6" width="32" height="34" rx="9" fill="${body}" stroke="#151a22" stroke-width="2"/><rect x="12" y="10" width="24" height="13" rx="3" fill="#1d2633"/><rect x="8" y="27" width="32" height="5" fill="${stripe}"/><rect x="10" y="33" width="28" height="5" rx="2" fill="${accent}"/><circle cx="15" cy="35.5" r="2" fill="#fff6c8"/><circle cx="33" cy="35.5" r="2" fill="#fff6c8"/><path d="M16 40 L12 46 M32 40 L36 46" stroke="#151a22" stroke-width="3" stroke-linecap="round"/><path d="M24 6 V1 M18 1 H30" stroke="#151a22" stroke-width="2.5" stroke-linecap="round"/>`,
+  );
+
+export interface SteamIconColors {
+  boiler: string;
+  smokebox: string;
+  cab: string;
+  trim: string;
+  wheels: string;
+}
+
+const CHIMNEY_ICON: Record<ChimneyShape, (c: SteamIconColors) => string> = {
+  stack: (c) =>
+    `<rect x="34" y="11" width="5" height="10" fill="${c.smokebox}" stroke="#151a22" stroke-width="1.5"/><rect x="32.5" y="9.5" width="8" height="3" rx="1" fill="${c.trim}" stroke="#151a22" stroke-width="1"/>`,
+  balloon: (c) =>
+    `<path d="M34.5 21 V16 L30.5 8.5 H42.5 L38.5 16 V21Z" fill="${c.smokebox}" stroke="#151a22" stroke-width="1.5" stroke-linejoin="round"/>`,
+  capped: (c) =>
+    `<rect x="34" y="15" width="5" height="6" fill="${c.smokebox}" stroke="#151a22" stroke-width="1.5"/><rect x="32.5" y="13.5" width="8" height="3" rx="1" fill="${c.trim}" stroke="#151a22" stroke-width="1"/>`,
+  bell: (c) =>
+    `<path d="M34.5 21 V17 Q33.5 13.5 32 10.5 H41 Q39.5 13.5 38.5 17 V21Z" fill="${c.smokebox}" stroke="#151a22" stroke-width="1.5" stroke-linejoin="round"/>`,
+};
+
+/** Side view of a steam locomotive with a puff of smoke, coloured per train set. */
+export const steamIcon = (c: SteamIconColors, chimney: ChimneyShape, cowcatcher: boolean): string =>
+  svg(
+    `<g fill="#eef1f5" stroke="#9aa3ad" stroke-width="1"><circle cx="31" cy="6.5" r="4"/><circle cx="23.5" cy="4.5" r="3"/><circle cx="17.5" cy="3.5" r="2.2"/></g>` +
+      CHIMNEY_ICON[chimney](c) +
+      `<rect x="15" y="20" width="24" height="11" rx="4" fill="${c.boiler}" stroke="#151a22" stroke-width="2"/>` +
+      `<path d="M23 20.5 V30.5 M31 20.5 V30.5" stroke="${c.trim}" stroke-width="2"/>` +
+      `<path d="M25 20.5 a3.2 3.2 0 0 1 6.4 0Z" fill="${c.trim}" stroke="#151a22" stroke-width="1"/>` +
+      `<rect x="36" y="19.5" width="6.5" height="12" rx="2" fill="${c.smokebox}" stroke="#151a22" stroke-width="2"/>` +
+      `<rect x="40.5" y="15.5" width="4" height="4" rx="1" fill="#fff6c8" stroke="#151a22" stroke-width="1"/>` +
+      `<rect x="4" y="12.5" width="12.5" height="18.5" rx="1.5" fill="${c.cab}" stroke="#151a22" stroke-width="2"/>` +
+      `<rect x="7" y="15.5" width="6.5" height="6.5" rx="1" fill="#1d2633"/>` +
+      `<path d="M2.5 12.5 H18" stroke="#151a22" stroke-width="3" stroke-linecap="round"/>` +
+      `<rect x="2.5" y="31" width="42" height="3" fill="#151a22"/>` +
+      (cowcatcher
+        ? `<path d="M42 34 L47 41.5 H40Z" fill="${c.trim}" stroke="#151a22" stroke-width="1.5" stroke-linejoin="round"/>`
+        : '') +
+      `<g fill="${c.wheels}" stroke="#151a22" stroke-width="2"><circle cx="12" cy="38.5" r="5.5"/><circle cx="25" cy="38.5" r="5.5"/><circle cx="37" cy="40" r="3.5"/></g>` +
+      `<g fill="#151a22"><circle cx="12" cy="38.5" r="1.4"/><circle cx="25" cy="38.5" r="1.4"/></g>` +
+      `<path d="M12 41 H25" stroke="#c9ced6" stroke-width="2" stroke-linecap="round"/>`,
   );

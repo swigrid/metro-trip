@@ -32,4 +32,16 @@ else {
   game.start();
 }
 
-if ('serviceWorker' in navigator && !params.has('nosw')) registerSW({ immediate: true });
+// A new version installs itself and the page reloads (autoUpdate). An app on the
+// home screen can stay open in the background for days, so look for an update
+// whenever it comes back to the front, not only when it starts.
+if ('serviceWorker' in navigator && !params.has('nosw'))
+  registerSW({
+    immediate: true,
+    onRegisteredSW(_url, reg) {
+      if (!reg) return;
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') reg.update().catch(() => undefined);
+      });
+    },
+  });

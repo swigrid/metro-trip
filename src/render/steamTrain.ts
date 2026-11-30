@@ -1,0 +1,463 @@
+import {
+  BoxGeometry,
+  Group,
+  InstancedMesh,
+  Matrix4,
+  Mesh,
+  MeshLambertMaterial,
+  Quaternion,
+  Vector3,
+} from 'three';
+import { GeoBuilder } from './kit';
+import { MAT } from './materials';
+import { Smoke } from './smoke';
+import { GAUGE_HALF } from './trackView';
+import {
+  BOGIE,
+  CAR_GAP,
+  CAR_LENGTH,
+  TrainBase,
+  type CarView,
+  type DoorSpec,
+  type TrainUpdate,
+} from './train';
+import type { SteamSet } from './trainSets';
+
+const L = CAR_LENGTH / 2;
+const BOILER_R = 0.8;
+const WHEEL_Z = GAUGE_HALF + 0.07;
+const DARK = 0x2a2b30;
+const STEEL = 0x9aa1aa;
+/** Coach doors: an old-fashioned narrow doorway at each end of the coach. */
+const COACH_DOORS: DoorSpec = { leafW: 0.42, leafH: 1.72, bottom: 1.08, halfWidth: 1.2 };
+const COACH_DOOR_X = [-2.2, 2.2];
+/** Exhaust beats per turn of the driving wheels (a gentle "ch-ch" for small ears). */
+const BEATS_PER_TURN = 2;
+
+const tM = new Matrix4();
+const tQ = new Quaternion();
+const tP = new Vector3();
+const tS = new Vector3();
+const tV = new Vector3();
+const tF = new Vector3();
+const Z = new Vector3(0, 0, 1);
+
+/** Layout of a locomotive: where its wheels, boiler and chimney are. */
+interface LocoLayout {
+  driverR: number;
+  driverX: number[];
+  /** Small carrying wheels (static). */
+  smallX: number[];
+  smallR: number;
+  /** Top of the running board above the wheels. */
+  deck: number;
+  boilerY: number;
+  /** Top of the chimney, where the smoke comes out (car space). */
+  chimney: Vector3;
+  /** The whistle in front of the cab. */
+  whistle: Vector3;
+  /** Front of the piston cylinders, where the main rod slides, and their height. */
+  crossheadX: number;
+  cylinderY: number;
+}
+
+function layout(set: SteamSet): LocoLayout {
+  const three = set.drivers === 3;
+  const driverR = three ? 0.58 : 0.72;
+  const deck = driverR * 2 + 0.14;
+  const boilerY = deck + BOILER_R + 0.06;
+  const top = boilerY + BOILER_R;
+  const chimneyH: Record<SteamSet['chimney'], number> = {
+    stack: 1.05,
+    balloon: 1.0,
+    capped: 0.55,
+    bell: 0.85,
+  };
+  return {
+    driverR,
+    driverX: three ? [1.5, 0.2, -1.1] : [0.5, -1.2],
+    smallX: three ? [-2.45] : [2.5, 1.72, -2.45],
+    smallR: three ? 0.36 : 0.34,
+    deck,
+    boilerY,
+    chimney: new Vector3(L - 0.75, top + chimneyH[set.chimney], 0),
+    whistle: new Vector3(-0.95, top + 0.55, 0),
+    crossheadX: three ? 2.55 : 2.15,
+    cylinderY: three ? driverR + 0.05 : 1.0,
+  };
+}
+
+/** A driving wheel lying in the x-y plane: rim, spokes, counterweight and crank pin. */
+function driverGeometry(r: number, wheel: number): GeoBuilder {
+  const b = new GeoBuilder();
+  b.cyl(r, r, 0.12, wheel, { rx: Math.PI / 2 }, 16);
+  b.cyl(r * 0.82, r * 0.82, 0.14, DARK, { rx: Math.PI / 2 }, 16);
+  for (let k = 0; k < 8; k++) {
+    const a = (k / 8) * Math.PI * 2;
+    b.box(r * 0.78, 0.07, 0.16, wheel, { x: Math.cos(a) * r * 0.42, y: Math.sin(a) * r * 0.42, rz: a });
+  }
+  b.box(r * 0.5, r * 0.42, 0.17, wheel, { x: -r * 0.5 });
+  b.cyl(0.14, 0.14, 0.2, wheel, { rx: Math.PI / 2 }, 8);
+  b.cyl(0.07, 0.07, 0.3, STEEL, { x: r * 0.48, z: 0.12, rx: Math.PI / 2 }, 6);
+  return b;
+}
+
+/** Old-fashioned steam train: locomotive, tender and coaches; it smokes and has no pantograph. */
+export class SteamTrain extends TrainBase {
+  readonly electric = false;
+  readonly smoke = new Smoke();
+  private readonly loco: LocoLayout;
+  private readonly wheels: InstancedMesh;
+  private readonly rods: InstancedMesh;
+  private travelled = 0;
+  private beatAcc = 0;
+  private idleAcc = 0;
+  private whistleLeft = 0;
+  private whistleAcc = 0;
+  /** Exhaust beats since the game last asked (for the "ch-ch" sound). */
+  private beats = 0;
+
+  constructor(readonly steam: SteamSet) {
+    super(steam);
+    this.loco = layout(steam);
+    this.effects.add(this.smoke.mesh);
+    this.owned.push(this.smoke);
+
+    for (let i = 0; i < steam.cars; i++) {
+      const g = new Group();
+      const kind = i === 0 ? 'loco' : i === 1 && steam.tender ? 'tender' : 'coach';
+      const last = i === steam.cars - 1;
+      let view: CarView;
+      if (kind === 'loco') view = this.buildLoco(g);
+      else if (kind === 'tender') view = this.buildTender(g);
+      else view = this.buildCoach(g, last);
+      this.group.add(g);
+      this.cars.push(view);
+    }
+
+    // Rotating driving wheels and the rods that link them: two draw calls for the whole engine.
+    const wg = driverGeometry(this.loco.driverR, steam.wheels).build()!;
+    this.wheels = new InstancedMesh(wg, MAT.scenery, this.loco.driverX.length * 2);
+    this.wheels.frustumCulled = false;
+    const rodMat = new MeshLambertMaterial({ color: 0xb8bec6, flatShading: true });
+    const rodGeo = new BoxGeometry(1, 1, 1);
+    this.owned.push(rodMat, rodGeo);
+    this.rods = new InstancedMesh(rodGeo, rodMat, 4);
+    this.rods.frustumCulled = false;
+    this.cars[0]!.group.add(this.wheels, this.rods);
+
+    this.mountHeadlight(L + 0.1, this.loco.boilerY + BOILER_R + 0.15);
+    this.setDoors(0, 0);
+    this.animateWheels();
+  }
+
+  private buildLoco(g: Group): CarView {
+    const s = this.steam;
+    const lo = this.loco;
+    const b = new GeoBuilder();
+    const top = lo.boilerY + BOILER_R;
+    // Frame, running board and buffer beam with buffers.
+    b.box(CAR_LENGTH - 0.4, 0.5, 1.3, DARK, { y: lo.deck - 0.45 });
+    b.box(CAR_LENGTH - 0.1, 0.12, 2.3, DARK, { y: lo.deck - 0.06 });
+    b.box(0.22, 0.5, 2.4, 0xc0392b, { x: L - 0.05, y: lo.deck - 0.4 });
+    for (const z of [-0.8, 0.8]) {
+      b.cyl(0.1, 0.1, 0.35, STEEL, { x: L + 0.2, y: lo.deck - 0.4, z, rz: Math.PI / 2 }, 8);
+      b.cyl(0.18, 0.18, 0.05, STEEL, { x: L + 0.38, y: lo.deck - 0.4, z, rz: Math.PI / 2 }, 10);
+    }
+    // Boiler with brass bands, smokebox and its round door.
+    const boilerLen = 3.3;
+    const boilerX = 0.62;
+    b.cyl(BOILER_R, BOILER_R, boilerLen, s.boiler, { x: boilerX, y: lo.boilerY, rz: Math.PI / 2 }, 16);
+    for (const bx of [boilerX - 1.2, boilerX, boilerX + 1.2])
+      b.cyl(BOILER_R + 0.025, BOILER_R + 0.025, 0.09, s.trim, { x: bx, y: lo.boilerY, rz: Math.PI / 2 }, 16);
+    b.cyl(
+      BOILER_R + 0.04,
+      BOILER_R + 0.04,
+      0.95,
+      s.smokebox,
+      { x: L - 0.75, y: lo.boilerY, rz: Math.PI / 2 },
+      16,
+    );
+    b.cyl(
+      BOILER_R * 0.82,
+      BOILER_R * 0.82,
+      0.08,
+      0x3a3c42,
+      { x: L - 0.25, y: lo.boilerY, rz: Math.PI / 2 },
+      16,
+    );
+    b.cyl(0.06, 0.06, 0.12, STEEL, { x: L - 0.18, y: lo.boilerY, rz: Math.PI / 2 }, 6);
+    // Chimney: each set has its own shape.
+    const cx = lo.chimney.x;
+    switch (s.chimney) {
+      case 'stack':
+        b.cyl(0.25, 0.28, 1.0, s.smokebox, { x: cx, y: top + 0.45 }, 10);
+        b.cyl(0.36, 0.33, 0.16, s.trim, { x: cx, y: top + 0.98 }, 10);
+        break;
+      case 'balloon':
+        b.cyl(0.22, 0.24, 0.55, s.smokebox, { x: cx, y: top + 0.25 }, 10);
+        b.cyl(0.62, 0.24, 0.5, s.smokebox, { x: cx, y: top + 0.75 }, 10);
+        b.cyl(0.66, 0.66, 0.1, s.trim, { x: cx, y: top + 1.0 }, 12);
+        break;
+      case 'capped':
+        b.cyl(0.3, 0.32, 0.5, s.smokebox, { x: cx, y: top + 0.22 }, 10);
+        b.cyl(0.42, 0.4, 0.14, s.trim, { x: cx, y: top + 0.5 }, 10);
+        break;
+      default:
+        b.cyl(0.4, 0.26, 0.8, s.smokebox, { x: cx, y: top + 0.4 }, 10);
+        b.cyl(0.44, 0.44, 0.1, s.trim, { x: cx, y: top + 0.82 }, 10);
+        break;
+    }
+    // Steam dome, sand dome and the brass whistle in front of the cab.
+    b.cyl(0.34, 0.38, 0.38, s.trim, { x: 0.75, y: top + 0.1 }, 12);
+    b.sphere(0.34, s.trim, { x: 0.75, y: top + 0.3, sy: 0.6 }, 10, 6);
+    b.cyl(0.26, 0.3, 0.3, s.boiler, { x: -0.25, y: top + 0.06 }, 10);
+    b.cyl(0.05, 0.05, 0.35, STEEL, { x: lo.whistle.x, y: top + 0.18 }, 6);
+    b.cyl(0.09, 0.09, 0.3, 0xd4a537, { x: lo.whistle.x, y: top + 0.42 }, 8);
+    b.cone(0.1, 0.12, 0xd4a537, { x: lo.whistle.x, y: top + 0.62 }, 8);
+    // Head lamp on top of the smokebox front.
+    b.box(0.3, 0.3, 0.32, DARK, { x: L - 0.05, y: top + 0.12 });
+    // Piston cylinders.
+    for (const z of [-1, 1])
+      b.cyl(
+        0.3,
+        0.3,
+        0.9,
+        DARK,
+        { x: lo.crossheadX + 0.1, y: lo.cylinderY, z: z * 1.0, rz: Math.PI / 2 },
+        10,
+      );
+    // Firebox between the boiler and the cab.
+    b.box(0.5, 1.3, 1.5, s.boiler, { x: -1.1, y: lo.boilerY - 0.1 });
+    // Small wheels (leading bogie, trailing axle) and their frame.
+    for (const x of lo.smallX)
+      for (const z of [-1, 1])
+        b.cyl(lo.smallR, lo.smallR, 0.12, s.wheels, { x, y: lo.smallR, z: z * WHEEL_Z, rx: Math.PI / 2 }, 12);
+    // Cow catcher.
+    if (s.cowcatcher)
+      for (let k = -3; k <= 3; k++)
+        b.box(0.08, 0.08, 0.9, s.trim, { x: L + 0.45, y: 0.4, z: k * 0.32, rz: 0.75, ry: k * 0.12 });
+    // Tank engine: side water tanks and a coal bunker.
+    if (!s.tender) {
+      for (const z of [-1, 1]) b.box(2.4, 1.05, 0.42, s.boiler, { x: 0.45, y: lo.deck + 0.55, z: z * 0.98 });
+      for (const z of [-1, 1]) b.box(2.42, 0.07, 0.44, s.trim, { x: 0.45, y: lo.deck + 0.82, z: z * 0.98 });
+    }
+    // Cab with windows, roof and a lining stripe.
+    const cabX = -L + 0.95;
+    const cabH = 1.85;
+    b.box(1.7, cabH, 2.3, s.cab, { x: cabX, y: lo.deck + cabH / 2 });
+    b.box(1.95, 0.12, 2.55, s.roof, { x: cabX, y: lo.deck + cabH + 0.06 });
+    for (const z of [-1, 1]) {
+      b.box(0.8, 0.62, 0.04, 0x17212e, { x: cabX - 0.1, y: lo.deck + 1.3, z: z * 1.16 });
+      b.box(1.72, 0.07, 0.04, s.trim, { x: cabX, y: lo.deck + 0.7, z: z * 1.17 });
+    }
+    for (const z of [-0.6, 0.6])
+      b.cyl(0.2, 0.2, 0.04, 0x17212e, { x: cabX + 0.86, y: lo.deck + 1.35, z, rz: Math.PI / 2 }, 10);
+    const mesh = new Mesh(b.build()!, MAT.scenery);
+    mesh.castShadow = true;
+    g.add(mesh);
+
+    // Lit head lamp.
+    const lamp = new GeoBuilder();
+    lamp.box(0.04, 0.2, 0.2, 0xffffff, { x: L + 0.12, y: top + 0.12 });
+    lamp.box(0.04, 0.16, 0.16, 0xffffff, { x: L + 0.2, y: lo.deck - 0.4, z: 0 });
+    g.add(new Mesh(lamp.build()!, this.headMat));
+    return { group: g, doors: null, doorX: [], pantograph: null };
+  }
+
+  private buildTender(g: Group): CarView {
+    const s = this.steam;
+    const b = new GeoBuilder();
+    b.box(CAR_LENGTH - 0.6, 0.35, 1.6, DARK, { y: 0.9 });
+    b.box(CAR_LENGTH - 0.5, 1.45, 2.35, s.boiler, { y: 1.8 });
+    b.box(CAR_LENGTH - 0.45, 0.1, 2.4, s.trim, { y: 2.55 });
+    for (const z of [-1, 1]) b.box(CAR_LENGTH - 0.8, 0.07, 0.04, s.trim, { y: 1.6, z: z * 1.18 });
+    // Heap of coal.
+    for (let k = -2; k <= 2; k++) b.dodeca(0.55, 0x17181b, { x: k * 0.95, y: 2.6, sy: 0.55, ry: k });
+    for (const x of [-1.9, 0, 1.9])
+      for (const z of [-1, 1])
+        b.cyl(0.45, 0.45, 0.12, s.wheels, { x, y: 0.45, z: z * WHEEL_Z, rx: Math.PI / 2 }, 12);
+    for (const sx of [-1, 1])
+      for (const z of [-0.8, 0.8])
+        b.cyl(0.1, 0.1, 0.3, STEEL, { x: sx * (L - 0.05), y: 0.95, z, rz: Math.PI / 2 }, 8);
+    const mesh = new Mesh(b.build()!, MAT.scenery);
+    mesh.castShadow = true;
+    g.add(mesh);
+    return { group: g, doors: null, doorX: [], pantograph: null };
+  }
+
+  private buildCoach(g: Group, last: boolean): CarView {
+    const s = this.steam;
+    const b = new GeoBuilder();
+    const bottom = COACH_DOORS.bottom;
+    const top = 2.95;
+    const mid = 1.75;
+    // Underframe, bogies and buffers.
+    b.box(CAR_LENGTH - 0.6, 0.28, 1.9, DARK, { y: bottom - 0.18 });
+    for (const bx of [-BOGIE, BOGIE]) {
+      b.box(1.7, 0.25, 1.75, DARK, { x: bx, y: 0.55 });
+      for (const wx of [-0.55, 0.55])
+        for (const z of [-1, 1])
+          b.cyl(0.36, 0.36, 0.12, 0x4a4f57, { x: bx + wx, y: 0.36, z: z * WHEEL_Z, rx: Math.PI / 2 }, 10);
+    }
+    for (const sx of [-1, 1])
+      for (const z of [-0.8, 0.8])
+        b.cyl(0.1, 0.1, 0.3, STEEL, { x: sx * (L - 0.05), y: 0.95, z, rz: Math.PI / 2 }, 8);
+    // Two-tone body with a lining stripe.
+    b.box(CAR_LENGTH - 0.3, mid - bottom, 2.4, s.coachLower, { y: (bottom + mid) / 2 });
+    b.box(CAR_LENGTH - 0.3, top - mid, 2.4, s.coach, { y: (mid + top) / 2 });
+    for (const z of [-1, 1]) b.box(CAR_LENGTH - 0.28, 0.06, 0.04, s.trim, { y: mid, z: z * 1.21 });
+    // Clerestory roof.
+    b.box(CAR_LENGTH - 0.1, 0.14, 2.6, s.coachRoof, { y: top + 0.07 });
+    b.box(CAR_LENGTH - 1.2, 0.3, 1.2, s.coachRoof, { y: top + 0.29 });
+    b.box(CAR_LENGTH - 1.25, 0.12, 1.22, 0x1f2a36, { y: top + 0.24 });
+    // Dark doorways behind the leaves and the end platforms' handrails.
+    for (const dx of COACH_DOOR_X)
+      for (const z of [-1, 1])
+        b.box(COACH_DOORS.leafW * 2, COACH_DOORS.leafH, 0.05, 0x1a1f27, {
+          x: dx,
+          y: bottom + COACH_DOORS.leafH / 2 + 0.02,
+          z: z * (COACH_DOORS.halfWidth - 0.01),
+        });
+    if (!last) b.box(0.5, 1.9, 1.4, 0x2b2f36, { x: -L - CAR_GAP / 2, y: 2.0 });
+    const mesh = new Mesh(b.build()!, MAT.scenery);
+    mesh.castShadow = true;
+    g.add(mesh);
+
+    // Windows lit at night.
+    const w = new GeoBuilder();
+    for (const z of [-1, 1])
+      for (const x of [-1.35, -0.45, 0.45, 1.35])
+        w.box(0.62, 0.68, 0.04, 0xffffff, { x, y: 2.3, z: z * 1.215 });
+    g.add(new Mesh(w.build()!, this.windowMat));
+    if (last) {
+      const tail = new GeoBuilder();
+      tail.box(0.06, 0.22, 0.22, 0xffffff, { x: -L - 0.02, y: 1.35, z: 0.7 });
+      tail.box(0.06, 0.22, 0.22, 0xffffff, { x: -L - 0.02, y: 1.35, z: -0.7 });
+      g.add(new Mesh(tail.build()!, this.tailMat));
+    }
+    const doors = this.makeDoors(COACH_DOORS, s.coachLower, COACH_DOOR_X.length);
+    g.add(doors);
+    return { group: g, doors, doorX: COACH_DOOR_X, pantograph: null };
+  }
+
+  /** Blow the whistle: white steam bursts from it for `seconds`. */
+  blowWhistle(seconds: number): void {
+    this.whistleLeft = Math.max(this.whistleLeft, seconds);
+  }
+
+  /** A puff of steam for a tap on the train or a junction. */
+  puff(big: boolean): void {
+    const n = big ? 6 : 3;
+    this.chimneyWorld(tP);
+    for (let i = 0; i < n; i++) this.emitSmoke(tP, 0, 1.4 + this.smoke.rnd(), 0.6);
+  }
+
+  /** Exhaust beats since the last call (each one is a "ch" of the engine). */
+  takeBeats(): number {
+    const n = this.beats;
+    this.beats = 0;
+    return n;
+  }
+
+  private chimneyWorld(out: Vector3): Vector3 {
+    return this.cars[0]!.group.localToWorld(out.copy(this.loco.chimney));
+  }
+
+  private emitSmoke(at: Vector3, speed: number, size: number, shade: number): void {
+    const r = () => this.smoke.rnd() - 0.5;
+    this.forward(tF);
+    tV.copy(tF).multiplyScalar(speed * 0.3);
+    tV.x += r() * 0.8;
+    tV.z += r() * 0.8;
+    tV.y = 2.6 + speed * 0.12 + this.smoke.rnd();
+    this.smoke.emit(at, { vel: tV, size0: 0.32, size1: size, life: 2.0 + this.smoke.rnd() * 0.6, shade });
+  }
+
+  private forward(out: Vector3): Vector3 {
+    return out.set(1, 0, 0).applyQuaternion(this.cars[0]!.group.quaternion);
+  }
+
+  protected animate(u: TrainUpdate): void {
+    const dist = u.speed * u.dt;
+    this.travelled += dist;
+    this.animateWheels();
+
+    // Exhaust: a puff on every beat of the pistons, lazy puffs while standing.
+    const beat = (2 * Math.PI * this.loco.driverR) / BEATS_PER_TURN;
+    this.beatAcc += dist;
+    if (u.speed > 0.4 && this.beatAcc >= beat) {
+      this.beatAcc %= beat;
+      this.beats++;
+      this.chimneyWorld(tP);
+      const size = 1.3 + Math.min(1, u.speed / 10) * 0.5;
+      this.emitSmoke(tP, u.speed, size, 0.5 + this.smoke.rnd() * 0.15);
+      this.emitSmoke(tP, u.speed, size * 0.8, 0.6);
+    } else if (u.speed <= 0.4) {
+      this.idleAcc += u.dt;
+      if (this.idleAcc > 0.5) {
+        this.idleAcc = 0;
+        this.chimneyWorld(tP);
+        this.emitSmoke(tP, 0, 0.9, 0.72);
+      }
+    }
+
+    // Whistle: white steam shoots up from it.
+    if (this.whistleLeft > 0) {
+      this.whistleLeft -= u.dt;
+      this.whistleAcc += u.dt;
+      while (this.whistleAcc > 0.045) {
+        this.whistleAcc -= 0.045;
+        const at = this.cars[0]!.group.localToWorld(tP.copy(this.loco.whistle));
+        this.forward(tF);
+        tV.copy(tF).multiplyScalar(u.speed * 0.5 + 0.6);
+        tV.y = 3.4 + this.smoke.rnd();
+        tV.x += (this.smoke.rnd() - 0.5) * 0.6;
+        tV.z += (this.smoke.rnd() - 0.5) * 0.6;
+        this.smoke.emit(at, { vel: tV, size0: 0.12, size1: 0.75, life: 0.9, shade: 0.97 });
+      }
+    }
+    this.smoke.update(u.dt);
+  }
+
+  /** Turn the driving wheels with the distance travelled and move the rods with them. */
+  private animateWheels(): void {
+    const lo = this.loco;
+    const r = lo.driverR;
+    const pin = r * 0.48;
+    let k = 0;
+    for (const side of [1, -1]) {
+      // The two sides are a quarter turn apart, like a real engine.
+      const a = -this.travelled / r + (side < 0 ? Math.PI / 2 : 0);
+      const z = side * WHEEL_Z;
+      tQ.setFromAxisAngle(Z, a);
+      for (const x of lo.driverX) {
+        tM.compose(tP.set(x, r, z), tQ, tS.set(1, 1, side));
+        this.wheels.setMatrixAt(k++, tM);
+      }
+      const px = Math.cos(a) * pin;
+      const py = Math.sin(a) * pin + r;
+      const rz = side * (WHEEL_Z + 0.2);
+      // Coupling rod between all the crank pins.
+      const x0 = lo.driverX[lo.driverX.length - 1]! + px;
+      const x1 = lo.driverX[0]! + px;
+      tQ.identity();
+      tM.compose(tP.set((x0 + x1) / 2, py, rz), tQ, tS.set(x1 - x0 + 0.25, 0.12, 0.07));
+      this.rods.setMatrixAt(side > 0 ? 0 : 1, tM);
+      // Main rod from the piston's crosshead to the front crank pin.
+      const hx = lo.crossheadX - 0.35;
+      const hy = lo.cylinderY;
+      const dx = x1 - hx;
+      const dy = py - hy;
+      tQ.setFromAxisAngle(Z, Math.atan2(dy, dx));
+      tM.compose(
+        tP.set((hx + x1) / 2, (hy + py) / 2, rz + side * 0.08),
+        tQ,
+        tS.set(Math.hypot(dx, dy) + 0.2, 0.1, 0.07),
+      );
+      this.rods.setMatrixAt(side > 0 ? 2 : 3, tM);
+    }
+    this.wheels.instanceMatrix.needsUpdate = true;
+    this.rods.instanceMatrix.needsUpdate = true;
+  }
+}
