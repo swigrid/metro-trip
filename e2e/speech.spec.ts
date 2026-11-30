@@ -135,6 +135,52 @@ test('tapping stop and go like mad: one word, never cut off, the train does what
   await expect.poll(async () => (await texts(page)).slice(before + words.length)).toEqual(['Stop!']);
 });
 
+test('a save from the device-voice days does not keep the recorded voice quiet', async ({ page }) => {
+  // 0.3.0/0.4.0: the parent switched off the device's speech voice (and set its speed and name).
+  const old = {
+    visited: ['meadow', 'sea'],
+    trainId: 'red',
+    settings: {
+      playMinutes: 20,
+      volume: 0.8,
+      quality: 'auto',
+      voice: false,
+      voiceRate: 'slow',
+      voiceName: 'Daniel',
+    },
+  };
+  await page.addInitScript((save) => {
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('metro-na-vylete:v1', JSON.stringify(save));
+  }, old);
+  const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('metro-na-vylete:v1') ?? '{}'));
+  await page.goto('./?e2e&nosw&seed=3');
+  await expect.poll(() => speed(page), { timeout: 30_000 }).toBeGreaterThan(4);
+
+  // The very first tap (sound still locked, as on iOS) already gets its word.
+  await page.locator('[data-cam="side"]').tap();
+  await expect.poll(() => texts(page), { timeout: 10_000 }).toEqual(['Side view']);
+  expect(await saved()).toMatchObject({
+    version: 2,
+    trainId: 'red',
+    visited: ['meadow', 'sea'],
+    settings: { voice: true, playMinutes: 20 },
+  });
+
+  // The parent's new choice holds after a reload.
+  await page.locator('.parent-corner').dispatchEvent('pointerdown');
+  await expect(page.locator('.parent')).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('[data-act="voice"][data-v="on"]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('[data-act="voice"][data-v="off"]').click();
+  await page.reload();
+  await expect.poll(() => speed(page), { timeout: 30_000 }).toBeGreaterThan(4);
+  expect((await saved()).settings.voice).toBe(false);
+  await page.locator('[data-cam="cab"]').tap();
+  await page.waitForTimeout(1500);
+  expect(await texts(page)).toEqual([]);
+});
+
 test('the parent can switch the words off; the sample plays in the menu', async ({ page }) => {
   await page.goto('./?e2e&nosw&seed=3');
   await expect.poll(() => speed(page), { timeout: 30_000 }).toBeGreaterThan(4);

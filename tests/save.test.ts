@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SETTINGS, SAVE_KEY, SaveStore, parseSave, type KeyValueStore } from '../src/core/save';
+import {
+  DEFAULT_SETTINGS,
+  SAVE_KEY,
+  SAVE_VERSION,
+  SaveStore,
+  parseSave,
+  type KeyValueStore,
+} from '../src/core/save';
 
 const memory = (): KeyValueStore & { map: Map<string, string> } => {
   const map = new Map<string, string>();
@@ -55,6 +62,36 @@ describe('save data', () => {
     expect(b.data.trainId).toBe('red');
     expect(b.data.settings).toMatchObject({ playMinutes: 30, volume: 0.25, voice: false });
     expect(JSON.parse(mem.map.get(SAVE_KEY)!).trainId).toBe('red');
+  });
+
+  it('the words come back on for saves from the device-voice days, once', () => {
+    // 0.3.0 and 0.4.0: the device's speech voice, its speed and name; 0.5.0 to 0.7.0 kept only the switch.
+    const saves = [
+      { visited: ['meadow'], trainId: 'green', settings: { volume: 0.8, voice: false, voiceRate: 'slow' } },
+      {
+        visited: ['meadow', 'sea'],
+        trainId: 'red',
+        settings: { volume: 0.8, voice: false, voiceRate: 'normal', voiceName: 'Daniel' },
+      },
+      { visited: ['meadow'], trainId: 'green', settings: { volume: 0.8, quality: 'auto', voice: false } },
+      { visited: ['meadow'], trainId: 'green', settings: { volume: 0.8, voice: true, voiceRate: 'slow' } },
+    ];
+    for (const old of saves) {
+      const mem = memory();
+      mem.map.set(SAVE_KEY, JSON.stringify(old));
+      const a = new SaveStore(mem, 'meadow', TRAINS);
+      expect(a.data.settings.voice, JSON.stringify(old)).toBe(true);
+      // Everything else is kept.
+      expect(a.data.trainId).toBe(old.trainId);
+      expect(a.data.visited).toEqual(old.visited);
+      expect(a.data.settings.volume).toBe(0.8);
+      // From now on the parent's choice holds.
+      a.updateSettings({ voice: false });
+      const saved = JSON.parse(mem.map.get(SAVE_KEY)!);
+      expect(saved).toMatchObject({ version: SAVE_VERSION, settings: { voice: false } });
+      expect(saved.settings).not.toHaveProperty('voiceRate');
+      expect(new SaveStore(mem, 'meadow', TRAINS).data.settings.voice).toBe(false);
+    }
   });
 
   it('speaks English words by default, also for saves from before the setting existed', () => {
