@@ -1,0 +1,373 @@
+{
+  "model": "Kokoro-82M v1.0 (Apache-2.0), kokoro-onnx",
+  "voice": "bf_lily",
+  "speed": 0.9,
+  "clips": {
+    "a-balloon": {
+      "text": "A balloon",
+      "say": "A balloon,",
+      "speed": 0.85,
+      "heard": "A balloon."
+    },
+    "a-boat": {
+      "text": "A boat",
+      "say": "A boat.",
+      "speed": 0.9,
+      "heard": "A boat."
+    },
+    "a-cabin": {
+      "text": "A cabin",
+      "say": "A cabin,",
+      "speed": 0.85,
+      "heard": "A cabin."
+    },
+    "a-cactus": {
+      "text": "A cactus",
+      "say": "A cactus",
+      "speed": 0.8,
+      "heard": "A cactus."
+    },
+    "a-camel": {
+      "text": "A camel",
+      "say": "A camel,",
+      "speed": 0.85,
+      "heard": "A camel."
+    },
+    "a-car": {
+      "text": "A car",
+      "say": "A car.",
+      "speed": 0.95,
+      "heard": "A car."
+    },
+    "a-cloud": {
+      "text": "A cloud",
+      "say": "A cloud",
+      "speed": 0.9,
+      "heard": "A cloud."
+    },
+    "a-cow": {
+      "text": "A cow",
+      "say": "A cow!",
+      "speed": 0.85,
+      "heard": "A COW"
+    },
+    "a-crab": {
+      "text": "A crab",
+      "say": "A crab",
+      "speed": 0.9,
+      "heard": "A crab."
+    },
+    "a-crane": {
+      "text": "A crane",
+      "say": "A crane,",
+      "speed": 0.85,
+      "heard": "A crane."
+    },
+    "a-deer": {
+      "text": "A deer",
+      "say": "A deer.",
+      "speed": 0.85,
+      "heard": "A deal."
+    },
+    "a-duck": {
+      "text": "A duck",
+      "say": "A duck",
+      "speed": 0.8,
+      "heard": "A dog."
+    },
+    "a-frog": {
+      "text": "A frog",
+      "say": "A frog",
+      "speed": 0.85,
+      "heard": "A frog."
+    },
+    "a-house": {
+      "text": "A house",
+      "say": "A house.",
+      "speed": 0.9,
+      "heard": "A house."
+    },
+    "a-lighthouse": {
+      "text": "A lighthouse",
+      "say": "A lighthouse,",
+      "speed": 0.9,
+      "heard": "A Lighthouse"
+    },
+    "a-monkey": {
+      "text": "A monkey",
+      "say": "A monkey",
+      "speed": 0.9,
+      "heard": "A monkey."
+    },
+    "a-parrot": {
+      "text": "A parrot",
+      "say": "A parrot",
+      "speed": 0.9,
+      "heard": "A parrot?"
+    },
+    "a-pyramid": {
+      "text": "A pyramid",
+      "say": "A pyramid.",
+      "speed": 0.85,
+      "heard": "A pyramid."
+    },
+    "a-seagull": {
+      "text": "A seagull",
+      "say": "A seagull,",
+      "speed": 0.9,
+      "heard": "A seagull."
+    },
+    "a-sheep": {
+      "text": "A sheep",
+      "say": "A sheep",
+      "speed": 0.85,
+      "heard": "A sheep."
+    },
+    "a-ship": {
+      "text": "A ship",
+      "say": "A ship.",
+      "speed": 0.95,
+      "heard": "A ship."
+    },
+    "a-snowman": {
+      "text": "A snowman",
+      "say": "A snowman,",
+      "speed": 0.85,
+      "heard": "A snowman."
+    },
+    "a-tree": {
+      "text": "A tree",
+      "say": "A tree!",
+      "speed": 0.9,
+      "heard": "A tree."
+    },
+    "a-tugboat": {
+      "text": "A tugboat",
+      "say": "A tugboat",
+      "speed": 0.85,
+      "heard": "A tugboat."
+    },
+    "a-windmill": {
+      "text": "A windmill",
+      "say": "A windmill!",
+      "speed": 0.9,
+      "heard": "A windmill."
+    },
+    "an-umbrella": {
+      "text": "An umbrella",
+      "say": "An umbrella,",
+      "speed": 0.9,
+      "heard": "An umbrella."
+    },
+    "behind-the-train": {
+      "text": "Behind the train",
+      "say": "Behind the train",
+      "speed": 0.9,
+      "heard": "behind the train."
+    },
+    "black-steam-train": {
+      "text": "Black steam train",
+      "say": "Black steam train",
+      "speed": 0.9,
+      "heard": "Black Steam train."
+    },
+    "blue-steam-train": {
+      "text": "Blue steam train",
+      "say": "Blue steam train.",
+      "speed": 0.9,
+      "heard": "Blue Steam train"
+    },
+    "blue-train": {
+      "text": "Blue train",
+      "say": "Blue train,",
+      "speed": 0.9,
+      "heard": "Blue train."
+    },
+    "bridge": {
+      "text": "Bridge!",
+      "say": "Bridge.",
+      "speed": 0.9,
+      "heard": "Bridge."
+    },
+    "city-at-night": {
+      "text": "City at night",
+      "say": "City at night!",
+      "speed": 0.9,
+      "heard": "City at night."
+    },
+    "close-the-doors": {
+      "text": "Close the doors!",
+      "say": "Close the doors.",
+      "speed": 0.85,
+      "heard": "Close the doors."
+    },
+    "desert": {
+      "text": "Desert",
+      "say": "Desert!",
+      "speed": 0.85,
+      "heard": "Desert."
+    },
+    "doors-closing": {
+      "text": "Doors closing",
+      "say": "Doors closing",
+      "speed": 0.85,
+      "heard": "Doors closing."
+    },
+    "doors-opening": {
+      "text": "Doors opening",
+      "say": "Doors opening,",
+      "speed": 0.85,
+      "heard": "Doors opening."
+    },
+    "fireworks": {
+      "text": "Fireworks!",
+      "say": "Fireworks,",
+      "speed": 0.9,
+      "heard": "Fireworks."
+    },
+    "from-above": {
+      "text": "From above",
+      "say": "From above!",
+      "speed": 0.9,
+      "heard": "From above."
+    },
+    "green-steam-train": {
+      "text": "Green steam train",
+      "say": "Green steam train",
+      "speed": 0.85,
+      "heard": "Green Steam train"
+    },
+    "green-train": {
+      "text": "Green train",
+      "say": "Green train",
+      "speed": 0.9,
+      "heard": "Green train."
+    },
+    "harbour": {
+      "text": "Harbour",
+      "say": "Harbour.",
+      "speed": 0.95,
+      "heard": "Haber."
+    },
+    "hello": {
+      "text": "Hello!",
+      "say": "Hello.",
+      "speed": 0.9,
+      "heard": "Hello?"
+    },
+    "in-the-cab": {
+      "text": "In the cab",
+      "say": "In the cab",
+      "speed": 0.85,
+      "heard": "In the cab."
+    },
+    "jungle": {
+      "text": "Jungle",
+      "say": "Jungle,",
+      "speed": 0.9,
+      "heard": "JUNGLE"
+    },
+    "left": {
+      "text": "Left!",
+      "say": "Left.",
+      "speed": 0.9,
+      "heard": "Left."
+    },
+    "lets-go": {
+      "text": "Let's go!",
+      "say": "Let's go!",
+      "speed": 0.85,
+      "heard": "Let's go!"
+    },
+    "meadow-and-river": {
+      "text": "Meadow and river",
+      "say": "Meadow and river,",
+      "speed": 0.9,
+      "heard": "Meadow and River"
+    },
+    "mountains-and-snow": {
+      "text": "Mountains and snow",
+      "say": "Mountains and snow",
+      "speed": 0.85,
+      "heard": "Mountains and snow."
+    },
+    "open-the-doors": {
+      "text": "Open the doors!",
+      "say": "Open the doors.",
+      "speed": 0.85,
+      "heard": "Open the doors."
+    },
+    "rainbow": {
+      "text": "Rainbow",
+      "say": "Rainbow,",
+      "speed": 0.9,
+      "heard": "Rainbow."
+    },
+    "red-steam-train": {
+      "text": "Red steam train",
+      "say": "Red steam train!",
+      "speed": 0.9,
+      "heard": "Red Steam train"
+    },
+    "red-train": {
+      "text": "Red train",
+      "say": "Red train.",
+      "speed": 0.9,
+      "heard": "Red train"
+    },
+    "right": {
+      "text": "Right!",
+      "say": "Right.",
+      "speed": 0.9,
+      "heard": "Right."
+    },
+    "sea-and-beach": {
+      "text": "Sea and beach",
+      "say": "Sea and beach",
+      "speed": 0.9,
+      "heard": "Sea and beach."
+    },
+    "side-view": {
+      "text": "Side view",
+      "say": "Side view,",
+      "speed": 0.9,
+      "heard": "Side view."
+    },
+    "spark": {
+      "text": "Spark!",
+      "say": "Spark.",
+      "speed": 0.9,
+      "heard": "Spark!"
+    },
+    "stop": {
+      "text": "Stop!",
+      "say": "Stop!",
+      "speed": 0.9,
+      "heard": "Stop."
+    },
+    "straight-on": {
+      "text": "Straight on!",
+      "say": "Straight on,",
+      "speed": 0.9,
+      "heard": "Straight on."
+    },
+    "toot-toot": {
+      "text": "Toot toot!",
+      "say": "Toot toot!",
+      "speed": 0.95,
+      "heard": "Toot toot."
+    },
+    "tunnel": {
+      "text": "Tunnel!",
+      "say": "Tunnel,",
+      "speed": 0.9,
+      "heard": "tunnel."
+    },
+    "yellow-train": {
+      "text": "Yellow train",
+      "say": "Yellow train!",
+      "speed": 0.9,
+      "heard": "Yellow train"
+    }
+  }
+}

@@ -10,3 +10,4 @@ blob-report/
 .claude/settings.local.json
 dist-dev/
 dist-subdir/
+__pycache__/

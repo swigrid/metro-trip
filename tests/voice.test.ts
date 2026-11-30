@@ -17,6 +17,11 @@ describe('recorded English words', () => {
     expect(missing).toEqual([]);
   });
 
+  it('has no clips of phrases the game no longer says (npm run voice -- --prune)', () => {
+    const wanted = new Set(allPhrases().map(clipName));
+    expect(files.map((f) => f.slice(0, -4)).filter((n) => !wanted.has(n))).toEqual([]);
+  });
+
   it('no two phrases would share a clip', () => {
     const names = allPhrases().map(clipName);
     expect(new Set(names).size).toBe(names.length);

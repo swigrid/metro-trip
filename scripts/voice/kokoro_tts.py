@@ -10,7 +10,7 @@ job.json:
 
 Kokoro sometimes slurs a short phrase on its own (a breath that sounds like
 "the" in front of the word). With "whisper" set to a folder, every phrase is
-recorded in a few takes (other end punctuation, a little slower) and a local
+recorded in a few takes (other end punctuation, a little faster or slower) and a local
 Whisper speech recogniser picks the take it understands best: the one it hears
 word for word, most confidently. Without it the plain phrase is used.
 
@@ -96,7 +96,8 @@ def takes(text: str, say: str | None, speed: float) -> list[tuple[str, float]]:
         return [(say, speed)]
     base = text.rstrip("!?.,")
     texts = list(dict.fromkeys([text, base + ".", base + "!", base + ","]))
-    return [(t, s) for s in (speed, round(speed - 0.05, 2)) for t in texts]
+    speeds = [round(speed + d, 2) for d in (0.0, 0.05, -0.05, -0.1)]
+    return [(t, s) for s in speeds for t in texts]
 
 
 def main() -> None:

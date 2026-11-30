@@ -122,7 +122,8 @@ curl -LO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-fil
 
 Novú frázu dopíš do `src/audio/phrases.ts` a spusti `npm run voice`. Iný hlas:
 `npm run voice -- --all --voice bf_emma` (britské ženské hlasy: `bf_emma`, `bf_isabella`, `bf_alice`,
-`bf_lily`). Frázy, ktoré kód ešte nemá, sa dajú nahrať vopred: `npm run voice -- "Open the doors!"`.
+`bf_lily`). Frázy, ktoré kód ešte nemá, sa dajú nahrať vopred: `npm run voice -- "Open the doors!"`. Klipy
+fráz, ktoré z hry zmizli, zmaže `npm run voice -- --prune`.
 
 Nasadenie: workflow `Deploy (GitHub Pages)` po každom pushi do `main` zostaví hru s `BASE_PATH=/metro-trip/` a
 nasadí ju na <https://swigrid.github.io/metro-trip/>. Build funguje aj na inom statickom hostingu; predvolená
