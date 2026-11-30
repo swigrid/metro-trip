@@ -27,14 +27,20 @@ describe('save data', () => {
       JSON.stringify({
         visited: ['sea', 'mars', 'sea'],
         trainId: 'rocket',
-        settings: { volume: 7, playMinutes: 13, quality: 'ultra' },
+        settings: { volume: 7, playMinutes: 13, quality: 'ultra', voice: 'yes', voiceRate: 'fast' },
       }),
       'meadow',
       TRAINS,
     );
     expect(d.visited).toEqual(['meadow', 'sea']);
     expect(d.trainId).toBe('green');
-    expect(d.settings).toEqual({ volume: 1, playMinutes: 15, quality: 'auto' });
+    expect(d.settings).toEqual({
+      volume: 1,
+      playMinutes: 15,
+      quality: 'auto',
+      voice: true,
+      voiceRate: 'normal',
+    });
   });
 
   it('round-trips discoveries, train and settings', () => {
@@ -44,12 +50,18 @@ describe('save data', () => {
     expect(a.visit('city')).toBe(false);
     a.setTrain('red');
     a.setTrain('nope');
-    a.updateSettings({ playMinutes: 30, volume: 0.25 });
+    a.updateSettings({ playMinutes: 30, volume: 0.25, voice: false, voiceRate: 'slow' });
     const b = new SaveStore(mem, 'meadow', TRAINS);
     expect(b.data.visited).toEqual(['meadow', 'city']);
     expect(b.data.trainId).toBe('red');
-    expect(b.data.settings).toMatchObject({ playMinutes: 30, volume: 0.25 });
+    expect(b.data.settings).toMatchObject({ playMinutes: 30, volume: 0.25, voice: false, voiceRate: 'slow' });
     expect(JSON.parse(mem.map.get(SAVE_KEY)!).trainId).toBe('red');
+  });
+
+  it('speaks English words by default, also for saves from before the setting existed', () => {
+    const old = parseSave(JSON.stringify({ settings: { volume: 0.5, playMinutes: 20 } }), 'meadow', TRAINS);
+    expect(old.settings).toMatchObject({ volume: 0.5, voice: true, voiceRate: 'normal' });
+    expect(DEFAULT_SETTINGS).toMatchObject({ voice: true, voiceRate: 'normal' });
   });
 
   it('clears discoveries but keeps the current world', () => {

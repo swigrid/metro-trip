@@ -1,0 +1,124 @@
+/*
+ * Every English word the game says, in one place. Each game event has a key
+ * (`group.item`, e.g. `tap.cow`), so a phrase can be reworded here or later
+ * replaced by a recording stored under the same key.
+ */
+import type { CamMode } from '../render/cameraRig';
+import type { TapKind } from '../render/tappables';
+import type { WorldId } from '../core/types';
+
+/** The train sets the child can pick (by train set id). */
+const TRAIN: Record<string, string> = {
+  green: 'Green train',
+  yellow: 'Yellow train',
+  red: 'Red train',
+  blue: 'Blue train',
+  'steam-green': 'Green steam train',
+  'steam-red': 'Red steam train',
+  'steam-blue': 'Blue steam train',
+  'steam-black': 'Black steam train',
+};
+
+/** Said when the train rolls into another world. */
+const WORLD: Record<WorldId, string> = {
+  meadow: 'Meadow and river',
+  mountains: 'Mountains and snow',
+  sea: 'Sea and beach',
+  city: 'City at night',
+  desert: 'Desert',
+  jungle: 'Jungle',
+  harbor: 'Harbour',
+  rainbow: 'Rainbow',
+};
+
+/** Every thing a child can tap. */
+const TAP: Record<TapKind, string> = {
+  train: 'Toot toot!',
+  cow: 'A cow',
+  duck: 'A duck',
+  sheep: 'A sheep',
+  windmill: 'A windmill',
+  balloon: 'A balloon',
+  snowman: 'A snowman',
+  chalet: 'A cabin',
+  deer: 'A deer',
+  boat: 'A boat',
+  lighthouse: 'A lighthouse',
+  seagull: 'A seagull',
+  crab: 'A crab',
+  house: 'A house',
+  car: 'A car',
+  fireworks: 'Fireworks!',
+  camel: 'A camel',
+  cactus: 'A cactus',
+  pyramid: 'A pyramid',
+  parrot: 'A parrot',
+  monkey: 'A monkey',
+  frog: 'A frog',
+  umbrella: 'An umbrella',
+  crane: 'A crane',
+  ship: 'A ship',
+  tug: 'A tugboat',
+  // Passengers on the platform wave back.
+  person: 'Hello!',
+  tree: 'A tree',
+  cloud: 'A cloud',
+};
+
+const CAMERA: Record<CamMode, string> = {
+  chase: 'Behind the train',
+  side: 'Side view',
+  cab: 'In the cab',
+  bird: 'From above',
+};
+
+/** Junction buttons, by the way the chosen track goes. */
+const JUNCTION: Record<'left' | 'right' | 'straight', string> = {
+  left: 'Left!',
+  right: 'Right!',
+  straight: 'Straight on!',
+};
+
+const CONTROL = {
+  go: "Let's go!",
+  stop: 'Stop!',
+  horn: 'Toot toot!',
+} as const;
+
+const STATION = {
+  /** The train starts braking for a platform. */
+  arrive: 'Station!',
+  doorsOpen: 'Doors opening',
+  /** After the chime and the parent's announcement, before the doors close. */
+  allAboard: 'All aboard!',
+  doorsClose: 'Doors closing',
+} as const;
+
+/** Said only now and then while riding, so they do not get tiring. */
+const TRAVEL = {
+  tunnel: 'Tunnel!',
+  bridge: 'Bridge!',
+  spark: 'Spark!',
+} as const;
+
+export const PHRASEBOOK = {
+  train: TRAIN,
+  world: WORLD,
+  tap: TAP,
+  camera: CAMERA,
+  junction: JUNCTION,
+  control: CONTROL,
+  station: STATION,
+  travel: TRAVEL,
+} as const;
+
+type Book = typeof PHRASEBOOK;
+export type PhraseGroup = keyof Book;
+export type PhraseItem<G extends PhraseGroup> = keyof Book[G] & string;
+export type TravelWord = PhraseItem<'travel'>;
+
+/** The phrase for a game event, or `null` when there is none (an unknown train id). */
+export function phrase<G extends PhraseGroup>(group: G, item: PhraseItem<G>): string | null {
+  const words = PHRASEBOOK[group] as Readonly<Record<string, string>>;
+  return Object.hasOwn(words, item) ? words[item]! : null;
+}

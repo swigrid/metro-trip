@@ -1,0 +1,109 @@
+import { describe, expect, it } from 'vitest';
+import { PHRASEBOOK, phrase } from '../src/audio/phrases';
+import { ALL_WORLDS } from '../src/core/types';
+import { ENABLED_WORLDS } from '../src/core/worlds';
+import { CAM_MODES } from '../src/render/cameraRig';
+import type { TapKind } from '../src/render/tappables';
+import { TRAIN_SETS } from '../src/render/trainSets';
+
+/** Every kind of tappable thing (kept in step with TapKind by the type check below). */
+const TAP_KINDS = [
+  'train',
+  'cow',
+  'duck',
+  'sheep',
+  'windmill',
+  'balloon',
+  'snowman',
+  'chalet',
+  'deer',
+  'boat',
+  'lighthouse',
+  'seagull',
+  'crab',
+  'house',
+  'car',
+  'fireworks',
+  'camel',
+  'cactus',
+  'pyramid',
+  'parrot',
+  'monkey',
+  'frog',
+  'umbrella',
+  'crane',
+  'ship',
+  'tug',
+  'person',
+  'tree',
+  'cloud',
+] as const satisfies readonly TapKind[];
+// Fails to compile when a new TapKind is not listed above.
+type Missing = Exclude<TapKind, (typeof TAP_KINDS)[number]>;
+const allListed: [Missing] extends [never] ? true : Missing = true;
+
+/** Plain English: letters, spaces and a little punctuation, no Slovak diacritics. */
+const ENGLISH = /^[A-Z][A-Za-z' ]*[a-z]!?$/;
+
+describe('English phrasebook', () => {
+  it('names every train set, metro and steam, by its colour', () => {
+    for (const t of TRAIN_SETS) {
+      const p = phrase('train', t.id);
+      expect(p, t.id).toMatch(ENGLISH);
+      const colour = t.id.replace('steam-', '');
+      expect(p!.toLowerCase()).toContain(colour);
+      expect(p!.toLowerCase().includes('steam'), t.id).toBe(t.kind === 'steam');
+    }
+    expect(phrase('train', 'green')).toBe('Green train');
+    expect(phrase('train', 'steam-black')).toBe('Black steam train');
+    expect(Object.keys(PHRASEBOOK.train).sort()).toEqual(TRAIN_SETS.map((t) => t.id).sort());
+  });
+
+  it('names every world, including all the enabled ones', () => {
+    for (const w of [...ALL_WORLDS, ...ENABLED_WORLDS]) expect(phrase('world', w), w).toMatch(ENGLISH);
+    expect(phrase('world', 'harbor')).toBe('Harbour');
+    expect(phrase('world', 'city')).toBe('City at night');
+  });
+
+  it('has a word for every thing a child can tap', () => {
+    expect(allListed).toBe(true);
+    for (const k of TAP_KINDS) expect(phrase('tap', k), k).toMatch(ENGLISH);
+    expect(Object.keys(PHRASEBOOK.tap).sort()).toEqual([...TAP_KINDS].sort());
+    expect(phrase('tap', 'cow')).toBe('A cow');
+    expect(phrase('tap', 'umbrella')).toBe('An umbrella');
+  });
+
+  it('names the four cameras, the junction directions and the controls', () => {
+    for (const m of CAM_MODES) expect(phrase('camera', m), m).toMatch(ENGLISH);
+    expect(phrase('camera', 'cab')).toBe('In the cab');
+    expect(phrase('junction', 'left')).toBe('Left!');
+    expect(phrase('junction', 'right')).toBe('Right!');
+    expect(phrase('junction', 'straight')).toBe('Straight on!');
+    expect(phrase('control', 'go')).toBe("Let's go!");
+    expect(phrase('control', 'stop')).toBe('Stop!');
+    expect(phrase('control', 'horn')).toBe('Toot toot!');
+  });
+
+  it('has the station and travel words', () => {
+    expect(Object.values(PHRASEBOOK.station)).toEqual([
+      'Station!',
+      'Doors opening',
+      'All aboard!',
+      'Doors closing',
+    ]);
+    expect(Object.values(PHRASEBOOK.travel)).toEqual(['Tunnel!', 'Bridge!', 'Spark!']);
+  });
+
+  it('every phrase is short, English and non-empty', () => {
+    for (const [group, words] of Object.entries(PHRASEBOOK))
+      for (const [item, text] of Object.entries(words)) {
+        expect(text, `${group}.${item}`).toMatch(ENGLISH);
+        expect(text.split(' ').length, `${group}.${item}`).toBeLessThanOrEqual(3);
+      }
+  });
+
+  it('returns null for an unknown event instead of a wrong word', () => {
+    expect(phrase('train', 'rocket')).toBeNull();
+    expect(phrase('train', 'toString')).toBeNull();
+  });
+});

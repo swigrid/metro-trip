@@ -27,7 +27,15 @@ svete. V hre nie je ani jedno písmeno.
 - **Ťukanie:** vlak (klaksón alebo píšťala, iskra či obláčik), kravy, ovce, kačky, veterný mlyn, balóny, snehuliak, chata, srnky, loďky,
   maják, čajky, kraby, domy, autá, ohňostroj, kaktusy, ťavy, pyramída, papagáje, opice, žeriav, loď, remorkér,
   žaby, dáždniky, mraky a cestujúci.
-- Zvuk sa zapne po prvom ťuknutí (pravidlo prehliadača).
+- **Anglické slová:** po ťuknutí hra peknou angličtinou povie, čo dieťa vybralo, aby sa učilo slová. Súpravu
+  („Green train“, „Black steam train“), štart a stop („Let's go!“, „Stop!“), trúbenie („Toot toot!“ až po
+  klaksóne), výhybku („Left!“, „Right!“, „Straight on!“), kameru („Behind the train“, „Side view“, „In the cab“,
+  „From above“), nový svet („Meadow and river“, „Mountains and snow“, „Sea and beach“, „City at night“, „Desert“,
+  „Jungle“, „Harbour“, „Rainbow“), stanicu („Station!“, „Doors opening“, po gongu „All aboard!“, „Doors
+  closing“) a každú ťukaciu vec („A cow“, „A lighthouse“, „Hello!“ pri cestujúcich…). Občas aj „Tunnel!“,
+  „Bridge!“ či „Spark!“. Rýchle ťukanie sa nehromadí: nové slovo preruší staré a to isté slovo sa hneď
+  neopakuje. Všetky frázy sú na jednom mieste v `src/audio/phrases.ts`.
+- Zvuk aj slová sa zapnú po prvom ťuknutí (pravidlo prehliadača).
 
 ## Pre rodiča
 
@@ -38,6 +46,10 @@ nastavíš:
   dôjde do depa, zhasnú svetlá, zaznie uspávanka a obrazovka prejde do noci. Ďalšiu jazdu spustíš tlačidlom
   **Nový deň**,
 - **hlasitosť** a **kvalitu grafiky**,
+- **anglické slová**: zapnuté alebo vypnuté (predvolene zapnuté), normálna alebo pomalá rýchlosť a tlačidlo
+  **Vypočuť ukážku**. Hovorí vstavaný hlas zariadenia, bez internetu. Menu ukáže, ktorý hlas sa použije. Krajší
+  hlas stiahneš v Nastavenia → Prístupnosť → Hovorený obsah → Hlasy → Angličtina (napríklad Daniel alebo
+  Serena vo vylepšenej kvalite); hra si sama vyberie najlepší dostupný britský alebo americký hlas,
 - **hlásenia staníc** nahraté tvojím hlasom, pre každý svet jedno, najviac 8 sekúnd. Nahrávky ostávajú len v
   iPade (IndexedDB), nikam sa neposielajú,
 - **vymazanie objavených svetov**.
@@ -99,7 +111,9 @@ Ladenie: `?seed=123` zopakuje rovnakú trať, `?world=desert` začne v inom svet
   (`cameraRig`, `framing`) pre každý pohľad vymenuje body, ktoré musia byť v zábere, a z pomeru strán
   obrazovky a polohy tlačidiel dopočíta zorný uhol a odstup. Parné vlaky sú v `steamTrain`, dym a para v
   `smoke` (jedna inštancovaná geometria s recyklovanými obláčikmi).
-- `src/audio`: zvuky syntetizované cez Web Audio (aj klaksóny a píšťaly každej súpravy) a nahrávky hlásení.
+- `src/audio`: zvuky syntetizované cez Web Audio (aj klaksóny a píšťaly každej súpravy), nahrávky hlásení a
+  anglické slová: frázy (`phrases`) a ich hovorenie cez Web Speech API (`speech`: výber hlasu, debounce,
+  rušenie predchádzajúceho slova, ticho počas hlásenia na stanici).
 - `src/ui`: piktogramové ovládanie, výber súpravy, rodičovské menu a noc v depe.
 
 Výkon: rozlíšenie je obmedzené na 1,5× a automaticky klesá až na 1×, prípadne sa vypnú tiene, keď hra beží pod

@@ -15,12 +15,12 @@ export default defineConfig({
   projects: [
     {
       name: 'ipad-webkit',
-      testMatch: 'smoke.spec.ts',
+      testMatch: ['smoke.spec.ts', 'speech.spec.ts'],
       use: { ...devices['iPad Pro 11 landscape'], browserName: 'webkit' },
     },
     {
       name: 'iphone-portrait',
-      testMatch: 'iphone.spec.ts',
+      testMatch: ['iphone.spec.ts', 'speech.spec.ts'],
       use: { ...devices['iPhone 15'], browserName: 'webkit' },
     },
     {
