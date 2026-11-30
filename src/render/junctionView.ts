@@ -1,4 +1,5 @@
 import { Group, Mesh, MeshBasicMaterial, Shape, ShapeGeometry, type Scene } from 'three';
+import { SECOND_SIDE } from '../core/doubleTrack';
 import type { Pose } from '../core/math';
 import { GeoBuilder } from './kit';
 import { MAT } from './materials';
@@ -27,9 +28,9 @@ export class JunctionView {
     this.group.position.set(pose.x, 0, pose.z);
     this.group.rotation.y = -pose.ang;
     const b = new GeoBuilder();
-    // Switch stand on the side away from the turn.
+    // Switch stand beside our track, on the side away from the second track.
     const sx = 4;
-    const sz = -turnSign * 2.7;
+    const sz = -SECOND_SIDE * 2.7;
     b.box(0.5, 0.4, 0.5, 0x3a3f46, { x: sx, y: 0.2, z: sz });
     b.cyl(0.07, 0.07, 1.9, 0x2b2f36, { x: sx, y: 1.15, z: sz }, 6);
     b.box(0.9, 0.9, 0.12, 0x1d2633, { x: sx, y: 2.3, z: sz, ry: Math.PI / 2 });

@@ -10,6 +10,7 @@ import {
   Vector3,
 } from 'three';
 import { SYSTEM_HEIGHT } from '../core/catenary';
+import { outward, PLATFORM_HALF, PLATFORM_SIDE, SECOND_LAT, TRACK_GAP } from '../core/doubleTrack';
 import { inRange, type Piece } from '../core/path';
 import type { Rng } from '../core/rng';
 import type { GeoBuilder } from './kit';
@@ -18,6 +19,12 @@ import { rectProfile, sweep, type ProfilePoint } from './sweep';
 import { contactY, depotHall } from './trackView';
 
 export const TUNNEL_CEILING = 5.9;
+/** Lateral middle of the double track (between ours and the second track). */
+const MID = SECOND_LAT / 2;
+
+/** A cross-section drawn for one track, widened to hold both: its second-track half moves out by the track gap. */
+const widen = (profile: readonly ProfilePoint[]): ProfilePoint[] =>
+  profile.map(([x, y]) => [outward(x), y] as const);
 
 const v = new Vector3();
 function at(piece: Piece, s: number, lateral: number, up: number, out = new Vector3()): Vector3 {
@@ -34,7 +41,7 @@ export interface BridgeStyle {
   pier: number;
 }
 
-/** Steel truss bridge over a river; the overhead line hangs from its portal beams. */
+/** Steel truss bridge over a river, wide enough for both tracks; the overhead lines hang from its portal beams. */
 export function buildTrussBridge(piece: Piece, b: GeoBuilder, style: BridgeStyle): void {
   const r = piece.bridge;
   if (!r) return;
@@ -42,7 +49,7 @@ export function buildTrussBridge(piece: Piece, b: GeoBuilder, style: BridgeStyle
   const len = r.s1 - r.s0;
   // Deck under the ballast.
   b.triangles(
-    sweep(path, rectProfile(5.4, 0.7, 0, -0.4), { s0: r.s0 - 1, s1: r.s1 + 1, step: 1.5 }),
+    sweep(path, rectProfile(5.4 + TRACK_GAP, 0.7, MID, -0.4), { s0: r.s0 - 1, s1: r.s1 + 1, step: 1.5 }),
     0x4b525c,
   );
   const top = contactY(piece, r.s0 + len / 2) + SYSTEM_HEIGHT + 0.95;
@@ -52,7 +59,7 @@ export function buildTrussBridge(piece: Piece, b: GeoBuilder, style: BridgeStyle
     return d >= endIn ? top : 0.1 + (top - 0.1) * Math.max(0, d / endIn);
   };
   for (const side of [-1, 1]) {
-    const lat = side * 2.85;
+    const lat = outward(side * 2.85);
     b.triangles(sweep(path, rectProfile(0.32, 0.4, lat, 0.05), { s0: r.s0, s1: r.s1, step: 1 }), style.steel);
     b.triangles(
       sweep(path, rectProfile(0.34, 0.34, lat, 0), {
@@ -83,14 +90,16 @@ export function buildTrussBridge(piece: Piece, b: GeoBuilder, style: BridgeStyle
   for (let i = 0; i <= beams; i++) {
     const s = r.s0 + endIn + ((len - 2 * endIn) * i) / beams;
     const y = topY(s);
-    b.rod(at(piece, s, -2.85, y), at(piece, s, 2.85, y, v), 0.26, style.steel);
-    b.rod(at(piece, s, 0, y), at(piece, s, 0, contactY(piece, s) + SYSTEM_HEIGHT * 0.4, v), 0.05, 0x3a3f46);
+    b.rod(at(piece, s, outward(-2.85), y), at(piece, s, outward(2.85), y, v), 0.26, style.steel);
+    for (const c of [0, SECOND_LAT])
+      b.rod(at(piece, s, c, y), at(piece, s, c, contactY(piece, s) + SYSTEM_HEIGHT * 0.4, v), 0.05, 0x3a3f46);
   }
   // Piers.
   for (const s of [r.s0, r.s0 + len / 2, r.s1]) {
-    const p = path.pointAt(s, v);
+    const p = at(piece, s, MID, 0, v);
     const h = p.y - 0.7;
-    if (h > 0.2) b.box(2.2, h, 6.2, style.pier, { x: p.x, y: h / 2, z: p.z, ry: -path.headingAt(s) });
+    if (h > 0.2)
+      b.box(2.2, h, 6.2 + TRACK_GAP, style.pier, { x: p.x, y: h / 2, z: p.z, ry: -path.headingAt(s) });
   }
 }
 
@@ -187,7 +196,7 @@ export interface TunnelStyle {
   portal: number;
 }
 
-/** Rock mountain with a lined tunnel, stone portals and lamps inside. */
+/** Rock mountain with a lined double-track tunnel, stone portals and lamps inside. */
 export function buildTunnel(
   piece: Piece,
   b: GeoBuilder,
@@ -198,7 +207,7 @@ export function buildTunnel(
   const r = piece.tunnel;
   if (!r) return;
   const path = piece.path;
-  const lining: ProfilePoint[] = [
+  const lining = widen([
     [3.4, -0.1],
     [3.4, 2.7],
     [2.6, 4.9],
@@ -207,7 +216,7 @@ export function buildTunnel(
     [-2.6, 4.9],
     [-3.4, 2.7],
     [-3.4, -0.1],
-  ];
+  ]);
   // Inside faces: the profile is listed clockwise so faces point inwards.
   b.triangles(sweep(path, [...lining].reverse(), { s0: r.s0, s1: r.s1, step: 1.5 }), style.lining);
 
@@ -216,7 +225,7 @@ export function buildTunnel(
   const outer = (s: number): ProfilePoint[] => {
     const e = Math.min(s - r.s0, r.s1 - s);
     const swell = Math.min(1, 0.72 + e / 22);
-    const pts: ProfilePoint[] = [
+    const pts = widen([
       [13, -0.2],
       [10.5, 4.5],
       [7, 8.8],
@@ -225,7 +234,7 @@ export function buildTunnel(
       [-7, 9],
       [-10.5, 4.6],
       [-13, -0.2],
-    ];
+    ]);
     return pts.map(([x, y], k) => [
       x * (0.75 + 0.25 * swell) + bump(s, k) * 0.9,
       y <= 0 ? y : y * swell + bump(s, k + 3) * 0.8,
@@ -243,7 +252,7 @@ export function buildTunnel(
   for (let i = 0; i < 4; i++) {
     const s = r.s0 + (r.s1 - r.s0) * (0.15 + i * 0.23);
     const side = i % 2 ? 1 : -1;
-    const p = at(piece, s, side * rng.range(13, 20), 0);
+    const p = at(piece, s, outward(side * rng.range(13, 20)), 0);
     const hgt = rng.range(14, 24);
     const rad = rng.range(9, 13);
     b.cone(
@@ -275,16 +284,16 @@ export function buildTunnel(
     const sp = s + dir * 0.3;
     const ry = -path.headingAt(sp);
     for (const side of [-1, 1]) {
-      const p = at(piece, sp, side * 5.6, 0);
+      const p = at(piece, sp, outward(side * 5.6), 0);
       b.box(1.4, 8.2, 4.4, style.portal, { x: p.x, y: p.y + 4.1, z: p.z, ry });
     }
-    const p = at(piece, sp, 0, 0);
-    b.box(1.4, 2.2, 12.6, style.portal, { x: p.x, y: p.y + TUNNEL_CEILING + 1.25, z: p.z, ry });
+    const p = at(piece, sp, MID, 0);
+    b.box(1.4, 2.2, 12.6 + TRACK_GAP, style.portal, { x: p.x, y: p.y + TUNNEL_CEILING + 1.25, z: p.z, ry });
     b.box(1.5, 0.7, 1.6, 0xd8d2c4, { x: p.x, y: p.y + TUNNEL_CEILING + 0.55, z: p.z, ry });
   }
   // Lamps along the walls.
   for (let s = r.s0 + 4, k = 0; s < r.s1 - 2; s += 7, k++) {
-    const p = at(piece, s, (k % 2 ? 1 : -1) * 3.25, 3.1);
+    const p = at(piece, s, outward((k % 2 ? 1 : -1) * 3.25), 3.1);
     glow.sphere(0.2, 0xffe2a0, { x: p.x, y: p.y, z: p.z }, 6, 4);
   }
 }
@@ -297,7 +306,7 @@ export const inTunnel = (piece: Piece, s: number, margin = 0): boolean => inRang
 export const PLATFORM_Y = 1.02;
 const PLATFORM_EDGE = 1.62;
 const PLATFORM_WIDTH = 4.6;
-export const PLATFORM_HALF = 23;
+export { PLATFORM_HALF };
 /** The pictogram sign hangs this far behind the platform's centre (metres). */
 const SIGN_BACK = 8.5;
 
@@ -328,7 +337,8 @@ export function buildStation(
   rng: Rng,
 ): StationInfo | null {
   if (piece.stationS === undefined) return null;
-  const side = (-piece.spec.poleSide || 1) as 1 | -1;
+  // Away from the second track: a train coming the other way passes behind ours.
+  const side = PLATFORM_SIDE;
   const c = piece.stationS;
   const s0 = c - PLATFORM_HALF;
   const s1 = c + PLATFORM_HALF;
@@ -492,13 +502,16 @@ export function buildViaduct(piece: Piece, b: GeoBuilder, style: ViaductStyle): 
   const r = piece.viaduct;
   if (!r) return;
   const path = piece.path;
+  // The deck carries both tracks and the overhead line masts on its edges.
+  const deckW = 6.6 + TRACK_GAP;
+  const deep = deckW / 6;
   b.triangles(
-    sweep(path, rectProfile(6, 0.9, 0, -0.5), { s0: r.s0 - 2, s1: r.s1 + 2, step: 1.5 }),
+    sweep(path, rectProfile(deckW, 0.9, MID, -0.5), { s0: r.s0 - 2, s1: r.s1 + 2, step: 1.5 }),
     style.stone,
   );
   for (const side of [-1, 1]) {
     b.triangles(
-      sweep(path, rectProfile(0.3, 0.7, side * 2.85, 0.2), { s0: r.s0, s1: r.s1, step: 1.5 }),
+      sweep(path, rectProfile(0.3, 0.7, outward(side * 2.85), 0.2), { s0: r.s0, s1: r.s1, step: 1.5 }),
       style.parapet,
     );
   }
@@ -510,33 +523,26 @@ export function buildViaduct(piece: Piece, b: GeoBuilder, style: ViaductStyle): 
     const s = r.s0 + i * step;
     const top = pierTop(s);
     if (top < 0.4) continue;
-    const p = path.pointAt(s, v);
-    b.cyl(
-      1.5,
-      2.1,
-      top,
-      style.stone,
-      { x: p.x, y: top / 2, z: p.z, ry: -path.headingAt(s) + Math.PI / 4, sz: 2.2 },
-      4,
-    );
+    const p = at(piece, s, MID, 0, v);
+    b.box(2.6, top, deckW - 1.2, style.stone, { x: p.x, y: top / 2, z: p.z, ry: -path.headingAt(s) });
     if (i < n) {
       const sm = s + step / 2;
       const topM = pierTop(sm);
       const rad = step / 2 - 0.9;
       if (topM > rad * 0.9 + 0.8) {
-        const m = path.pointAt(sm, v);
+        const m = at(piece, sm, MID, 0, v);
         b.torus(
           rad,
           0.55,
           style.arch,
-          { x: m.x, y: topM - rad - 0.1, z: m.z, ry: -path.headingAt(sm), sz: 4.6 },
+          { x: m.x, y: topM - rad - 0.1, z: m.z, ry: -path.headingAt(sm), sz: 4.6 * deep },
           Math.PI,
           4,
           12,
         );
         // Fill above the arch up to the deck.
         if (topM - rad > 0.8)
-          b.box(step - 1.6, 0.9, 5.4, style.stone, {
+          b.box(step - 1.6, 0.9, deckW - 0.6, style.stone, {
             x: m.x,
             y: topM - 0.4,
             z: m.z,
@@ -555,7 +561,8 @@ export function buildDepot(piece: Piece, b: GeoBuilder, glow: GeoBuilder): void 
   if (!hallRange) return;
   const path = piece.path;
   const { s0, s1 } = hallRange;
-  const hall: ProfilePoint[] = [
+  // A two-track shed: the second track ends in it too.
+  const hall = widen([
     [5.5, -0.1],
     [5.5, 7.5],
     [4.2, 9.4],
@@ -564,19 +571,19 @@ export function buildDepot(piece: Piece, b: GeoBuilder, glow: GeoBuilder): void 
     [-4.2, 9.4],
     [-5.5, 7.5],
     [-5.5, -0.1],
-  ];
+  ]);
   b.triangles(sweep(path, [...hall].reverse(), { s0, s1, step: 2 }), 0xc8c0b2);
   const roof = hall.map(([x, y]) => [x * 1.04, y * 1.03 + 0.05] as const);
   b.triangles(sweep(path, roof, { s0, s1, step: 2 }), 0x8a4b3a);
   // Back wall (a fan over the hall profile) with a round window.
-  const centre = at(piece, s1, 0, 4).toArray();
+  const centre = at(piece, s1, MID, 4).toArray();
   const ring = roof.map(([x, y]) => at(piece, s1, x, y).toArray());
   const tris: number[] = [];
   for (let k = 0; k < ring.length - 1; k++) {
     tris.push(...centre, ...ring[k]!, ...ring[k + 1]!, ...centre, ...ring[k + 1]!, ...ring[k]!);
   }
   b.triangles(tris, 0x9a4b3a);
-  const win = at(piece, s1 - 0.15, 0, 7.4);
+  const win = at(piece, s1 - 0.15, MID, 7.4);
   glow.cyl(
     1.1,
     1.1,
@@ -588,19 +595,21 @@ export function buildDepot(piece: Piece, b: GeoBuilder, glow: GeoBuilder): void 
   // Brick frame around the open gate.
   const ry = -path.headingAt(s0);
   for (const side of [-1, 1]) {
-    const p = at(piece, s0, side * 5.0, 0);
+    const p = at(piece, s0, outward(side * 5.0), 0);
     b.box(1.2, 10, 1.4, 0x9a4b3a, { x: p.x, y: p.y + 5, z: p.z, ry });
   }
-  const top = at(piece, s0, 0, 0);
-  b.box(1.2, 1.6, 11.4, 0x9a4b3a, { x: top.x, y: top.y + 9.4, z: top.z, ry });
-  // Lamps under the roof and a buffer stop at the end of the track.
+  const top = at(piece, s0, MID, 0);
+  b.box(1.2, 1.6, 11.4 + TRACK_GAP, 0x9a4b3a, { x: top.x, y: top.y + 9.4, z: top.z, ry });
+  // Lamps under the roof and a buffer stop at the end of each track.
   for (let s = s0 + 4; s < s1 - 2; s += 7) {
-    const p = at(piece, s, 0, 9.4);
+    const p = at(piece, s, MID, 9.4);
     glow.sphere(0.35, 0xfff1c4, { x: p.x, y: p.y, z: p.z }, 8, 5);
   }
-  const e = at(piece, s1 - 1.2, 0, 0);
-  b.box(1, 1.2, 3, 0xd8342b, { x: e.x, y: e.y + 0.9, z: e.z, ry: -path.headingAt(s1 - 1.2) });
-  b.box(1.02, 0.25, 3.02, 0xf7f9fb, { x: e.x, y: e.y + 1.2, z: e.z, ry: -path.headingAt(s1 - 1.2) });
+  for (const c of [0, SECOND_LAT]) {
+    const e = at(piece, s1 - 1.2, c, 0);
+    b.box(1, 1.2, 3, 0xd8342b, { x: e.x, y: e.y + 0.9, z: e.z, ry: -path.headingAt(s1 - 1.2) });
+    b.box(1.02, 0.25, 3.02, 0xf7f9fb, { x: e.x, y: e.y + 1.2, z: e.z, ry: -path.headingAt(s1 - 1.2) });
+  }
 }
 
 const xyzOf = (p: Vector3) => ({ x: p.x, y: p.y, z: p.z });

@@ -15,6 +15,7 @@ import {
   supportPositions,
   wireHeightAt,
 } from '../core/catenary';
+import { PLATFORM_HALF, PLATFORM_SIDE, SECOND_LAT, SECOND_SIDE } from '../core/doubleTrack';
 import { inRange, type Piece } from '../core/path';
 import type { GeoBuilder } from './kit';
 import { MAT } from './materials';
@@ -23,7 +24,12 @@ import { rectProfile, sweep, wireProfile, type ProfilePoint } from './sweep';
 /** Rail head height above the formation (path) level. */
 export const RAIL_TOP = 0.46;
 export const GAUGE_HALF = 0.72;
-const POLE_OFFSET = 3.0;
+/** A mast stands this far from the centre of the track next to it (metres). */
+const MAST_OFFSET = 3.0;
+/** Both tracks, as lateral offsets from ours: ours and the second one. */
+const TRACKS = [0, SECOND_LAT] as const;
+/** The second track's rails are merged into the scenery (they never light up at a junction). */
+const RAIL2_COLOR = 0xb9c1cb;
 
 const sleeperGeo = new BoxGeometry(0.26, 0.14, 2.6);
 sleeperGeo.userData.shared = true;
@@ -66,14 +72,17 @@ export function rangesWhere(length: number, pred: (s: number) => boolean, step =
   return out;
 }
 
-/** Ballast bed and, where the track is raised on earth, the embankment. */
+/** One ballast bed under both tracks and, where the line is raised on earth, the embankment. */
 export function buildBallast(piece: Piece, b: GeoBuilder, embankColor: number): void {
   const path = piece.path;
+  // Profiles run from right to left: from our track's outer edge to the second track's.
+  const lo = Math.min(0, SECOND_LAT);
+  const hi = Math.max(0, SECOND_LAT);
   const ballast: ProfilePoint[] = [
-    [2.3, -0.06],
-    [1.7, 0.22],
-    [-1.7, 0.22],
-    [-2.3, -0.06],
+    [hi + 2.3, -0.06],
+    [hi + 1.7, 0.22],
+    [lo - 1.7, 0.22],
+    [lo - 2.3, -0.06],
   ];
   b.triangles(sweep(path, ballast, { step: 1.5 }), 0x8f9196);
 
@@ -92,10 +101,10 @@ export function buildBallast(piece: Piece, b: GeoBuilder, embankColor: number): 
           const h = path.heightAt(s);
           const w = 2.4 + h * 1.6;
           return [
-            [w, -h - 0.02],
-            [2.35, -0.04],
-            [-2.35, -0.04],
-            [-w, -h - 0.02],
+            [hi + w, -h - 0.02],
+            [hi + 2.35, -0.04],
+            [lo - 2.35, -0.04],
+            [lo - w, -h - 0.02],
           ];
         },
       }),
@@ -104,29 +113,40 @@ export function buildBallast(piece: Piece, b: GeoBuilder, embankColor: number): 
   }
 }
 
-/** Rails (one merged mesh, so the junction highlight can swap its material) and sleepers. */
-export function buildRails(piece: Piece): TrackMeshes {
+/**
+ * Our rails (one merged mesh, so the junction highlight can swap its material),
+ * the second track's rails (into the scenery `b`) and the sleepers of both tracks.
+ */
+export function buildRails(piece: Piece, b: GeoBuilder): TrackMeshes {
   const path = piece.path;
   const railPos: number[] = [];
   for (const side of [-1, 1]) {
     railPos.push(...sweep(path, rectProfile(0.13, 0.12, side * GAUGE_HALF, RAIL_TOP - 0.06), { step: 1 }));
+    b.triangles(
+      sweep(piece.path2, rectProfile(0.13, 0.12, side * GAUGE_HALF, RAIL_TOP - 0.06), { step: 1 }),
+      RAIL2_COLOR,
+    );
   }
   const railGeo = new BufferGeometry();
   railGeo.setAttribute('position', new Float32BufferAttribute(railPos, 3));
   railGeo.computeVertexNormals();
   const rails = new Mesh(railGeo, MAT.rail);
 
-  const n = Math.floor(path.length / 0.62);
-  const sleepers = new InstancedMesh(sleeperGeo, MAT.sleeper, n);
+  const counts = [path, piece.path2].map((pp) => Math.floor(pp.length / 0.62));
+  const sleepers = new InstancedMesh(sleeperGeo, MAT.sleeper, counts[0]! + counts[1]!);
   const d = new Object3D();
   const p = new Vector3();
-  for (let i = 0; i < n; i++) {
-    const s = (i + 0.5) * (path.length / n);
-    path.pointAt(s, p);
-    d.position.set(p.x, p.y + 0.29, p.z);
-    d.rotation.set(0, -path.headingAt(s), 0);
-    d.updateMatrix();
-    sleepers.setMatrixAt(i, d.matrix);
+  let i = 0;
+  for (const [k, pp] of [path, piece.path2].entries()) {
+    const n = counts[k]!;
+    for (let j = 0; j < n; j++, i++) {
+      const s = (j + 0.5) * (pp.length / n);
+      pp.pointAt(s, p);
+      d.position.set(p.x, p.y + 0.29, p.z);
+      d.rotation.set(0, -pp.headingAt(s), 0);
+      d.updateMatrix();
+      sleepers.setMatrixAt(i, d.matrix);
+    }
   }
   sleepers.instanceMatrix.needsUpdate = true;
   sleepers.computeBoundingSphere();
@@ -149,27 +169,29 @@ function at(piece: Piece, s: number, lateral: number, up: number, out = new Vect
 const messengerLateral = (piece: Piece, s: number) => staggerAt(piece.path.length, s) * 0.25;
 const messengerUp = (piece: Piece, s: number) => contactY(piece, s) + messengerOffsetAt(piece.path.length, s);
 
-/** Contact wire and messenger wire as one thin mesh. */
+/** Contact wires and messenger wires over both tracks as one thin mesh. */
 export function buildWires(piece: Piece): Mesh {
   const path = piece.path;
   const L = path.length;
   const pos: number[] = [];
-  pos.push(
-    ...sweep(path, wireProfile(0.035), {
-      step: 0.75,
-      offset: (s) => [staggerAt(L, s), contactY(piece, s)],
-    }),
-  );
   const open = rangesWhere(L, (s) => !inRange(piece.tunnel, s, 1.5), 0.5);
-  for (const [s0, s1] of open) {
+  for (const c of TRACKS) {
     pos.push(
-      ...sweep(path, wireProfile(0.028), {
-        s0,
-        s1,
+      ...sweep(path, wireProfile(0.035), {
         step: 0.75,
-        offset: (s) => [messengerLateral(piece, s), messengerUp(piece, s)],
+        offset: (s) => [c + staggerAt(L, s), contactY(piece, s)],
       }),
     );
+    for (const [s0, s1] of open) {
+      pos.push(
+        ...sweep(path, wireProfile(0.028), {
+          s0,
+          s1,
+          step: 0.75,
+          offset: (s) => [c + messengerLateral(piece, s), messengerUp(piece, s)],
+        }),
+      );
+    }
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(pos, 3));
@@ -177,67 +199,118 @@ export function buildWires(piece: Piece): Mesh {
   return new Mesh(g, MAT.wire);
 }
 
+export interface CatenaryOptions {
+  tunnelCeiling: number;
+  /** Is the ground at (x, z) free for a mast (no other track there)? */
+  mastFree?: (x: number, z: number) => boolean;
+}
+
 /**
- * Poles, cantilevers, droppers, tunnel hangers and section insulators.
- * `skipFirst` leaves out the first support (used where two branches would share it).
+ * Masts with cantilevers reaching over both tracks, droppers, tunnel hangers
+ * and section insulators. A mast stands beyond the second track; where that
+ * spot is taken (another branch at a junction) it stands beyond ours instead,
+ * except along a platform, and where neither is free the wires simply span on.
  */
-export function buildCatenary(piece: Piece, b: GeoBuilder, opts: { tunnelCeiling: number }): void {
+export function buildCatenary(piece: Piece, b: GeoBuilder, opts: CatenaryOptions): void {
   const path = piece.path;
   const L = path.length;
-  const side = piece.spec.poleSide;
   const A = new Vector3();
   const B = new Vector3();
+  const free = opts.mastFree ?? (() => true);
+  /** Masts by preference: beyond the second track, then beyond ours. */
+  const mastLats = [SECOND_LAT + SECOND_SIDE * MAST_OFFSET, -SECOND_SIDE * MAST_OFFSET];
 
   const hall = depotHall(piece);
   for (const s of supportPositions(L)) {
     const yc = contactY(piece, s);
     const latC = staggerAt(L, s);
     if (hall && s > hall.s0 - 2) {
-      // Inside the depot the wire hangs from the roof trusses.
+      // Inside the depot the wires hang from the roof trusses.
       if (s > hall.s1) continue;
-      b.rod(at(piece, s, latC, 10.1, A), at(piece, s, latC, yc + 0.05, B), 0.05, CLAMP);
-      b.rod(at(piece, s, latC, yc + 0.55, A), at(piece, s, latC, yc + 0.2, B), 0.11, INSULATOR);
+      for (const c of TRACKS) {
+        b.rod(at(piece, s, c + latC, 10.1, A), at(piece, s, c + latC, yc + 0.05, B), 0.05, CLAMP);
+        b.rod(at(piece, s, c + latC, yc + 0.55, A), at(piece, s, c + latC, yc + 0.2, B), 0.11, INSULATOR);
+      }
       continue;
     }
     if (inRange(piece.tunnel, s, 2)) {
-      // Ceiling hanger with an insulator.
-      b.rod(at(piece, s, latC, opts.tunnelCeiling, A), at(piece, s, latC, yc + 0.05, B), 0.05, CLAMP);
-      b.rod(at(piece, s, latC, yc + 0.55, A), at(piece, s, latC, yc + 0.2, B), 0.11, INSULATOR);
+      // Ceiling hangers with an insulator.
+      for (const c of TRACKS) {
+        b.rod(
+          at(piece, s, c + latC, opts.tunnelCeiling, A),
+          at(piece, s, c + latC, yc + 0.05, B),
+          0.05,
+          CLAMP,
+        );
+        b.rod(at(piece, s, c + latC, yc + 0.55, A), at(piece, s, c + latC, yc + 0.2, B), 0.11, INSULATOR);
+      }
       continue;
     }
-    if (isElevatedStructure(piece, s, 0.5) && piece.bridge && inRange(piece.bridge, s, 0.5)) continue;
+    // On a truss bridge the wires hang from its portal beams.
+    if (piece.bridge && inRange(piece.bridge, s, 0.5)) continue;
+    const atPlatform = piece.stationS !== undefined && Math.abs(s - piece.stationS) < PLATFORM_HALF + 2.5;
+    const mastLat = mastLats.find((lat) => {
+      if (atPlatform && Math.sign(lat) === PLATFORM_SIDE) return false;
+      const p = at(piece, s, lat, 0, A);
+      return free(p.x, p.z);
+    });
+    if (mastLat === undefined) continue;
+    const side = Math.sign(mastLat);
     const latM = messengerLateral(piece, s);
     const ym = messengerUp(piece, s);
-    const poleLat = side * POLE_OFFSET;
-    const top = ym + 0.75;
-    const base = at(piece, s, poleLat, 0, A).clone();
+    const boomY = ym + 0.9;
+    const lowY = ym + 0.45;
+    const mastTop = boomY + 1.5;
+    // The boom reaches just past the track furthest from the mast.
+    const farLat = (side === SECOND_SIDE ? 0 : SECOND_LAT) - side * 0.9;
+    const base = at(piece, s, mastLat, 0, A).clone();
     const raisedStructure = isElevatedStructure(piece, s);
-    // Pole on its foundation (or on the deck edge of a viaduct).
-    b.cyl(0.13, 0.19, top + 0.15, POLE, { x: base.x, y: base.y + (top + 0.15) / 2 - 0.15, z: base.z }, 7);
-    if (!raisedStructure) b.box(0.62, 0.35, 0.62, 0xb7b3aa, { x: base.x, y: base.y + 0.02, z: base.z });
-    b.cyl(0.2, 0.2, 0.12, CLAMP, { x: base.x, y: base.y + top, z: base.z }, 7);
-    // Upper stay (horizontal) and inclined cantilever tube.
-    const poleIn = poleLat - side * 0.16;
-    b.rod(at(piece, s, poleIn, ym + 0.45, A), at(piece, s, latM, ym + 0.08, B), 0.07, STEEL);
-    b.rod(at(piece, s, poleIn, yc - 0.15, A), at(piece, s, latM + side * 0.15, ym - 0.05, B), 0.08, STEEL);
-    // Insulators close to the pole on both tubes.
-    b.rod(
-      at(piece, s, poleIn - side * 0.12, ym + 0.43, A),
-      at(piece, s, poleIn - side * 0.55, ym + 0.38, B),
-      0.13,
-      INSULATOR,
-    );
-    b.rod(
-      at(piece, s, poleIn - side * 0.12, yc - 0.12, A),
-      at(piece, s, poleIn - side * 0.55, yc + 0.05, B),
+    // Mast on its foundation (or on the deck edge of a viaduct), with a cap.
+    b.cyl(
       0.14,
-      INSULATOR,
+      0.21,
+      mastTop + 0.15,
+      POLE,
+      { x: base.x, y: base.y + (mastTop + 0.15) / 2 - 0.15, z: base.z },
+      7,
     );
-    // Messenger clamp and registration arm holding the contact wire in its zig-zag.
-    b.box(0.22, 0.12, 0.12, CLAMP, { ...xyz(at(piece, s, latM, ym, A)), ry: -path.headingAt(s) });
-    const armStart = at(piece, s, latC + side * 0.9, yc + 0.42, A).clone();
-    b.rod(armStart, at(piece, s, latC, yc + 0.03, B), 0.045, STEEL);
-    b.rod(armStart, at(piece, s, latC + side * 1.05, yc + 0.62, B), 0.05, STEEL);
+    if (!raisedStructure) b.box(0.7, 0.35, 0.7, 0xb7b3aa, { x: base.x, y: base.y + 0.02, z: base.z });
+    b.cyl(0.21, 0.21, 0.12, CLAMP, { x: base.x, y: base.y + mastTop + 0.05, z: base.z }, 7);
+    // Lattice boom over both tracks, held by a stay from the top of the mast.
+    const mastIn = mastLat - side * 0.18;
+    b.rod(at(piece, s, mastIn, boomY, A), at(piece, s, farLat, boomY, B), 0.13, STEEL);
+    b.rod(at(piece, s, mastIn, lowY, A), at(piece, s, farLat, lowY, B), 0.09, STEEL);
+    const bays = Math.max(3, Math.round(Math.abs(farLat - mastIn) / 1.2));
+    for (let k = 0; k < bays; k++) {
+      const l0 = mastIn + ((farLat - mastIn) * k) / bays;
+      const l1 = mastIn + ((farLat - mastIn) * (k + 1)) / bays;
+      b.rod(
+        at(piece, s, l0, k % 2 ? boomY : lowY, A),
+        at(piece, s, l1, k % 2 ? lowY : boomY, B),
+        0.05,
+        STEEL,
+      );
+    }
+    b.rod(
+      at(piece, s, mastLat, mastTop, A),
+      at(piece, s, mastIn + (farLat - mastIn) * 0.7, boomY, B),
+      0.05,
+      STEEL,
+    );
+    b.rod(at(piece, s, farLat, boomY + 0.02, A), at(piece, s, farLat, lowY - 0.02, B), 0.07, STEEL);
+    for (const c of TRACKS) {
+      // Messenger hanger with an insulator and its clamp.
+      b.rod(at(piece, s, c + latM, lowY, A), at(piece, s, c + latM, ym + 0.08, B), 0.05, CLAMP);
+      b.rod(at(piece, s, c + latM, ym + 0.38, A), at(piece, s, c + latM, ym + 0.12, B), 0.13, INSULATOR);
+      b.box(0.22, 0.12, 0.12, CLAMP, { ...xyz(at(piece, s, c + latM, ym, A)), ry: -path.headingAt(s) });
+      // Drop tube and registration arm holding the contact wire in its zig-zag.
+      const tube = c + latC + side * 0.9;
+      b.rod(at(piece, s, tube, lowY, A), at(piece, s, tube, yc + 0.42, B), 0.06, STEEL);
+      b.rod(at(piece, s, tube, lowY - 0.08, A), at(piece, s, tube, lowY - 0.45, B), 0.13, INSULATOR);
+      const armStart = at(piece, s, tube, yc + 0.42, A).clone();
+      b.rod(armStart, at(piece, s, c + latC, yc + 0.03, B), 0.045, STEEL);
+      b.rod(armStart, at(piece, s, c + latC + side * 1.05, yc + 0.62, B), 0.05, STEEL);
+    }
   }
 
   // Droppers between messenger and contact wire.
@@ -247,22 +320,24 @@ export function buildCatenary(piece: Piece, b: GeoBuilder, opts: { tunnelCeiling
     for (let i = 1; i < n; i++) {
       const s = k * span + (span * i) / n;
       if (s >= L || inRange(piece.tunnel, s, 2)) continue;
-      b.rod(
-        at(piece, s, staggerAt(L, s), contactY(piece, s) + 0.02, A),
-        at(piece, s, messengerLateral(piece, s), messengerUp(piece, s), B),
-        0.018,
-        0x4a4440,
-      );
+      for (const c of TRACKS)
+        b.rod(
+          at(piece, s, c + staggerAt(L, s), contactY(piece, s) + 0.02, A),
+          at(piece, s, c + messengerLateral(piece, s), messengerUp(piece, s), B),
+          0.018,
+          0x4a4440,
+        );
     }
   }
 
-  // Section insulators on the contact wire.
+  // Section insulators on the contact wires.
   for (const s of sectionInsulators(L)) {
     const yc = contactY(piece, s);
-    const lat = staggerAt(L, s);
-    const p = at(piece, s, lat, yc + 0.05, A);
-    b.box(1.3, 0.09, 0.09, 0x2d2a28, { ...xyz(p), ry: -path.headingAt(s) });
-    b.box(0.5, 0.16, 0.14, INSULATOR, { ...xyz(p), y: p.y + 0.08, ry: -path.headingAt(s) });
+    for (const c of TRACKS) {
+      const p = at(piece, s, c + staggerAt(L, s), yc + 0.05, A);
+      b.box(1.3, 0.09, 0.09, 0x2d2a28, { ...xyz(p), ry: -path.headingAt(s) });
+      b.box(0.5, 0.16, 0.14, INSULATOR, { ...xyz(p), y: p.y + 0.08, ry: -path.headingAt(s) });
+    }
   }
 }
 

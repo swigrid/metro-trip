@@ -9,6 +9,7 @@ import {
   MeshBasicMaterial,
   type Object3D,
 } from 'three';
+import { outward } from '../core/doubleTrack';
 import { inRange, type Piece } from '../core/path';
 import type { Rng } from '../core/rng';
 import type { WorldId } from '../core/types';
@@ -47,13 +48,18 @@ export interface Spot {
   face: number;
 }
 
-/** World position `lateral` metres right of the track at local `s`. */
+/**
+ * World position `lateral` metres right of the line at local `s`, measured
+ * from its edge: on the second track's side the distance counts from that
+ * track (see `outward`), so scenery keeps the same room on both sides.
+ */
 export function spotAt(piece: Piece, s: number, lateral: number): Spot {
   const p = piece.path.pointAt(s);
   const h = piece.path.headingAt(s);
+  const lat = outward(lateral);
   return {
-    x: p.x - Math.sin(h) * lateral,
-    z: p.z + Math.cos(h) * lateral,
+    x: p.x - Math.sin(h) * lat,
+    z: p.z + Math.cos(h) * lat,
     s,
     lateral,
     face: -h + (lateral > 0 ? Math.PI / 2 : -Math.PI / 2),
@@ -142,12 +148,12 @@ function waterSide(
   const strip = (a: number, c: number, y: number): [number, number][] =>
     side > 0
       ? [
-          [c, y],
-          [a, y],
+          [outward(c), y],
+          [outward(a), y],
         ]
       : [
-          [-a, y],
-          [-c, y],
+          [outward(-a), y],
+          [outward(-c), y],
         ];
   ctx.group.add(
     waterMesh(sweep(piece.path, strip(near, 320, 0.07), { step: 4, flat: true }), piece.spec.world),
@@ -287,8 +293,10 @@ function riverDucks(ctx: DecorCtx, x: number, z: number, heading: number): void 
     const obj = P.makeObject((bb) => P.duck(bb));
     const r0 = 6 + k * 5;
     const phase = rng.next() * 6;
-    const cx = x - Math.sin(heading) * (k ? r0 : -r0);
-    const cz = z + Math.cos(heading) * (k ? r0 : -r0);
+    // Out on the river on either side of the bridge, clear of both tracks.
+    const lat = outward(k ? r0 : -r0);
+    const cx = x - Math.sin(heading) * lat;
+    const cz = z + Math.cos(heading) * lat;
     addTap(ctx, obj, { x: cx, z: cz, y: 0.05 }, 'duck', {
       radius: 1.2,
       animate: (tp, _dt, t) => {
@@ -434,12 +442,12 @@ function* city(ctx: DecorCtx): Steps {
   const road: [number, number][] =
     roadSide > 0
       ? [
-          [16, 0.03],
-          [9, 0.03],
+          [outward(16), 0.03],
+          [outward(9), 0.03],
         ]
       : [
-          [-9, 0.03],
-          [-16, 0.03],
+          [outward(-9), 0.03],
+          [outward(-16), 0.03],
         ];
   b.triangles(sweep(piece.path, road, { step: 3, flat: true }), 0x23262d);
   yield;
