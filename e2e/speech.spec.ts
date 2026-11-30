@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { allPhrases } from '../src/audio/phrases';
+import { GROUP_GAP_S } from '../src/audio/speech';
 
 /** English words: recorded clips played through Web Audio, never the device's speech voice. */
 interface Played {
@@ -7,7 +8,7 @@ interface Played {
   at: number;
 }
 interface Metro {
-  state: { speed: number; said: string };
+  state: { speed: number; said: string; held: boolean; horns: number };
   voicePlayed(): Played[];
   voiceUrls(): string[];
 }
@@ -16,6 +17,20 @@ const played = (page: Page) =>
   page.evaluate(() => (window as unknown as W).__metro.voicePlayed().map((p) => ({ ...p })));
 const texts = async (page: Page) => (await played(page)).map((p) => p.text);
 const speed = (page: Page) => page.evaluate(() => (window as unknown as W).__metro.state.speed);
+const held = (page: Page) => page.evaluate(() => (window as unknown as W).__metro.state.held);
+const horns = (page: Page) => page.evaluate(() => (window as unknown as W).__metro.state.horns);
+/** Quick taps on a button, `gap` milliseconds apart (faster than a test can tap). */
+const mash = (page: Page, selector: string, times: number, gap: number) =>
+  page.evaluate(
+    async ([sel, n, ms]) => {
+      const b = document.querySelector(sel)!;
+      for (let i = 0; i < n; i++) {
+        b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true }));
+        await new Promise((r) => setTimeout(r, ms));
+      }
+    },
+    [selector, times, gap] as const,
+  );
 const now = (page: Page) => page.evaluate(() => performance.now());
 
 test.beforeEach(async ({ page }) => {
@@ -46,8 +61,8 @@ test('says in English what the child picked, after the sound and without piling 
   await page.locator('[data-cam="side"]').tap();
   await expect.poll(() => texts(page), { timeout: 10_000 }).toEqual(['Side view']);
 
-  // Three quick taps: only the last camera is named.
-  await page.waitForTimeout(1500);
+  // Three quick taps once the camera buttons may speak again: only the last camera is named.
+  await page.waitForTimeout(GROUP_GAP_S * 1000 + 300);
   const before = (await played(page)).length;
   await page.evaluate(() => {
     for (const m of ['cab', 'bird', 'chase'])
@@ -73,6 +88,41 @@ test('says in English what the child picked, after the sound and without piling 
 
   expect(await page.evaluate(() => (window as unknown as { __speechCalls: number }).__speechCalls)).toBe(0);
   expect(errors).toEqual([]);
+});
+
+test('tapping stop and go like mad: one word, never cut off, the train does what the last tap said', async ({
+  page,
+}) => {
+  await page.goto('./?e2e&nosw&seed=3');
+  await expect.poll(() => speed(page), { timeout: 30_000 }).toBeGreaterThan(4);
+  // A real tap unlocks the sound (the horn has no word).
+  await page.locator('.horn').tap();
+  const before = (await played(page)).length;
+
+  // Ten quick taps on stop/go, and the horn mashed as well.
+  const t0 = await now(page);
+  const hornsBefore = await horns(page);
+  await mash(page, '.stopgo', 10, 140);
+  await mash(page, '.horn', 6, 60);
+  // The horn is never cut short: the presses while it sounds are ignored.
+  expect(await horns(page)).toBeLessThanOrEqual(hornsBefore + 1);
+  await page.waitForTimeout(GROUP_GAP_S * 1000);
+  const words = (await played(page)).slice(before);
+  expect(words.length, JSON.stringify(words)).toBeGreaterThanOrEqual(1);
+  expect(words.length, JSON.stringify(words)).toBeLessThanOrEqual(2);
+  expect(words[0]!.at - t0).toBeLessThan(1500);
+  // A second word only once the first one has had its time: never one cutting off the other.
+  if (words[1]) expect(words[1].at - words[0]!.at).toBeGreaterThanOrEqual(GROUP_GAP_S * 1000 - 50);
+
+  // Ten taps: the train rides on as the last tap said, and no more words follow.
+  expect(await held(page)).toBe(false);
+  await expect(page.locator('.stopgo')).toHaveClass(/\bstop\b/);
+  await expect.poll(() => speed(page), { timeout: 10_000 }).toBeGreaterThan(4);
+  expect((await played(page)).slice(before)).toHaveLength(words.length);
+
+  // After the pause the stop button speaks again.
+  await page.locator('.stopgo').tap();
+  await expect.poll(async () => (await texts(page)).slice(before + words.length)).toEqual(['Stop!']);
 });
 
 test('the parent can switch the words off; the sample plays in the menu', async ({ page }) => {

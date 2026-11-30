@@ -17,7 +17,7 @@ import {
   WebGLRenderer,
 } from 'three';
 import { AudioEngine } from '../audio/audio';
-import { phrase, type PhraseGroup, type PhraseItem, type TravelWord } from '../audio/phrases';
+import { buttonGroup, phrase, type PhraseGroup, type PhraseItem, type TravelWord } from '../audio/phrases';
 import { Narrator, Occasional, type SayOptions } from '../audio/speech';
 import { CLIPS, ClipVoice } from '../audio/voice';
 import { sectionInsulators } from '../core/catenary';
@@ -63,8 +63,6 @@ export interface GameOptions {
 
 /** Distance before the junction at which the choice buttons appear (metres). */
 const JUNCTION_SHOW = 78;
-/** Horn presses closer together than this are ignored (milliseconds). */
-const HORN_COOLDOWN_MS = 350;
 const GROUND_TILE = 30;
 /** The ground plane: its size and grid (cells of 15 m, so a 30 m step lands vertices on vertices). */
 const GROUND_SIZE = 900;
@@ -228,7 +226,8 @@ export class Game {
   private readonly recordings = new RecordingStore();
   private readonly clips = new Map<number, AudioBuffer>();
   private paused = false;
-  private lastHorn = -Infinity;
+  /** Until then the horn is still sounding and more presses are ignored (performance.now, ms). */
+  private hornUntil = 0;
   private horns = 0;
   private asleepFor = -1;
   private slowFor = 0;
@@ -411,7 +410,7 @@ export class Game {
   /** Say the English phrase for a game event (all phrases live in audio/phrases.ts). */
   private say<G extends PhraseGroup>(group: G, item: PhraseItem<G>, opts?: SayOptions): void {
     if (this.paused || this.session.state === 'asleep') return;
-    this.narrator.say(phrase(group, item), opts);
+    this.narrator.say(phrase(group, item), { ...opts, group: buttonGroup(group) });
   }
 
   /** Tunnel, bridge, spark: only now and then, and only after a quiet while. */
@@ -452,7 +451,7 @@ export class Game {
   private pickTrain(id: string): void {
     this.unlockAudio();
     this.setTrain(id);
-    this.lastHorn = -Infinity;
+    this.hornUntil = 0;
     // First the new train's horn or whistle, then its name.
     this.say('train', id, { delay: this.honk() });
     this.fx.sparkle(this.train.front.position.clone().add(new Vector3(0, 4, 0)));
@@ -649,15 +648,16 @@ export class Game {
 
   /**
    * The train's own horn or whistle (horn button, a tap on the train, a new
-   * train), without a word. Returns how long it sounds.
+   * train), without a word. Returns how long it sounds. Presses while it still
+   * sounds are ignored, so quick taps never cut it short and start it over.
    */
   private honk(): number {
     this.unlockAudio();
     const now = performance.now();
-    if (now - this.lastHorn < HORN_COOLDOWN_MS) return 0;
-    this.lastHorn = now;
+    if (now < this.hornUntil) return 0;
     this.horns++;
     const len = this.audio.playHorn(this.train.set.horn);
+    this.hornUntil = now + len * 1000;
     this.train.flashLights();
     if (this.train instanceof SteamTrain) this.train.blowWhistle(Math.max(0.35, len - 0.25));
     return len;

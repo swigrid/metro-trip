@@ -119,6 +119,23 @@ export type PhraseGroup = keyof Book;
 export type PhraseItem<G extends PhraseGroup> = keyof Book[G] & string;
 export type TravelWord = PhraseItem<'travel'>;
 
+/**
+ * Words of buttons a child taps again and again (stop and go, cameras, train
+ * sets, junction). Each of these groups speaks once and then stays quiet a
+ * moment (see `Narrator`); station prompts, worlds, travel words and tapped
+ * things keep their own rules.
+ */
+const BUTTON_GROUPS: ReadonlySet<PhraseGroup> = new Set<PhraseGroup>([
+  'control',
+  'camera',
+  'train',
+  'junction',
+]);
+
+/** The Narrator's button group of a phrase group, or `undefined` when it has none. */
+export const buttonGroup = (group: PhraseGroup): PhraseGroup | undefined =>
+  BUTTON_GROUPS.has(group) ? group : undefined;
+
 /** The phrase for a game event, or `null` when there is none (an unknown train id). */
 export function phrase<G extends PhraseGroup>(group: G, item: PhraseItem<G>): string | null {
   const words = PHRASEBOOK[group] as Readonly<Record<string, string>>;

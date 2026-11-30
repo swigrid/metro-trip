@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PHRASEBOOK, phrase } from '../src/audio/phrases';
+import { PHRASEBOOK, buttonGroup, phrase } from '../src/audio/phrases';
 import { ALL_WORLDS } from '../src/core/types';
 import { ENABLED_WORLDS } from '../src/core/worlds';
 import { CAM_MODES } from '../src/render/cameraRig';
@@ -108,5 +108,10 @@ describe('English phrasebook', () => {
   it('returns null for an unknown event instead of a wrong word', () => {
     expect(phrase('train', 'rocket')).toBeNull();
     expect(phrase('train', 'toString')).toBeNull();
+  });
+
+  it('the buttons speak in groups; station prompts and the rest keep their own rules', () => {
+    for (const g of ['control', 'camera', 'train', 'junction'] as const) expect(buttonGroup(g)).toBe(g);
+    for (const g of ['station', 'world', 'travel', 'tap'] as const) expect(buttonGroup(g)).toBeUndefined();
   });
 });
