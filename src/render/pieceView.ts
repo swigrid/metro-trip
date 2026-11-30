@@ -151,6 +151,9 @@ export class PieceView {
           const p = piece.path.pointAt(s);
           const h = piece.path.headingAt(s);
           blockers.push([p.x - Math.sin(h) * info.side * 4, p.z + Math.cos(h) * info.side * 4, 5]);
+          // Room behind the platform for the camera that shows the doors at a stop.
+          if (Math.abs(s - info.centre) <= 18)
+            blockers.push([p.x - Math.sin(h) * info.side * 11, p.z + Math.cos(h) * info.side * 11, 5.5]);
         }
         const h = piece.path.headingAt(info.centre);
         const face = Math.atan2(info.side * Math.cos(h), info.side * Math.sin(h));
@@ -206,6 +209,11 @@ export class PieceView {
   /** Doors open at this station: passengers get off and on. */
   board(doors: Vector3[], inside: Vector3[]): void {
     this.crowd?.board(doors, inside);
+  }
+
+  /** Nobody is still on the way in or out of the train (true for a station without people). */
+  get boarded(): boolean {
+    return this.crowd?.settled ?? true;
   }
 
   update(dt: number, time: number): void {

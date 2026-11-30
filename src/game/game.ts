@@ -24,7 +24,7 @@ import { TrainSim, type SimEvent } from '../core/trainSim';
 import { WorldTransition } from '../core/transition';
 import type { WorldId } from '../core/types';
 import { ENABLED_WORLDS, START_WORLD } from '../core/worlds';
-import { CameraRig, type CamMode } from '../render/cameraRig';
+import { CameraRig, type CamMode, type DoorFocus } from '../render/cameraRig';
 import { screenFrame } from '../render/framing';
 import { makeGroundTexture, MAT, MAT_TIME } from '../render/materials';
 import { PieceView } from '../render/pieceView';
@@ -57,10 +57,16 @@ const JUNCTION_SHOW = 78;
 /** Horn presses closer together than this are ignored (milliseconds). */
 const HORN_COOLDOWN_MS = 350;
 const GROUND_TILE = 30;
-/** "Station!" when the train starts braking for a platform (metres before it stops). */
-const STATION_CALL_M = 42;
-/** Extra seconds at a station for "All aboard!" after the chime and announcement. */
-const ALL_ABOARD_S = 1.6;
+/** The parent's recorded announcement for a station is loaded this far before it (metres). */
+const STATION_PREFETCH_M = 150;
+/** The door button shows a moment after the chime, once the camera has turned to the doors. */
+const DOOR_BUTTON_AFTER_S = 0.15;
+/**
+ * When the play time is over and nobody taps the door button even after this
+ * many reminders, the metro goes to sleep right at the station (it never moves
+ * on its own there, and an abandoned iPad must not stay awake all night).
+ */
+const SLEEP_AT_STATION_REMINDERS = 2;
 /** Tunnel, bridge and spark words: each gets a chance at most once per this many seconds... */
 const TRAVEL_COOLDOWN_S = 60;
 const TRAVEL_CHANCE = 0.4;
@@ -98,6 +104,15 @@ interface DebugState {
   fov: number;
   /** The camera could fit the train, the track ahead and the junction. */
   shotFits: boolean;
+  /** The view the child picked and the one on screen (`doors` at a station). */
+  cam: CamMode;
+  view: string;
+  /** The door button on screen ('open', 'close' or null), how far the doors are open (0..1). */
+  doorPrompt: string | null;
+  doors: number;
+  reminders: number;
+  /** Passengers at the current station are all in (or out). */
+  boarded: boolean;
 }
 
 function localStorageOrNull(): Storage | null {
@@ -126,8 +141,8 @@ export class Game {
   private readonly speech = new WebSpeech();
   private readonly narrator = new Narrator(this.speech);
   private readonly travelWords = new Occasional<TravelWord>(TRAVEL_COOLDOWN_S, TRAVEL_CHANCE);
-  /** Station the train last said "Station!" for, and whether it is in a tunnel or on a bridge. */
-  private calledStation = -1;
+  /** Station whose recorded announcement was loaded last, and whether the train is in a tunnel or on a bridge. */
+  private prefetchedStation = -1;
   private inTunnel = false;
   private onBridge = false;
   private sampleWord = 0;
@@ -213,6 +228,7 @@ export class Game {
       horn: () => this.honk(),
       camera: (m) => this.onCamera(m),
       junction: (side) => this.onJunction(side),
+      door: () => this.onDoor(),
       anyTouch: () => this.unlockAudio(),
     });
 
@@ -413,6 +429,14 @@ export class Game {
     setTimeout(() => this.sleepOverlay.show(), 2500);
   }
 
+  /** The day is over and nobody is tapping the doors: sleep where the train stands. */
+  private sleepAtStation(): void {
+    this.sim.asleep = true;
+    this.doorTarget = 0;
+    this.hud.showDoor(null);
+    this.fallAsleep();
+  }
+
   private qualityCap(q: Quality, dpr: number): number {
     if (this.opts.e2e) return 0.5;
     if (q === 'low') return 1;
@@ -442,7 +466,8 @@ export class Game {
     // Everything at the start is built right away (behind the first frame).
     for (const v of this.views.values()) v.finish();
     this.sim.reset(40);
-    this.calledStation = -1;
+    this.hud.showDoor(null);
+    this.prefetchedStation = -1;
     this.inTunnel = this.onBridge = false;
     this.transition.reset(startWorld);
     this.save.visit(startWorld);
@@ -493,7 +518,17 @@ export class Game {
     this.unlockAudio();
     const held = this.sim.toggleHold();
     this.hud.setStopped(held);
-    this.say('control', held ? 'stop' : 'go');
+    // At a station the train waits for the doors anyway: no "Let's go!" before they close.
+    if (held || !this.sim.dwelling) this.say('control', held ? 'stop' : 'go');
+  }
+
+  /** The child tapped the door button at a station: open the doors, or close them. */
+  private onDoor(): void {
+    this.unlockAudio();
+    const prompt = this.sim.doorPrompt;
+    const events = prompt === 'open' ? this.sim.openDoors() : prompt === 'close' ? this.sim.closeDoors() : [];
+    for (const ev of events) this.onSimEvent(ev);
+    this.hud.showDoor(this.sim.doorPrompt);
   }
 
   /**
@@ -590,14 +625,31 @@ export class Game {
 
   private onSimEvent(e: SimEvent): void {
     switch (e.type) {
-      case 'doorsOpen':
+      case 'arrive': {
+        // Standing at the platform: the camera turns to the doors (see doorFocus), the
+        // chime plays, then the parent's recorded announcement for this world if there is one.
         this.doorSide = this.stationView(e.stop.pieceId)?.station?.side ?? 1;
+        const gong = this.audio.gong();
+        const clip = this.clips.get(e.stop.pieceId);
+        const len = clip ? this.audio.playBuffer(clip, gong - 0.3) : 0;
+        const announcement = gong + (len ? len + 0.4 : 0);
+        // No English word over the chime and the announcement; the door button comes after them.
+        this.narrator.hold(announcement);
+        this.sim.extendAnnouncement(announcement + DOOR_BUTTON_AFTER_S);
+        this.steamHiss(1.4);
+        break;
+      }
+      case 'awaitOpen':
+        this.hud.showDoor('open');
+        this.say('station', 'openDoors', { polite: true });
+        break;
+      case 'remind':
+        this.say('station', e.prompt === 'open' ? 'openDoors' : 'closeDoors', { polite: true });
+        break;
+      case 'doorsOpen':
         this.doorTarget = 1;
         this.audio.doors(true);
-        this.say('station', 'doorsOpen', { polite: true });
-        break;
-      case 'arrive':
-        void this.prefetchClip(e.stop.pieceId);
+        this.say('station', 'doorsOpening');
         break;
       case 'boarding': {
         const v = this.stationView(e.stop.pieceId);
@@ -607,30 +659,24 @@ export class Game {
         }
         break;
       }
-      case 'announce': {
-        // Chime, then the parent's recorded announcement for this world if there is one.
-        const gong = this.audio.gong();
-        const clip = this.clips.get(e.stop.pieceId);
-        const len = clip ? this.audio.playBuffer(clip, gong - 0.3) : 0;
-        const announcement = gong + (len ? len + 0.4 : 0);
-        // No English word over the chime and the parent's announcement; "All aboard!" after them.
-        this.narrator.hold(announcement);
-        const allAboard = this.narrator.canSpeak;
-        if (allAboard) this.say('station', 'allAboard', { delay: announcement + 0.05, polite: true });
-        this.sim.extendAnnouncement(announcement + (allAboard ? ALL_ABOARD_S : 0));
+      case 'awaitClose':
+        this.hud.showDoor('close');
+        this.say('station', 'closeDoors', { polite: true });
         break;
-      }
       case 'doorsClose':
         this.doorTarget = 0;
         this.audio.doors(false);
-        this.say('station', 'doorsClose', { polite: true });
+        this.say('station', 'doorsClosing');
         break;
       case 'depart':
-        if (!this.train.electric) this.audio.steamHiss();
+        this.steamHiss(1.8);
+        this.say('control', 'go', { polite: true });
         break;
       case 'resume':
-        if (!this.train.electric) this.audio.steamHiss();
         this.hud.setStopped(false);
+        // At a station the train still waits for the doors.
+        if (this.sim.dwelling) break;
+        this.steamHiss(0);
         this.say('control', 'go', { polite: true });
         break;
       case 'depot':
@@ -639,6 +685,34 @@ export class Game {
       default:
         break;
     }
+  }
+
+  /** Steam trains let off steam when they stop and start (sound, and white clouds for `seconds`). */
+  private steamHiss(seconds: number): void {
+    if (this.train.electric) return;
+    this.audio.steamHiss();
+    if (seconds > 0 && this.train instanceof SteamTrain) this.train.letOffSteam(seconds);
+  }
+
+  /** Everyone got off and on: the close-doors button may show. */
+  private checkBoarded(): void {
+    if (this.sim.phase !== 'boarding' || !this.sim.stop) return;
+    const v = this.stationView(this.sim.stop.pieceId);
+    if (v && !v.boarded) return;
+    for (const ev of this.sim.boarded()) this.onSimEvent(ev);
+  }
+
+  /** The doors to show close up while the train stands at a station (null otherwise). */
+  private doorFocus(sFront: number): DoorFocus | null {
+    if (!this.sim.dwelling || this.sim.stop?.kind !== 'station') return null;
+    const s = this.train.doorS(sFront);
+    if (!s.length) return null;
+    return {
+      side: this.doorSide < 0 ? -1 : 1,
+      s,
+      mid: sFront - this.train.length / 2,
+      ...this.train.doorFrame,
+    };
   }
 
   private async prefetchClip(pieceId: number): Promise<void> {
@@ -669,13 +743,14 @@ export class Game {
     this.renderer.setAnimationLoop((t) => this.frame(t));
   }
 
-  /** "Station!" once, when the train starts braking for a platform. */
-  private callStation(stop: ReturnType<Route['nextStop']>): void {
-    if (!stop || stop.kind !== 'station' || stop.pieceId === this.calledStation || this.sim.dwelling) return;
+  /** Load the parent's recorded announcement for the station ahead, so it is ready when the train stops. */
+  private approachStation(stop: ReturnType<Route['nextStop']>): void {
+    if (!stop || stop.kind !== 'station' || stop.pieceId === this.prefetchedStation || this.sim.dwelling)
+      return;
     const dist = stop.s + this.train.length / 2 - this.sim.s;
-    if (dist <= 0 || dist > STATION_CALL_M) return;
-    this.calledStation = stop.pieceId;
-    this.say('station', 'arrive', { polite: true });
+    if (dist <= 0 || dist > STATION_PREFETCH_M) return;
+    this.prefetchedStation = stop.pieceId;
+    void this.prefetchClip(stop.pieceId);
   }
 
   /** Rolling into a tunnel or onto a bridge or viaduct. */
@@ -712,10 +787,15 @@ export class Game {
       this.route.requestDepot();
       this.hud.showJunction(null);
     }
-    if (this.session.state === 'homeward') this.route.tryDepotNow(this.sim.s);
+    if (this.session.state === 'homeward') {
+      this.route.tryDepotNow(this.sim.s);
+      if (this.sim.doorPrompt && this.sim.reminders >= SLEEP_AT_STATION_REMINDERS) this.sleepAtStation();
+    }
     const stop = this.route.nextStop(this.sim.s - this.train.length / 2);
-    this.callStation(stop);
+    this.approachStation(stop);
     for (const ev of this.sim.update(dt, stop, this.train.length / 2)) this.onSimEvent(ev);
+    this.checkBoarded();
+    this.hud.showDoor(this.sim.doorPrompt, this.sim.reminders > 0);
     this.route.update(this.sim.s);
 
     const sFront = this.sim.s;
@@ -791,6 +871,7 @@ export class Game {
       inTunnel: tunnelAny,
       front,
       junction: showJunction && j !== null && c?.turn ? { s: j, branches: [c.straight, c.turn] } : null,
+      doors: this.doorFocus(sFront),
     });
     this.sky.update(env, this.camera.position, front, dt);
     this.weather.update(env, this.camera.position, front, this.route.headingAt(sFront), dt);
@@ -822,7 +903,14 @@ export class Game {
   private updateJunctionUi(toJ: number): boolean {
     const c = this.route.candidates;
     const sides = this.junctionSides();
-    const show = !!c && !!sides && toJ > 0 && toJ < JUNCTION_SHOW && this.session.state === 'playing';
+    // Not while the train waits at a station: then the door button is the only thing to tap.
+    const show =
+      !!c &&
+      !!sides &&
+      toJ > 0 &&
+      toJ < JUNCTION_SHOW &&
+      this.session.state === 'playing' &&
+      !this.sim.dwelling;
     // Highlight the chosen branch on the track while the choice is open.
     if (c) {
       const near = toJ < JUNCTION_SHOW + 50;
@@ -965,6 +1053,12 @@ export class Game {
       voice: this.speech.voiceName,
       fov: this.camera.fov,
       shotFits: this.rig.last?.fits ?? true,
+      cam: this.rig.mode,
+      view: this.rig.showing,
+      doorPrompt: this.sim.doorPrompt,
+      doors: this.doors,
+      reminders: this.sim.reminders,
+      boarded: this.sim.stop ? (this.stationView(this.sim.stop.pieceId)?.boarded ?? true) : true,
     });
     (window as unknown as { __metro: unknown }).__metro = {
       get state() {
@@ -987,6 +1081,12 @@ export class Game {
         softIgnored: this.rig.last?.softIgnored,
         cameraFov: this.camera.fov,
       }),
+      /** Where the points the camera had to show are on screen now (NDC, -1..1). */
+      shotOnScreen: () =>
+        (this.rig.last?.points ?? []).map((p) => {
+          const v = p.clone().project(this.camera);
+          return { x: v.x, y: v.y, z: v.z };
+        }),
       /** Where the nose, middle and tail of the train are on screen (NDC, -1..1). */
       trainOnScreen: () => {
         const out: { x: number; y: number }[] = [];

@@ -1,3 +1,4 @@
+import type { DoorPrompt } from '../core/trainSim';
 import type { WorldId } from '../core/types';
 import { CAM_MODES, type CamMode } from '../render/cameraRig';
 import type { PxInsets, PxRect } from '../render/framing';
@@ -17,6 +18,8 @@ export interface HudHandlers {
   horn(): void;
   camera(mode: CamMode): void;
   junction(side: JunctionSide): void;
+  /** The wiggling door button at a station (open or close, whichever shows). */
+  door(): void;
   anyTouch(): void;
 }
 
@@ -45,7 +48,10 @@ export class Hud {
   private readonly worldsEl: HTMLDivElement;
   private readonly worldEls = new Map<WorldId, HTMLSpanElement>();
   private readonly soundHint: HTMLDivElement;
+  private readonly doorBtn: HTMLButtonElement;
+  private readonly doorDisc: HTMLSpanElement;
   private junctionKey = '';
+  private doorKey = '';
 
   constructor(parent: HTMLElement, worlds: readonly WorldId[], h: HudHandlers) {
     this.root = el('div', 'hud', parent);
@@ -63,6 +69,11 @@ export class Hud {
       right: this.button('junction right', 'Výhybka vpravo', () => h.junction('right')),
     };
     for (const j of Object.values(this.junction)) j.hidden = true;
+
+    // At a station: one big wiggling button, first to open the doors, then to close them.
+    this.doorBtn = this.button('doorbtn', 'Otvoriť dvere', () => h.door());
+    this.doorDisc = el('span', 'disc', this.doorBtn);
+    this.doorBtn.hidden = true;
 
     this.stopBtn = this.button('stopgo stop', 'Zastaviť', () => h.stop());
     this.stopBtn.innerHTML = ICON.stop;
@@ -155,6 +166,8 @@ export class Hud {
     add(this.cams);
     add(this.worldsEl);
     add(this.root.querySelector('.train-btn'));
+    // The door button stays until it is tapped: the doors must never hide under it.
+    if (!this.doorBtn.hidden) add(this.doorBtn);
     // Junction buttons show only for a few seconds: keep the view clear of them when possible.
     if (!this.junction.left.hidden) {
       add(this.junction.left, true);
@@ -171,6 +184,32 @@ export class Hud {
     this.stopBtn.innerHTML = held ? ICON.go : ICON.stop;
     this.stopBtn.className = `ib stopgo ${held ? 'go' : 'stop'}`;
     this.stopBtn.setAttribute('aria-label', held ? 'Pokračovať' : 'Zastaviť');
+  }
+
+  /**
+   * The door button for a station: `open`, `close` or hidden (`null`).
+   * `urgent` makes it shake harder after the child has not tapped for a while.
+   */
+  showDoor(prompt: DoorPrompt | null, urgent = false): void {
+    const key = prompt ? `${prompt}:${urgent}` : '';
+    if (key === this.doorKey) return;
+    const kindChanged = key.split(':')[0] !== this.doorKey.split(':')[0];
+    this.doorKey = key;
+    const b = this.doorBtn;
+    if (kindChanged) this.layoutChanged = true;
+    // A tap hides it at once, before the finger lifts: do not keep it pressed.
+    b.classList.remove('pressed');
+    if (!prompt) {
+      b.hidden = true;
+      return;
+    }
+    b.dataset.door = prompt;
+    b.classList.toggle('open', prompt === 'open');
+    b.classList.toggle('close', prompt === 'close');
+    b.classList.toggle('urgent', urgent);
+    b.setAttribute('aria-label', prompt === 'open' ? 'Otvoriť dvere' : 'Zatvoriť dvere');
+    if (kindChanged) this.doorDisc.innerHTML = prompt === 'open' ? ICON.doorsOpen : ICON.doorsClose;
+    b.hidden = false;
   }
 
   setCamera(mode: CamMode): void {

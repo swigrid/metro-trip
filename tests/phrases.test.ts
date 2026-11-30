@@ -85,12 +85,13 @@ describe('English phrasebook', () => {
   });
 
   it('has the station and travel words', () => {
-    expect(Object.values(PHRASEBOOK.station)).toEqual([
-      'Station!',
-      'Doors opening',
-      'All aboard!',
-      'Doors closing',
-    ]);
+    // The door prompts at a station and what a tap on the door button does.
+    expect(PHRASEBOOK.station).toEqual({
+      openDoors: 'Open the doors!',
+      doorsOpening: 'Doors opening',
+      closeDoors: 'Close the doors!',
+      doorsClosing: 'Doors closing',
+    });
     expect(Object.values(PHRASEBOOK.travel)).toEqual(['Tunnel!', 'Bridge!', 'Spark!']);
   });
 

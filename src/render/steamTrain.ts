@@ -113,6 +113,8 @@ export class SteamTrain extends TrainBase {
   private beatAcc = 0;
   private idleAcc = 0;
   private whistleLeft = 0;
+  private hissLeft = 0;
+  private hissAcc = 0;
   private whistleAcc = 0;
   /** Exhaust beats since the game last asked (for the "ch-ch" sound). */
   private beats = 0;
@@ -346,6 +348,11 @@ export class SteamTrain extends TrainBase {
     this.whistleLeft = Math.max(this.whistleLeft, seconds);
   }
 
+  /** Let steam out of the cylinders for `seconds` (stopping at and leaving a station). */
+  letOffSteam(seconds: number): void {
+    this.hissLeft = Math.max(this.hissLeft, seconds);
+  }
+
   /** A puff of steam for a tap on the train or a junction. */
   puff(big: boolean): void {
     const n = big ? 6 : 3;
@@ -415,6 +422,21 @@ export class SteamTrain extends TrainBase {
         tV.x += (this.smoke.rnd() - 0.5) * 0.6;
         tV.z += (this.smoke.rnd() - 0.5) * 0.6;
         this.smoke.emit(at, { vel: tV, size0: 0.12, size1: 0.75, life: 0.9, shade: 0.97 });
+      }
+    }
+    // Cylinder steam: white clouds hiss out low on both sides of the engine.
+    if (this.hissLeft > 0) {
+      this.hissLeft -= u.dt;
+      this.hissAcc += u.dt;
+      const car = this.cars[0]!.group;
+      while (this.hissAcc > 0.06) {
+        this.hissAcc -= 0.06;
+        for (const side of [-1, 1]) {
+          const at = car.localToWorld(tP.set(this.loco.crossheadX + 0.2, this.loco.cylinderY, side * 1.15));
+          tV.set(0.4 + this.smoke.rnd() * 0.6, 0.5 + this.smoke.rnd() * 0.6, side * (1.6 + this.smoke.rnd()));
+          tV.applyQuaternion(car.quaternion);
+          this.smoke.emit(at, { vel: tV, size0: 0.25, size1: 1.1, life: 1.1, shade: 0.98 });
+        }
       }
     }
     this.smoke.update(u.dt);

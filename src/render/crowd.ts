@@ -16,6 +16,8 @@ interface Walker {
 }
 
 const WALK = 1.5;
+/** A passenger who got off is out of the way once this far from the door (metres). */
+const CLEAR_OF_DOOR = 1.6;
 const tmp = new Vector3();
 
 /** Passengers on a platform: they wait, board through the open doors, and others get off. */
@@ -70,6 +72,19 @@ export class Crowd {
     }
   }
 
+  /**
+   * Everyone who was getting on is inside the train and everyone getting off
+   * has stepped away from the doors (true before anyone moved, too).
+   */
+  get settled(): boolean {
+    return this.walkers.every(
+      (w) =>
+        w.state === 'wait' ||
+        w.state === 'gone' ||
+        (w.state === 'toExit' && w.tp.obj.position.distanceTo(w.via!) > CLEAR_OF_DOOR),
+    );
+  }
+
   update(dt: number, time: number): void {
     for (const w of this.walkers) {
       if (w.state === 'wait' || w.state === 'gone') continue;
@@ -98,6 +113,8 @@ export class Crowd {
         o.visible = false;
       } else if (w.state === 'out') {
         w.state = 'toExit';
+        // Remember the door, to know when the passenger has stepped clear of it.
+        w.via = w.target;
         w.target = this.exit.clone();
       } else if (w.state === 'toExit') {
         w.state = 'gone';
