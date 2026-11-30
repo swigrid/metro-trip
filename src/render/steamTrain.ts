@@ -19,6 +19,7 @@ import {
   TrainBase,
   type CarView,
   type DoorSpec,
+  type TrainLook,
   type TrainUpdate,
 } from './train';
 import type { SteamSet } from './trainSets';
@@ -119,8 +120,11 @@ export class SteamTrain extends TrainBase {
   /** Exhaust beats since the game last asked (for the "ch-ch" sound). */
   private beats = 0;
 
-  constructor(readonly steam: SteamSet) {
-    super(steam);
+  constructor(
+    readonly steam: SteamSet,
+    look: TrainLook = {},
+  ) {
+    super(steam, look);
     this.loco = layout(steam);
     this.effects.add(this.smoke.mesh);
     this.owned.push(this.smoke);
@@ -264,6 +268,8 @@ export class SteamTrain extends TrainBase {
     lamp.box(0.04, 0.2, 0.2, 0xffffff, { x: L + 0.12, y: top + 0.12 });
     lamp.box(0.04, 0.16, 0.16, 0xffffff, { x: L + 0.2, y: lo.deck - 0.4, z: 0 });
     g.add(new Mesh(lamp.build()!, this.headMat));
+    this.addHalo(g, L + 0.3, top + 0.12, 0);
+    this.addHalo(g, L + 0.35, lo.deck - 0.4, 0);
     return { group: g, doors: null, doorX: [], pantograph: null };
   }
 

@@ -2,6 +2,7 @@ import type { PerspectiveCamera } from 'three';
 import { Vector3 } from 'three';
 import type { Piece } from '../core/path';
 import type { Route } from '../core/route';
+import { SECOND_LAT, SECOND_SIDE } from '../core/doubleTrack';
 import { wrapAngle } from '../core/math';
 import { fitShot, NO_HUD, type ScreenFrame, type Shot } from './framing';
 
@@ -252,17 +253,20 @@ export class CameraRig {
     switch (mode) {
       case 'chase': {
         // Low enough that the overhead wire runs above the camera, against the sky.
-        // Stay on the side away from the poles so the camera never brushes them.
+        // Stay on the side away from the second track, so a train coming the other
+        // way passes well clear of the camera, and away from the masts beyond it.
         const sCam = sFront - L - (inTunnel ? 8 : 11);
         route.pointAt(sCam, eye);
-        const away = -route.locate(sCam).piece.spec.poleSide * (inTunnel ? 0.4 : 1.4);
+        const away = -SECOND_SIDE * (inTunnel ? 0.4 : 1.4);
         eye.set(eye.x + rx * away, eye.y + (inTunnel ? 3.6 : 4.7), eye.z + rz * away);
         route.pointAt(sFront + 10, look);
         look.y += 2.4;
-        // The train with some landscape beside it, the wire above and the track ahead.
+        // The train with some landscape beside it, the wire above and the track ahead...
         train(inTunnel ? 1.4 : 2.6);
         at(sFront - 2, 0, inTunnel ? 4.9 : WIRE);
         for (const ds of [15, 30]) for (const lat of [-2.5, 2.5]) at(sFront + ds, lat, 0);
+        // ...and further on the second track beside it, where trains come the other way.
+        if (!inTunnel) at(sFront + 30, SECOND_LAT, 0);
         junction();
         break;
       }
@@ -316,8 +320,9 @@ export class CameraRig {
         eye.y += 2.5;
         route.pointAt(sFront + 18, look);
         look.y += 2.1;
-        // The track ahead, the wire above it and the junction.
+        // The track ahead, the second track beside it, the wire above and the junction.
         for (const ds of [12, 24]) for (const lat of [-2, 2]) at(sFront + ds, lat, 0);
+        at(sFront + 24, SECOND_LAT, 0);
         at(sFront + 10, 0, inTunnel ? 4.9 : WIRE - 0.2);
         junction();
         break;
@@ -326,9 +331,10 @@ export class CameraRig {
         const lead = inp.front;
         eye.set(lead.x - fx * 26, lead.y + 52, lead.z - fz * 26);
         look.set(lead.x + fx * 16, lead.y, lead.z + fz * 16);
-        // The train with the land around it and a long stretch of track ahead.
+        // The train with the land around it and a long stretch of both tracks ahead.
         train(4, ROOF, 4);
         for (const ds of [20, 40]) for (const lat of [-4, 4]) at(sFront + ds, lat, 0);
+        for (const ds of [20, 40]) at(sFront + ds, SECOND_LAT + SECOND_SIDE * 2, 0);
         junction();
         break;
       }

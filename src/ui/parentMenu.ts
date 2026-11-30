@@ -2,7 +2,7 @@
  * Parent menu. Hidden behind holding the top-right corner for 3 seconds.
  * Short Slovak labels are fine here: it is for the parent, not the child.
  */
-import { VoiceRecorder } from '../audio/recordings';
+import { recordClip, VoiceRecorder } from '../audio/recordings';
 import { PLAY_MINUTE_OPTIONS, type Quality } from '../core/save';
 import type { WorldId } from '../core/types';
 import { WORLD_ICON } from './icons';
@@ -237,10 +237,11 @@ export class ParentMenu {
     const rec = new VoiceRecorder();
     this.recorder = rec;
     try {
-      const result = await rec.start();
-      this.recordingWorld = w;
-      await this.render();
-      const blob = await result;
+      // The recording state and its Stop button show as soon as the microphone is on.
+      const blob = await recordClip(rec, async () => {
+        this.recordingWorld = w;
+        await this.render();
+      });
       if (blob && blob.size > 0) await this.h.saveRecording(w, blob);
     } catch {
       // Microphone denied or not available: keep the gong.

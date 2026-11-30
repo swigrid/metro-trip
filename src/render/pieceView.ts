@@ -1,4 +1,5 @@
 import { Box3, Group, InstancedMesh, Mesh, type Object3D, type Scene, type Vector3 } from 'three';
+import { TRACK_GAP } from '../core/doubleTrack';
 import type { Piece } from '../core/path';
 import { Rng } from '../core/rng';
 import { WORLDS } from '../core/worlds';
@@ -26,6 +27,15 @@ import { buildBallast, buildCatenary, buildRails, buildWires } from './trackView
 
 const rgbHex = (c: { r: number; g: number; b: number }) =>
   (Math.round(c.r * 255) << 16) | (Math.round(c.g * 255) << 8) | Math.round(c.b * 255);
+
+/** Is (x, z) closer than `r` to the centre of either track of a piece? */
+export function nearTracks(p: Piece, x: number, z: number, r: number): boolean {
+  const d = p.path.distanceXZ(x, z, 3);
+  if (d < r) return true;
+  // The second track is never further than the track gap from ours.
+  if (d > r + TRACK_GAP + 0.5) return false;
+  return p.path2.distanceXZ(x, z, 3) < r;
+}
 
 export interface PieceViewDeps {
   scene: Scene;
@@ -101,13 +111,17 @@ export class PieceView {
 
     buildBallast(piece, b, shade(groundHex, 0.86));
     yield;
-    const track = buildRails(piece);
+    const track = buildRails(piece, b);
     this.rails = track.rails;
     this.group.add(track.rails, track.sleepers);
     yield;
     this.group.add(buildWires(piece));
     yield;
-    buildCatenary(piece, b, { tunnelCeiling: TUNNEL_CEILING });
+    // Masts keep off every other track in sight (the other branch at a junction).
+    buildCatenary(piece, b, {
+      tunnelCeiling: TUNNEL_CEILING,
+      mastFree: (x, z) => !deps.livePieces().some((p) => p !== piece && nearTracks(p, x, z, 2.6)),
+    });
     yield;
 
     const blockers: [number, number, number][] = [];
@@ -127,8 +141,8 @@ export class PieceView {
       clear: (x, z, r) => {
         for (const [bx, bz, br] of blockers) if (Math.hypot(bx - x, bz - z) < br + r) return false;
         const live = others();
-        for (const p of live) if (p.path.distanceXZ(x, z, 3) < r + 3.4) return false;
-        if (!live.includes(piece) && piece.path.distanceXZ(x, z, 3) < r + 3.4) return false;
+        for (const p of live) if (nearTracks(p, x, z, r + 3.4)) return false;
+        if (!live.includes(piece) && nearTracks(piece, x, z, r + 3.4)) return false;
         return true;
       },
     };
@@ -163,10 +177,12 @@ export class PieceView {
     }
     if (piece.viaduct) {
       buildViaduct(piece, b, style.viaduct);
-      // Keep scenery out from under the arches.
+      // Keep scenery out from under the arches (they carry both tracks).
       for (let s = piece.viaduct.s0; s <= piece.viaduct.s1; s += 6) {
         const p = piece.path.pointAt(s);
         blockers.push([p.x, p.z, 5]);
+        const q = piece.path2.pointAt(piece.path2.length * (s / piece.path.length));
+        blockers.push([q.x, q.z, 5]);
       }
       yield;
     }

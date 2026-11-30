@@ -1,5 +1,6 @@
 import type { Object3D } from 'three';
 import {
+  AdditiveBlending,
   BoxGeometry,
   ExtrudeGeometry,
   Group,
@@ -12,13 +13,18 @@ import {
   Quaternion,
   Shape,
   SpotLight,
+  Sprite,
+  SpriteMaterial,
   Vector3,
 } from 'three';
 import { staggerAt } from '../core/catenary';
+import { SECOND_LAT } from '../core/doubleTrack';
+import type { OncomingLine } from '../core/oncoming';
 import { clamp } from '../core/math';
 import type { Route } from '../core/route';
 import { GeoBuilder } from './kit';
 import { MAT } from './materials';
+import { glowTexture } from './sparks';
 import { contactY, RAIL_TOP } from './trackView';
 import type { MetroSet, NoseShape, TrainSet } from './trainSets';
 
@@ -235,8 +241,65 @@ class Pantograph {
   }
 }
 
+/**
+ * The track a train runs on, by distance along it (growing in the train's
+ * direction of travel): our route, or the second track for a train coming the
+ * other way.
+ */
+export interface TrainTrack {
+  pointAt(s: number, out?: Vector3): Vector3;
+  /** World position of the contact wire above the track at `s` (with its zig-zag). */
+  wireAt(s: number, out: Vector3): Vector3;
+}
+
+/** Our train's track: the route. */
+export function routeTrack(route: Route): TrainTrack {
+  return {
+    pointAt: (s, out) => route.pointAt(s, out),
+    wireAt: (s, out) => {
+      const { piece, local } = route.locate(s);
+      piece.path.pointAt(local, out);
+      const h = piece.path.headingAt(local);
+      const lat = staggerAt(piece.path.length, local);
+      out.x += -Math.sin(h) * lat;
+      out.z += Math.cos(h) * lat;
+      out.y += contactY(piece, local);
+      return out;
+    },
+  };
+}
+
+/**
+ * The second track for a train coming the other way along `line`: distances
+ * run backwards (it travels towards the start of the line).
+ */
+export function secondTrack(line: OncomingLine): TrainTrack {
+  return {
+    pointAt: (s, out) => line.pointAt(-s, out),
+    wireAt: (s, out) => {
+      const { piece, local } = line.locate(-s);
+      const base = piece.path2.baseS(local);
+      piece.path.pointAt(base, out);
+      const h = piece.path.headingAt(base);
+      const lat = SECOND_LAT + staggerAt(piece.path.length, base);
+      out.x += -Math.sin(h) * lat;
+      out.z += Math.cos(h) * lat;
+      out.y += contactY(piece, base);
+      return out;
+    },
+  };
+}
+
+/** How a train is drawn: ours with a real headlight, one coming the other way without. */
+export interface TrainLook {
+  /** A spot light ahead of the train (ours only: every light costs every material a little). */
+  headlight?: boolean;
+  /** Glowing halos on the head lamps that flare up when it flashes its lights. */
+  halos?: boolean;
+}
+
 export interface TrainUpdate {
-  route: Route;
+  track: TrainTrack;
   sFront: number;
   dt: number;
   time: number;
@@ -266,13 +329,18 @@ export abstract class TrainBase {
   protected readonly windowMat: MeshPhongMaterial;
   protected readonly headMat: MeshBasicMaterial;
   protected readonly tailMat: MeshBasicMaterial;
-  protected readonly headlight: SpotLight;
+  protected readonly headlight: SpotLight | null;
+  private readonly haloMat: SpriteMaterial | null;
+  private readonly halos: Sprite[] = [];
   protected flash = 0;
   protected readonly owned: { dispose(): void }[] = [];
   private leafGeo: BoxGeometry | null = null;
   private doorSpec: DoorSpec | null = null;
 
-  constructor(readonly set: TrainSet) {
+  constructor(
+    readonly set: TrainSet,
+    look: TrainLook = {},
+  ) {
     this.length = trainLength(set.cars);
     this.windowMat = new MeshPhongMaterial({
       color: 0x1f3550,
@@ -285,15 +353,46 @@ export abstract class TrainBase {
     this.headMat = new MeshBasicMaterial({ color: 0xfff3c0 });
     this.tailMat = new MeshBasicMaterial({ color: 0xff3b30 });
     this.owned.push(this.windowMat, this.headMat, this.tailMat);
-    this.headlight = new SpotLight(0xfff1cf, 0, 55, 0.55, 0.6, 1.2);
+    this.headlight = look.headlight === false ? null : new SpotLight(0xfff1cf, 0, 55, 0.55, 0.6, 1.2);
+    const tex = look.halos ? glowTexture() : null;
+    this.haloMat = look.halos
+      ? new SpriteMaterial({
+          color: 0xfff1c4,
+          transparent: true,
+          blending: AdditiveBlending,
+          depthWrite: false,
+          opacity: 0,
+          ...(tex ? { map: tex } : {}),
+        })
+      : null;
+    if (this.haloMat) this.owned.push(this.haloMat);
   }
 
   /** Put the headlight on the first car, `x` ahead of its centre and `y` above the rail. */
   protected mountHeadlight(x: number, y: number): void {
+    if (!this.headlight) return;
     this.headlight.position.set(x, y, 0);
     this.headlight.target.position.set(x + 20, 0, 0);
     this.cars[0]!.group.add(this.headlight, this.headlight.target);
   }
+
+  /** A halo in front of a head lamp (in the space of the leading car `car`), if this train has them. */
+  protected addHalo(car: Group, x: number, y: number, z: number): void {
+    if (!this.haloMat) return;
+    const halo = new Sprite(this.haloMat);
+    halo.position.set(x, y, z);
+    car.add(halo);
+    this.halos.push(halo);
+  }
+
+  /** The lights are flashing now (after a horn or a tap). */
+  get flashing(): boolean {
+    return this.flash > 0;
+  }
+
+  /** How many times it has flashed its lights, and the brightest its halos have glowed (tests). */
+  flashes = 0;
+  peakGlow = 0;
 
   /** Door leaves for a car (shared geometry, one instanced mesh per car). */
   protected makeDoors(spec: DoorSpec, color: number, count: number): InstancedMesh {
@@ -316,6 +415,7 @@ export abstract class TrainBase {
   /** Flash the headlights (tap on the train, horn). */
   flashLights(): void {
     this.flash = 1.2;
+    this.flashes++;
   }
 
   protected setDoors(open: number, side: number): void {
@@ -343,12 +443,12 @@ export abstract class TrainBase {
 
   /** Position every car on the track, then doors, lights and whatever the train animates. */
   update(u: TrainUpdate): void {
-    const { route, sFront } = u;
+    const { track, sFront } = u;
     for (let i = 0; i < this.cars.length; i++) {
       const car = this.cars[i]!;
       const sc = sFront - CAR_LENGTH / 2 - i * (CAR_LENGTH + CAR_GAP);
-      const a = route.pointAt(sc + BOGIE, tA);
-      const b = route.pointAt(sc - BOGIE, tB);
+      const a = track.pointAt(sc + BOGIE, tA);
+      const b = track.pointAt(sc - BOGIE, tB);
       const fwd = tC.copy(a).sub(b).normalize();
       const right = tR.crossVectors(fwd, UP).normalize();
       const up = tU.crossVectors(right, fwd);
@@ -364,7 +464,14 @@ export abstract class TrainBase {
     if (this.flash > 0) this.flash = Math.max(0, this.flash - u.dt);
     const blink = this.flash > 0 && Math.floor(u.time * 12) % 2 === 0;
     this.headMat.color.set(blink ? 0xffffff : 0xfff3c0).multiplyScalar(blink ? 1.6 : 1);
-    this.headlight.intensity = (u.night * 0.8 + u.tunnel) * 60 + (blink ? 80 : 0);
+    if (this.headlight) this.headlight.intensity = (u.night * 0.8 + u.tunnel) * 60 + (blink ? 80 : 0);
+    if (this.haloMat) {
+      // The lamps glow softly, more at night and in tunnels, and flare up when they flash.
+      this.haloMat.opacity = blink ? 1 : Math.min(0.85, 0.22 + u.night * 0.5 + u.tunnel * 0.5);
+      this.peakGlow = Math.max(this.peakGlow, this.haloMat.opacity);
+      const size = blink ? 2.6 : 1.1;
+      for (const h of this.halos) h.scale.setScalar(size);
+    }
   }
 
   /** Per-frame animation after the cars are placed (pantographs, wheels, smoke...). */
@@ -381,18 +488,10 @@ export abstract class TrainBase {
   }
 
   /** World position where a pantograph touches the contact wire (the front of a steam train). */
-  contactPoint(index: number, route: Route, sFront: number, out = new Vector3()): Vector3 {
+  contactPoint(index: number, track: TrainTrack, sFront: number, out = new Vector3()): Vector3 {
     const all = this.pantographS(sFront);
     if (!all.length) return out.copy(this.front.position);
-    const sp = all[index % all.length]!;
-    const { piece, local } = route.locate(sp);
-    piece.path.pointAt(local, out);
-    const h = piece.path.headingAt(local);
-    const lat = staggerAt(piece.path.length, local);
-    out.x += -Math.sin(h) * lat;
-    out.z += Math.cos(h) * lat;
-    out.y += contactY(piece, local);
-    return out;
+    return track.wireAt(all[index % all.length]!, out);
   }
 
   /** Route distances of the doorways' centres, front to back (none on cars without passenger doors). */
@@ -456,8 +555,8 @@ export abstract class TrainBase {
 export class TrainModel extends TrainBase {
   readonly electric = true;
 
-  constructor(set: MetroSet) {
-    super(set);
+  constructor(set: MetroSet, look: TrainLook = {}) {
+    super(set, look);
     const doorSpec: DoorSpec = {
       leafW: LEAF_W,
       leafH: LEAF_H,
@@ -536,6 +635,7 @@ export class TrainModel extends TrainBase {
         if (last && !first) lights.box(0.08, 0.16, 0.3, 0xffffff, { x: -CAR_LENGTH / 2 - 0.42, y: 0.98, z });
       }
       if (lights.size) g.add(new Mesh(lights.build()!, first ? this.headMat : this.tailMat));
+      if (first) for (const z of [-0.78, 0.78]) this.addHalo(g, CAR_LENGTH / 2 + 0.6, 0.98, z);
 
       const doors = this.makeDoors(doorSpec, set.doors, DOOR_X.length);
       g.add(doors);
@@ -556,15 +656,13 @@ export class TrainModel extends TrainBase {
       const car = this.cars[i]!;
       if (!car.pantograph) continue;
       const sc = u.sFront - CAR_LENGTH / 2 - i * (CAR_LENGTH + CAR_GAP);
-      this.updatePantograph(car, car.pantograph, u.route, sc);
+      this.updatePantograph(car, car.pantograph, u.track, sc);
     }
   }
 
-  private updatePantograph(car: CarView, p: Pantograph, route: Route, sCarCentre: number): void {
-    const sp = sCarCentre + p.localX + 0.2;
-    const { piece, local } = route.locate(sp);
-    const wire = piece.path.pointAt(local, tW);
-    wire.y += contactY(piece, local) - 0.035;
+  private updatePantograph(car: CarView, p: Pantograph, track: TrainTrack, sCarCentre: number): void {
+    const wire = track.wireAt(sCarCentre + p.localX + 0.2, tW);
+    wire.y -= 0.035;
     car.group.worldToLocal(wire);
     p.setHeight(wire.y - p.group.position.y);
   }

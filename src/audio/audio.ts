@@ -42,6 +42,11 @@ export interface HornPlan {
   duration: number;
 }
 
+/** Whose horn: our train's, or a train's coming the other way. */
+export type HornSource = 'own' | 'other';
+/** A train coming the other way sounds a little further off than ours. */
+const OTHER_HORN_GAIN = 0.75;
+
 /** Level of the recorded English words (clips are already evened out). */
 const VOICE_GAIN = 1;
 const HORN_RELEASE = 0.12;
@@ -77,8 +82,10 @@ export class AudioEngine {
   private volume = 0.8;
   private nextBird = 2;
   private clackAcc = 0;
-  /** The horn or whistle that is sounding now (a new one cuts it short). */
-  private hornBus: GainNode | null = null;
+  /** The horn or whistle sounding now, ours and a passing train's (a new one cuts its own short). */
+  private readonly hornBus: Record<HornSource, GainNode | null> = { own: null, other: null };
+  /** Horns and whistles actually played (sound on), ours and those of trains coming the other way. */
+  readonly hornsPlayed: Record<HornSource, number> = { own: 0, other: 0 };
   /** End of the longest tone or noise started since it was reset (seconds from now). */
   private span = 0;
 
@@ -244,16 +251,18 @@ export class AudioEngine {
   }
 
   /**
-   * The train's own horn or whistle. A new press cuts the previous sound short
-   * instead of piling up. Returns how long it sounds (seconds).
+   * A train's horn or whistle: ours, or that of a train coming the other way
+   * (a little softer, and on its own channel so the two can answer each other).
+   * A new one cuts the previous one from the same source short instead of
+   * piling up. Returns how long it sounds (seconds).
    */
-  playHorn(h: HornSound): number {
+  playHorn(h: HornSound, source: HornSource = 'own'): number {
     const plan = hornPlan(h);
     const dest = this.out();
     if (!dest || !this.ctx || !this.noise) return plan.duration;
     const ctx = this.ctx;
     const now = ctx.currentTime;
-    const old = this.hornBus;
+    const old = this.hornBus[source];
     if (old) {
       old.gain.cancelScheduledValues(now);
       old.gain.setValueAtTime(old.gain.value, now);
@@ -261,8 +270,10 @@ export class AudioEngine {
       setTimeout(() => old.disconnect(), 150);
     }
     const bus = ctx.createGain();
+    bus.gain.value = source === 'own' ? 1 : OTHER_HORN_GAIN;
     bus.connect(dest);
-    this.hornBus = bus;
+    this.hornBus[source] = bus;
+    if (this.ready) this.hornsPlayed[source]++;
     let input: AudioNode = bus;
     if (h.kind === 'horn') {
       // Brassy honk: soften the top and lift the middle like a horn's bell.

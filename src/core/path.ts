@@ -1,4 +1,5 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
+import { SECOND_LAT } from './doubleTrack';
 import type { Vec3 } from './math';
 import type { IndexRange, PieceSpec } from './trackPlan';
 
@@ -11,6 +12,16 @@ export interface Range {
   s1: number;
 }
 
+export interface PathOptions {
+  /**
+   * The points already are a dense polyline (for example the second track,
+   * offset from ours): use them as they are instead of a curve through them.
+   */
+  dense?: boolean;
+  /** One value per point, interpolated along the path (see `baseS`). */
+  tags?: readonly number[];
+}
+
 /**
  * Smooth centripetal Catmull-Rom path through the control points of a piece,
  * resampled at a fixed arc-length step so lookups by distance are O(1).
@@ -20,29 +31,39 @@ export class PiecePath {
   private readonly xs: Float32Array;
   private readonly ys: Float32Array;
   private readonly zs: Float32Array;
+  /** For an offset path: the arc length on the path it was offset from, per sample. */
+  private readonly base: Float32Array | null;
   private readonly n: number;
   /** Arc length at each control point. */
   readonly controlS: number[];
 
-  constructor(points: readonly Vec3[]) {
-    const curve = new CatmullRomCurve3(
-      points.map((p) => new Vector3(p.x, p.y, p.z)),
-      false,
-      'centripetal',
-    );
-    const segs = points.length - 1;
-    const fineN = segs * FINE_PER_SEGMENT;
-    const fine: Vector3[] = [];
+  constructor(points: readonly Vec3[], opts: PathOptions = {}) {
+    let fine: Vector3[];
+    if (opts.dense) fine = points.map((p) => new Vector3(p.x, p.y, p.z));
+    else {
+      const curve = new CatmullRomCurve3(
+        points.map((p) => new Vector3(p.x, p.y, p.z)),
+        false,
+        'centripetal',
+      );
+      const fineCount = (points.length - 1) * FINE_PER_SEGMENT;
+      fine = [];
+      for (let i = 0; i <= fineCount; i++) fine.push(curve.getPoint(i / fineCount));
+    }
+    const fineN = fine.length - 1;
     const fineS: number[] = [0];
-    for (let i = 0; i <= fineN; i++) fine.push(curve.getPoint(i / fineN));
     for (let i = 1; i <= fineN; i++) fineS.push(fineS[i - 1]! + fine[i]!.distanceTo(fine[i - 1]!));
     this.length = fineS[fineN]!;
-    this.controlS = Array.from({ length: points.length }, (_, i) => fineS[i * FINE_PER_SEGMENT]!);
+    this.controlS = opts.dense
+      ? [0, this.length]
+      : Array.from({ length: points.length }, (_, i) => fineS[i * FINE_PER_SEGMENT]!);
 
     this.n = Math.max(2, Math.ceil(this.length / DS) + 1);
     this.xs = new Float32Array(this.n);
     this.ys = new Float32Array(this.n);
     this.zs = new Float32Array(this.n);
+    const tags = opts.tags;
+    this.base = tags ? new Float32Array(this.n) : null;
     let j = 0;
     for (let k = 0; k < this.n; k++) {
       const s = Math.min(this.length, (k * this.length) / (this.n - 1));
@@ -54,7 +75,35 @@ export class PiecePath {
       this.xs[k] = a.x + (b.x - a.x) * t;
       this.ys[k] = a.y + (b.y - a.y) * t;
       this.zs[k] = a.z + (b.z - a.z) * t;
+      if (tags && this.base) this.base[k] = tags[j]! + (tags[j + 1]! - tags[j]!) * t;
     }
+  }
+
+  /**
+   * The parallel path `lateral` metres to the right (negative: left), with
+   * its own arc length; heights follow this path. Used for the second track.
+   */
+  offset(lateral: number): PiecePath {
+    const pts: Vec3[] = [];
+    const tags: number[] = [];
+    for (let k = 0; k < this.n; k++) {
+      const s = Math.min(this.length, (k * this.length) / (this.n - 1));
+      const h = this.headingAt(s);
+      pts.push({
+        x: this.xs[k]! - Math.sin(h) * lateral,
+        y: this.ys[k]!,
+        z: this.zs[k]! + Math.cos(h) * lateral,
+      });
+      tags.push(s);
+    }
+    return new PiecePath(pts, { dense: true, tags });
+  }
+
+  /** For a path made by `offset`: the arc length on the original path beside `s` (else `s`). */
+  baseS(s: number): number {
+    if (!this.base) return s;
+    const [i, t] = this.locate(s);
+    return this.base[i]! + (this.base[i + 1]! - this.base[i]!) * t;
   }
 
   private locate(s: number): [number, number] {
@@ -142,6 +191,11 @@ export class PiecePath {
 export interface Piece {
   spec: PieceSpec;
   path: PiecePath;
+  /**
+   * The second track beside ours (see doubleTrack.ts), where trains come the
+   * other way. Its arc length is its own; `path2.baseS` maps it to ours.
+   */
+  path2: PiecePath;
   /** Route distance where this piece starts. */
   s0: number;
   bridge?: Range;
@@ -155,7 +209,7 @@ export interface Piece {
 export function makePiece(spec: PieceSpec, s0: number): Piece {
   const path = new PiecePath(spec.points);
   const f = spec.features;
-  const piece: Piece = { spec, path, s0 };
+  const piece: Piece = { spec, path, path2: path.offset(SECOND_LAT), s0 };
   if (f.bridge) piece.bridge = path.range(f.bridge);
   if (f.viaduct) piece.viaduct = path.range(f.viaduct);
   if (f.tunnel) piece.tunnel = path.range(f.tunnel);

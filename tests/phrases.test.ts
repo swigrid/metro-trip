@@ -6,8 +6,11 @@ import { CAM_MODES } from '../src/render/cameraRig';
 import type { TapKind } from '../src/render/tappables';
 import { TRAIN_SETS } from '../src/render/trainSets';
 
-/** Every kind of tappable thing (kept in step with TapKind by the type check below). */
-/** Every tappable thing except the train, which answers with its horn and no word. */
+/**
+ * Every tappable thing (kept in step with TapKind by the type check below)
+ * except the trains: ours answers with its horn and no word, one coming the
+ * other way with its horn and its name (the train phrases).
+ */
 const TAP_KINDS = [
   'cow',
   'duck',
@@ -39,7 +42,7 @@ const TAP_KINDS = [
   'cloud',
 ] as const satisfies readonly TapKind[];
 // Fails to compile when a new TapKind is not listed above.
-type Missing = Exclude<TapKind, 'train' | (typeof TAP_KINDS)[number]>;
+type Missing = Exclude<TapKind, 'train' | 'oncoming' | (typeof TAP_KINDS)[number]>;
 const allListed: [Missing] extends [never] ? true : Missing = true;
 
 /** Plain English: letters, spaces and a little punctuation, no Slovak diacritics. */

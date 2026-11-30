@@ -1,5 +1,6 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { PLATFORM_SIDE, SECOND_LAT } from '../src/core/doubleTrack';
 import { inRange } from '../src/core/path';
 import { Route } from '../src/core/route';
 import { ENABLED_WORLDS } from '../src/core/worlds';
@@ -366,10 +367,13 @@ function stations(seed: number, train: TrainBase, visit: (inp: RigInput, d: Door
     const sFront = stop.s + L / 2;
     if (sFront > s + 60) continue;
     seen = stop.pieceId;
-    const piece = route.allPieces().find((p) => p.spec.id === stop.pieceId)!;
-    // The platform is on the side away from the poles (as buildStation puts it).
-    const side = (-piece.spec.poleSide || 1) as 1 | -1;
-    const doors: DoorFocus = { side, s: train.doorS(sFront), mid: sFront - L / 2, ...train.doorFrame };
+    // The platform is on the side away from the second track (as buildStation puts it).
+    const doors: DoorFocus = {
+      side: PLATFORM_SIDE,
+      s: train.doorS(sFront),
+      mid: sFront - L / 2,
+      ...train.doorFrame,
+    };
     const inp: RigInput = {
       route,
       sFront,
@@ -435,6 +439,9 @@ describe('close-up of the doors at a station', () => {
               expect(lateral * d.side).toBeGreaterThan(9);
               expect(lateral * d.side).toBeLessThan(15.5);
               expect(shot.eye.y - base.y).toBeLessThan(4.6);
+              // The second track lies on the far side of our train: a train coming the other
+              // way passes behind ours and never between the camera and the doors.
+              expect(Math.sign(SECOND_LAT)).toBe(-Math.sign(lateral));
             }
           });
         expect(checked).toBeGreaterThan(20);
