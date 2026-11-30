@@ -14,7 +14,8 @@ import type { Rng } from '../core/rng';
 import type { WorldId } from '../core/types';
 import type { Fx } from './fx';
 import type { GeoBuilder } from './kit';
-import { MAT } from './materials';
+import { MAT, paintWater } from './materials';
+import { WORLDS } from '../core/worlds';
 import * as P from './props';
 import { sweep } from './sweep';
 import type { TapKind, TapOptions, TapRegistry, Tappable } from './tappables';
@@ -80,22 +81,27 @@ export function findSpot(
   return null;
 }
 
-function scatter(
+/** Up to `n` things on free spots beside the track, a few per step. */
+function* scatter(
   ctx: DecorCtx,
   n: number,
   minD: number,
   maxD: number,
   clearance: number,
   fn: (s: Spot) => void,
-): void {
+): Steps {
   for (let i = 0; i < n; i++) {
     const s = findSpot(ctx, minD, maxD, clearance);
     if (s) {
       fn(s);
       ctx.block(s.x, s.z, clearance * 0.6);
     }
+    if (i % SCATTER_SLICE === SCATTER_SLICE - 1) yield;
   }
 }
+
+/** Things placed by `scatter` in one step. */
+const SCATTER_SLICE = 2;
 
 function addTap(
   ctx: DecorCtx,
@@ -143,7 +149,9 @@ function waterSide(
           [-a, y],
           [-c, y],
         ];
-  ctx.group.add(waterMesh(sweep(piece.path, strip(near, 320, 0.07), { step: 4, flat: true })));
+  ctx.group.add(
+    waterMesh(sweep(piece.path, strip(near, 320, 0.07), { step: 4, flat: true }), piece.spec.world),
+  );
   if (shore)
     b.triangles(
       sweep(piece.path, strip(3.2, near + shore.width, shore.y), { step: 4, flat: true }),
@@ -182,10 +190,11 @@ function birdsCircling(ctx: DecorCtx, n: number, height: number, kind: 'seagull'
 
 // ---------- worlds ----------
 
-function meadow(ctx: DecorCtx): void {
+function* meadow(ctx: DecorCtx): Steps {
   const { rng, b, piece } = ctx;
   const greens = [0x3f9a4a, 0x2f8a3e, 0x55b25c, 0x4a9e3f];
-  scatter(ctx, 2, 9, 30, 2.5, (s) =>
+  yield;
+  yield* scatter(ctx, 2, 9, 30, 2.5, (s) =>
     addTap(
       ctx,
       P.makeObject((bb) => P.cow(bb)),
@@ -195,7 +204,8 @@ function meadow(ctx: DecorCtx): void {
       rng.next() * 6,
     ),
   );
-  scatter(ctx, 3, 8, 26, 2, (s) =>
+  yield;
+  yield* scatter(ctx, 3, 8, 26, 2, (s) =>
     addTap(
       ctx,
       P.makeObject((bb) => P.sheep(bb)),
@@ -205,11 +215,15 @@ function meadow(ctx: DecorCtx): void {
       rng.next() * 6,
     ),
   );
-  scatter(ctx, 24, 7, 48, 2, (s) =>
+  yield;
+  yield* scatter(ctx, 24, 7, 48, 2, (s) =>
     P.placed(b, { x: s.x, z: s.z, s: rng.range(0.8, 1.4) }, (bb) => P.broadTree(bb, rng, rng.pick(greens))),
   );
-  scatter(ctx, 10, 5, 25, 1.2, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.flowers(bb, rng)));
-  scatter(ctx, 6, 6, 30, 1, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.bush(bb, rng, 0x4f9a3f)));
+  yield;
+  yield* scatter(ctx, 10, 5, 25, 1.2, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.flowers(bb, rng)));
+  yield;
+  yield* scatter(ctx, 6, 6, 30, 1, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.bush(bb, rng, 0x4f9a3f)));
+  yield;
   if (rng.chance(0.55)) {
     const s = findSpot(ctx, 22, 40, 6);
     if (s) {
@@ -217,6 +231,7 @@ function meadow(ctx: DecorCtx): void {
       ctx.block(s.x, s.z, 6);
     }
   }
+  yield;
   if (rng.chance(0.6)) {
     const s = findSpot(ctx, 18, 36, 5);
     if (s) {
@@ -233,6 +248,7 @@ function meadow(ctx: DecorCtx): void {
       });
     }
   }
+  yield;
   if (rng.chance(0.7)) {
     const s = findSpot(ctx, 20, 45, 4);
     if (s) {
@@ -253,8 +269,11 @@ function meadow(ctx: DecorCtx): void {
       });
     }
   }
+  yield;
   const fs = rng.range(20, piece.path.length - 40);
+  yield;
   const side = rng.sign();
+  yield;
   for (let k = 0; k < 4; k++) {
     const sp = spotAt(piece, fs + k * 6, side * 7.5);
     if (!ctx.clear(sp.x, sp.z, 3)) continue;
@@ -283,18 +302,24 @@ function riverDucks(ctx: DecorCtx, x: number, z: number, heading: number): void 
   }
 }
 
-function mountains(ctx: DecorCtx): void {
+function* mountains(ctx: DecorCtx): Steps {
   const { rng, b, piece } = ctx;
-  scatter(ctx, 28, 6.5, 45, 2, (s) =>
+  yield* scatter(ctx, 28, 6.5, 45, 2, (s) =>
     P.placed(b, { x: s.x, z: s.z, s: rng.range(0.8, 1.5) }, (bb) =>
       P.firTree(bb, rng, rng.pick([0x2f7a3e, 0x2a6b3a, 0x357f45]), true),
     ),
   );
-  scatter(ctx, 4, 55, 95, 12, (s) =>
+  yield;
+  yield* scatter(ctx, 4, 55, 95, 12, (s) =>
     P.placed(b, { x: s.x, z: s.z }, (bb) => P.mountain(bb, rng, 0x8a9aa8, 0xf7fafc)),
   );
-  scatter(ctx, 8, 6, 30, 1.5, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.rock(bb, rng, 0x9aa3ad)));
+  yield;
+  yield* scatter(ctx, 8, 6, 30, 1.5, (s) =>
+    P.placed(b, { x: s.x, z: s.z }, (bb) => P.rock(bb, rng, 0x9aa3ad)),
+  );
+  yield;
   const sm = findSpot(ctx, 7, 12, 2, undefined, [10, Math.min(60, piece.path.length * 0.3)]);
+  yield;
   if (sm)
     addTap(
       ctx,
@@ -316,7 +341,8 @@ function mountains(ctx: DecorCtx): void {
         ch.face,
       );
   }
-  scatter(ctx, 2, 10, 28, 2, (s) =>
+  yield;
+  yield* scatter(ctx, 2, 10, 28, 2, (s) =>
     addTap(
       ctx,
       P.makeObject((bb) => P.deer(bb)),
@@ -328,19 +354,23 @@ function mountains(ctx: DecorCtx): void {
   );
 }
 
-function sea(ctx: DecorCtx): void {
+function* sea(ctx: DecorCtx): Steps {
   const { rng, b, piece, side } = ctx;
   const L = piece.path.length;
+  yield;
   waterSide(ctx, 15, { color: 0xf0dcaa, width: 2, y: 0.04 });
+  yield;
   for (let i = 0; i < 14; i++) {
     const s = findSpot(ctx, 6, 30, 2.4, -side as 1 | -1);
     if (s)
       P.placed(b, { x: s.x, z: s.z, ry: rng.next() * 6, s: rng.range(0.9, 1.25) }, (bb) => P.palm(bb, rng));
   }
+  yield;
   for (let i = 0; i < 4; i++) {
     const s = findSpot(ctx, 6, 12, 1.5, side);
     if (s) P.placed(b, { x: s.x, z: s.z, ry: rng.next() * 6 }, (bb) => P.beachUmbrella(bb, rng));
   }
+  yield;
   for (let i = 0; i < 2; i++) {
     const s = findSpot(ctx, 7, 12, 1, side);
     if (s)
@@ -353,6 +383,7 @@ function sea(ctx: DecorCtx): void {
         rng.next() * 6,
       );
   }
+  yield;
   for (let k = 0; k < 3; k++) {
     const s = spotAt(piece, L * (0.2 + k * 0.3), side * (26 + k * 9));
     const phase = rng.next() * 6;
@@ -372,8 +403,11 @@ function sea(ctx: DecorCtx): void {
       rng.next() * 6,
     );
   }
+  yield;
   birdsCircling(ctx, 2, 12, 'seagull');
+  yield;
   const lhSpot = spotAt(piece, L * 0.78, side * 16.5);
+  yield;
   if (ctx.clear(lhSpot.x, lhSpot.z, 4)) {
     const lh = P.makeObject((bb, gl) => P.lighthouseBody(bb, gl));
     const beam = new Mesh(lighthouseBeamGeo(), lighthouseBeamMat(ctx));
@@ -391,10 +425,12 @@ function sea(ctx: DecorCtx): void {
   }
 }
 
-function city(ctx: DecorCtx): void {
+function* city(ctx: DecorCtx): Steps {
   const { rng, b, glow, piece } = ctx;
   const L = piece.path.length;
+  yield;
   const roadSide = rng.sign();
+  yield;
   const road: [number, number][] =
     roadSide > 0
       ? [
@@ -406,17 +442,21 @@ function city(ctx: DecorCtx): void {
           [-16, 0.03],
         ];
   b.triangles(sweep(piece.path, road, { step: 3, flat: true }), 0x23262d);
+  yield;
   for (let s = 4; s < L - 4; s += 9) {
     const sp = spotAt(piece, s, roadSide * 12.5);
     if (ctx.clear(sp.x, sp.z, 3))
       b.box(3, 0.02, 0.25, 0xf2f0dc, { x: sp.x, y: 0.05, z: sp.z, ry: -piece.path.headingAt(s) });
   }
+  yield;
   for (let s = 6; s < L - 4; s += 18) {
     const sp = spotAt(piece, s, roadSide * 8.2);
     if (ctx.clear(sp.x, sp.z, 2.5))
       P.placed(b, { x: sp.x, z: sp.z, ry: sp.face + Math.PI / 2 }, (bb) => P.streetLamp(bb, glow));
   }
+  yield;
   const carCols = [0xd8342b, 0x2e86de, 0xffd23f, 0xf7f9fb, 0x2ea84f];
+  yield;
   for (let k = 0; k < 3; k++) {
     const s0 = rng.range(15, L - 15);
     const lane = k % 2 ? 11 : 14;
@@ -448,7 +488,8 @@ function city(ctx: DecorCtx): void {
       -piece.path.headingAt(s0) + (dir < 0 ? Math.PI : 0),
     );
   }
-  scatter(ctx, 20, 18, 50, 5, (s) => {
+  yield;
+  yield* scatter(ctx, 20, 18, 50, 5, (s) => {
     const w = rng.range(5, 9);
     const d = rng.range(5, 9);
     const h = rng.range(8, 26);
@@ -462,7 +503,9 @@ function city(ctx: DecorCtx): void {
       },
     });
   });
+  yield;
   const fw = findSpot(ctx, 7, 12, 2);
+  yield;
   if (fw) {
     addTap(
       ctx,
@@ -477,14 +520,17 @@ function city(ctx: DecorCtx): void {
   }
 }
 
-function desert(ctx: DecorCtx): void {
+function* desert(ctx: DecorCtx): Steps {
   const { rng, b, piece } = ctx;
   const sands = [0xe6c07f, 0xd9b06a, 0xedc98c];
-  scatter(ctx, 10, 14, 70, 8, (s) =>
+  yield;
+  yield* scatter(ctx, 10, 14, 70, 8, (s) =>
     P.placed(b, { x: s.x, z: s.z }, (bb) => P.dune(bb, rng, rng.pick(sands))),
   );
-  scatter(ctx, 3, 45, 90, 10, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.mesa(bb, rng)));
-  scatter(ctx, 7, 6, 30, 1.6, (s) =>
+  yield;
+  yield* scatter(ctx, 3, 45, 90, 10, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.mesa(bb, rng)));
+  yield;
+  yield* scatter(ctx, 7, 6, 30, 1.6, (s) =>
     addTap(
       ctx,
       P.makeObject((bb) => P.cactus(bb, rng)),
@@ -494,9 +540,14 @@ function desert(ctx: DecorCtx): void {
       rng.next() * 6,
     ),
   );
-  scatter(ctx, 8, 6, 35, 1.2, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.rock(bb, rng, 0xc0703f)));
+  yield;
+  yield* scatter(ctx, 8, 6, 35, 1.2, (s) =>
+    P.placed(b, { x: s.x, z: s.z }, (bb) => P.rock(bb, rng, 0xc0703f)),
+  );
+  yield;
   // A caravan of camels walking slowly beside the line.
   const cs = findSpot(ctx, 12, 20, 6);
+  yield;
   if (cs) {
     const n = rng.int(2, 3);
     for (let i = 0; i < n; i++) {
@@ -524,6 +575,7 @@ function desert(ctx: DecorCtx): void {
       );
     }
   }
+  yield;
   if (rng.chance(0.75)) {
     const s = findSpot(ctx, 40, 70, 16);
     if (s)
@@ -536,6 +588,7 @@ function desert(ctx: DecorCtx): void {
         0,
       );
   }
+  yield;
   if (rng.chance(0.5)) {
     const s = findSpot(ctx, 18, 30, 7);
     if (s) {
@@ -551,16 +604,19 @@ function desert(ctx: DecorCtx): void {
   }
 }
 
-function jungle(ctx: DecorCtx): void {
+function* jungle(ctx: DecorCtx): Steps {
   const { rng, b } = ctx;
-  scatter(ctx, 30, 7, 48, 2.5, (s) =>
+  yield* scatter(ctx, 30, 7, 48, 2.5, (s) =>
     P.placed(b, { x: s.x, z: s.z, s: rng.range(0.8, 1.3) }, (bb) => P.jungleTree(bb, rng)),
   );
-  scatter(ctx, 18, 5, 26, 1, (s) =>
+  yield;
+  yield* scatter(ctx, 18, 5, 26, 1, (s) =>
     P.placed(b, { x: s.x, z: s.z, s: rng.range(0.8, 1.5) }, (bb) => P.fern(bb, rng)),
   );
-  scatter(ctx, 8, 5, 22, 1, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.bush(bb, rng, 0x2f7a35)));
-  scatter(ctx, 3, 7, 20, 1.5, (s) =>
+  yield;
+  yield* scatter(ctx, 8, 5, 22, 1, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.bush(bb, rng, 0x2f7a35)));
+  yield;
+  yield* scatter(ctx, 3, 7, 20, 1.5, (s) =>
     addTap(
       ctx,
       P.makeObject((bb) => P.monkey(bb)),
@@ -570,33 +626,42 @@ function jungle(ctx: DecorCtx): void {
       s.face,
     ),
   );
+  yield;
   birdsCircling(ctx, 3, 9, 'parrot');
-  scatter(ctx, 4, 6, 20, 1, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.mushroom(bb, rng)));
+  yield;
+  yield* scatter(ctx, 4, 6, 20, 1, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.mushroom(bb, rng)));
 }
 
-function harbor(ctx: DecorCtx): void {
+function* harbor(ctx: DecorCtx): Steps {
   const { rng, b, piece, side } = ctx;
   const L = piece.path.length;
+  yield;
   waterSide(ctx, 14, { color: 0x9aa1a8, width: 1, y: 0.35 });
+  yield;
   // Quay edge with bollards.
   for (let s = 6; s < L - 4; s += 12) {
     const sp = spotAt(piece, s, side * 13.6);
     if (ctx.clear(sp.x, sp.z, 0.5)) P.placed(b, { x: sp.x, z: sp.z, y: 0.35 }, (bb) => P.bollard(bb));
   }
+  yield;
   const cols = [0xd8342b, 0x2e86de, 0xffd23f, 0x2ea84f, 0xf39c12, 0x8e44ad, 0x16a085];
-  scatter(ctx, 10, 9, 34, 4.5, (s) => {
+  yield;
+  yield* scatter(ctx, 10, 9, 34, 4.5, (s) => {
     const n = rng.int(1, 3);
     P.placed(b, { x: s.x, z: s.z, ry: -piece.path.headingAt(s.s) }, (bb) => {
       for (let i = 0; i < n; i++) P.container(bb, rng.pick(cols), { y: i * 2.55 });
     });
   });
-  scatter(ctx, 2, 22, 40, 10, (s) =>
+  yield;
+  yield* scatter(ctx, 2, 22, 40, 10, (s) =>
     P.placed(b, { x: s.x, z: s.z, ry: s.face }, (bb) =>
       P.warehouse(bb, rng.pick([0x8f9aa6, 0xb5442f, 0x5b6a85])),
     ),
   );
+  yield;
   // Gantry crane at the quay: tap and the spreader runs out over the water.
   const cs = spotAt(piece, L * 0.45, side * 10.5);
+  yield;
   if (ctx.clear(cs.x, cs.z, 3)) {
     const crane = P.makeObject((bb) => P.gantryCrane(bb));
     const spreader = P.makeObject((bb) => {
@@ -623,8 +688,10 @@ function harbor(ctx: DecorCtx): void {
       -piece.path.headingAt(L * 0.45) + (side > 0 ? 0 : Math.PI),
     );
   }
+  yield;
   // Ship moored further out and a tug that potters about.
   const shp = spotAt(piece, L * 0.7, side * 34);
+  yield;
   addTap(
     ctx,
     P.makeObject((bb) => P.ship(bb, rng)),
@@ -633,8 +700,11 @@ function harbor(ctx: DecorCtx): void {
     { radius: 14, duration: 2 },
     -piece.path.headingAt(L * 0.7),
   );
+  yield;
   const tg = spotAt(piece, L * 0.25, side * 24);
+  yield;
   const phase = rng.next() * 6;
+  yield;
   addTap(
     ctx,
     P.makeObject((bb) => P.tug(bb)),
@@ -650,23 +720,29 @@ function harbor(ctx: DecorCtx): void {
       },
     },
   );
+  yield;
   birdsCircling(ctx, 3, 14, 'seagull');
 }
 
-function rainbow(ctx: DecorCtx): void {
+function* rainbow(ctx: DecorCtx): Steps {
   const { rng, b, piece } = ctx;
   const greens = [0x5f9e45, 0x6aa84f, 0x4f8f3f];
-  scatter(ctx, 8, 30, 80, 10, (s) =>
+  yield;
+  yield* scatter(ctx, 8, 30, 80, 10, (s) =>
     P.placed(b, { x: s.x, z: s.z }, (bb) => P.hillMound(bb, rng, rng.pick(greens))),
   );
-  scatter(ctx, 18, 7, 45, 2, (s) =>
+  yield;
+  yield* scatter(ctx, 18, 7, 45, 2, (s) =>
     P.placed(b, { x: s.x, z: s.z, s: rng.range(0.8, 1.3) }, (bb) =>
       P.broadTree(bb, rng, rng.pick([0x3f8f45, 0x2f7a3e])),
     ),
   );
-  scatter(ctx, 10, 5, 28, 1.5, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.puddle(bb, rng)));
-  scatter(ctx, 8, 5, 25, 1, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.mushroom(bb, rng)));
-  scatter(ctx, 3, 6, 18, 1, (s) =>
+  yield;
+  yield* scatter(ctx, 10, 5, 28, 1.5, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.puddle(bb, rng)));
+  yield;
+  yield* scatter(ctx, 8, 5, 25, 1, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.mushroom(bb, rng)));
+  yield;
+  yield* scatter(ctx, 3, 6, 18, 1, (s) =>
     addTap(
       ctx,
       P.makeObject((bb) => P.frog(bb)),
@@ -676,7 +752,8 @@ function rainbow(ctx: DecorCtx): void {
       rng.next() * 6,
     ),
   );
-  scatter(ctx, 3, 7, 18, 1.5, (s) =>
+  yield;
+  yield* scatter(ctx, 3, 7, 18, 1.5, (s) =>
     addTap(
       ctx,
       P.makeObject((bb) => P.umbrellaPerson(bb, rng)),
@@ -686,6 +763,7 @@ function rainbow(ctx: DecorCtx): void {
       s.face,
     ),
   );
+  yield;
   // Low clouds you can tap.
   for (let i = 0; i < 2; i++) {
     const s = spotAt(piece, rng.range(20, piece.path.length - 20), rng.sign() * rng.range(14, 30));
@@ -706,7 +784,10 @@ function rainbow(ctx: DecorCtx): void {
   }
 }
 
-const DECOR: Record<WorldId, (ctx: DecorCtx) => void> = {
+/** Scenery is built in small slices, so a new piece never holds up a frame (see PieceView.step). */
+export type Steps = Generator<void, void, void>;
+
+const DECOR: Record<WorldId, (ctx: DecorCtx) => Steps> = {
   meadow,
   mountains,
   sea,
@@ -717,17 +798,19 @@ const DECOR: Record<WorldId, (ctx: DecorCtx) => void> = {
   rainbow,
 };
 
-export function decorate(ctx: DecorCtx): void {
-  DECOR[ctx.piece.spec.world](ctx);
+/** The scenery of the piece's world, one slice per step. */
+export function* decorate(ctx: DecorCtx): Steps {
+  yield* DECOR[ctx.piece.spec.world](ctx);
 }
 
 export { riverDucks };
 
 // ---------- helpers ----------
 
-function waterMesh(positions: number[]): Mesh {
+function waterMesh(positions: number[], world: WorldId): Mesh {
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(positions, 3));
+  paintWater(g, WORLDS[world].env.water);
   g.computeVertexNormals();
   g.computeBoundingSphere();
   const m = new Mesh(g, MAT.water);
@@ -754,7 +837,14 @@ function lighthouseBeamGeo(): BufferGeometry {
   return beamGeo;
 }
 function lighthouseBeamMat(ctx: DecorCtx): MeshBasicMaterial {
-  const m = new MeshBasicMaterial({
+  const m = lighthouseBeamMaterial();
+  ctx.materials.push(m);
+  return m;
+}
+
+/** The lighthouse's light beam (each lighthouse has its own so it can flash on a tap). */
+export function lighthouseBeamMaterial(): MeshBasicMaterial {
+  return new MeshBasicMaterial({
     color: 0xfff3b0,
     vertexColors: true,
     transparent: true,
@@ -764,6 +854,4 @@ function lighthouseBeamMat(ctx: DecorCtx): MeshBasicMaterial {
     side: DoubleSide,
     fog: false,
   });
-  ctx.materials.push(m);
-  return m;
 }

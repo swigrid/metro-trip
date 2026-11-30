@@ -2,6 +2,7 @@ import type { PerspectiveCamera } from 'three';
 import { Vector3 } from 'three';
 import type { Piece } from '../core/path';
 import type { Route } from '../core/route';
+import { wrapAngle } from '../core/math';
 import { fitShot, NO_HUD, type ScreenFrame, type Shot } from './framing';
 
 export type CamMode = 'chase' | 'side' | 'cab' | 'bird';
@@ -13,6 +14,10 @@ export interface RigInput {
   /** Route distance of the front of the train. */
   sFront: number;
   trainLength: number;
+  /**
+   * Tunnel shots: the train is in a tunnel, is about to enter one, or the
+   * camera behind it has not left it yet. Switching glides (see `update`).
+   */
   inTunnel: boolean;
   /** World position of the first car. */
   front: Vector3;
@@ -66,10 +71,74 @@ const LIMITS: Record<ShotMode, { fov: number; maxFov: number; maxHFov: number; d
  * middle of the platform falls between the doors instead of in front of one.
  */
 export const DOOR_CAM = { back: 0, out: 11, up: 3.4 };
-/** Seconds the camera takes to glide to the doors and back. */
+/** Seconds the camera takes to glide to the doors and back (the shortest glide). */
 export const GLIDE_S = 1.8;
+/** A longer glide (into a tunnel, out to a view that backs away from the buttons) averages at most this (m/s). */
+const GLIDE_PACE = 15;
+/**
+ * When the spot a glide heads for jumps by more than this in one frame (the
+ * junction buttons came or went), the glide starts afresh from where the
+ * camera is, instead of jumping along with it (metres).
+ */
+const GLIDE_RETARGET = 2;
 /** Extra height when the glide crosses over the train to the other side (metres). */
 const GLIDE_LIFT = 2.2;
+
+/**
+ * How the camera follows its ideal spot relative to the train: a critically
+ * damped spring, so it eases in as well as out (an exponential follow starts
+ * at full speed, which looks like a jolt when the shot changes, for example
+ * when the big junction buttons appear and the camera backs away from them),
+ * and never faster than `maxSpeed` (m/s). Inside a tunnel it follows closely,
+ * so it never drifts into the walls.
+ */
+export const FOLLOW = {
+  eye: { time: 0.34, maxSpeed: 30 },
+  look: { time: 0.22, maxSpeed: 45 },
+  tunnel: { time: 0.12, maxSpeed: Infinity },
+  /** Right after the child picks another view: there quickly (still eased in and out). */
+  picked: { time: 0.2, maxSpeed: Infinity },
+} as const;
+/** Seconds after the child picked a view during which the camera follows `FOLLOW.picked`. */
+const PICKED_S = 1.5;
+
+/**
+ * One step of a critically damped spring from `cur` towards `target`
+ * (Game Programming Gems 4, "Critically Damped Ease-In/Ease-Out Smoothing"),
+ * with the distance it may cover limited to `maxSpeed * time`. Updates `cur` and `vel`.
+ */
+export function smoothDamp(
+  cur: Vector3,
+  vel: Vector3,
+  target: Vector3,
+  time: number,
+  maxSpeed: number,
+  dt: number,
+): void {
+  if (dt <= 0) return;
+  const omega = 2 / time;
+  const x = omega * dt;
+  const decay = 1 / (1 + x + 0.48 * x * x + 0.235 * x * x * x);
+  const change = dampChange.copy(cur).sub(target);
+  const maxChange = maxSpeed * time;
+  if (change.length() > maxChange) change.setLength(maxChange);
+  const goal = dampGoal.copy(cur).sub(change);
+  const temp = dampTemp.copy(vel).addScaledVector(change, omega).multiplyScalar(dt);
+  vel.addScaledVector(temp, -omega).multiplyScalar(decay);
+  const next = dampNext.copy(change).add(temp).multiplyScalar(decay).add(goal);
+  // Never overshoot the target.
+  if (dampA.copy(target).sub(cur).dot(dampB.copy(next).sub(target)) > 0) {
+    next.copy(target);
+    vel.set(0, 0, 0);
+  }
+  cur.copy(next);
+}
+const dampChange = new Vector3();
+const dampGoal = new Vector3();
+const dampTemp = new Vector3();
+const dampNext = new Vector3();
+const dampA = new Vector3();
+const dampB = new Vector3();
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
 const clamp01 = (t: number) => Math.min(1, Math.max(0, t));
@@ -80,6 +149,14 @@ interface Glide {
   eye: Vector3;
   look: Vector3;
   fov: number;
+  /**
+   * How it moves sideways, decided on its first step and kept: a moving train
+   * keeps changing where the camera should end up, and switching the easing
+   * halfway would make the camera jump.
+   */
+  path?: { out: boolean; crossing: boolean; seconds: number; heading: number };
+  /** Take longer when the way is long (tunnels, the view backing off the buttons); the doors glide in `GLIDE_S`. */
+  paced: boolean;
 }
 /** In a tunnel the camera must not back into the walls. */
 const TUNNEL_DOLLY = 2.5;
@@ -101,9 +178,18 @@ export class CameraRig {
   screen: ScreenFrame = NO_HUD;
   private readonly offset = new Vector3(-30, 25, -30);
   private readonly lookOffset = new Vector3();
+  /** How fast the eye and the aim are moving relative to the train (m/s). */
+  private readonly offsetVel = new Vector3();
+  private readonly lookVel = new Vector3();
+  /** The ideal spot of the last frame (relative to the train). */
+  private readonly lastWant = new Vector3();
+  /** Seconds left of the quick follow after the child picked a view. */
+  private picked = 0;
   private snap = true;
   /** Showing the doors at a station. */
   private focused = false;
+  /** Showing the tunnel version of the view. */
+  private tunnel = false;
   /** Gliding to or from the doors (cab view follows the train exactly only once it is back). */
   private glide: Glide | null = null;
   /** Last ideal shot (debugging and tests). */
@@ -116,6 +202,7 @@ export class CameraRig {
   setMode(m: CamMode): void {
     if (m === this.mode) return;
     this.mode = m;
+    this.picked = PICKED_S;
     // Cab view is attached to the train; the others glide to their new spot. At a
     // station the doors stay in the picture and the new view comes after it.
     if (m === 'cab' && !this.focused && !this.glide) this.snap = true;
@@ -265,17 +352,15 @@ export class CameraRig {
 
   update(dt: number, inp: RigInput): void {
     const focus = !!inp.doors;
+    const tunnelChanged = inp.inTunnel !== this.tunnel;
+    this.tunnel = inp.inTunnel;
+    // Turn to the doors after stopping, and back to the picked view when leaving.
+    // Into a tunnel and out of it the camera glides too (the side view moves in
+    // behind the train before the portal), so it never swings round in a blink.
     if (focus !== this.focused) {
-      // Turn to the doors after stopping, and back to the picked view when leaving.
       this.focused = focus;
-      if (!this.snap)
-        this.glide = {
-          t: 0,
-          eye: this.offset.clone(),
-          look: this.lookOffset.clone(),
-          fov: this.camera.fov,
-        };
-    }
+      if (!this.snap) this.startGlide(false);
+    } else if (tunnelChanged && !focus && this.mode !== 'cab' && !this.snap) this.startGlide(true);
     const mode: ShotMode = focus ? 'doors' : this.mode;
     const ideal = this.shot(mode, inp);
     this.last = ideal;
@@ -284,6 +369,15 @@ export class CameraRig {
     const lead = inp.front;
     const wantOffset = ideal.eye.clone().sub(lead);
     const wantLook = ideal.look.clone().sub(lead);
+    this.picked = Math.max(0, this.picked - dt);
+    if (this.glide && this.lastWant.distanceTo(wantOffset) > GLIDE_RETARGET)
+      this.startGlide(this.glide.paced);
+    this.lastWant.copy(wantOffset);
+    if (this.snap || this.glide || mode === 'cab') {
+      // A glide brings its own easing; the follow starts afresh after it.
+      this.offsetVel.set(0, 0, 0);
+      this.lookVel.set(0, 0, 0);
+    }
     if (this.snap) {
       this.offset.copy(wantOffset);
       this.lookOffset.copy(wantLook);
@@ -299,8 +393,11 @@ export class CameraRig {
       this.offset.copy(wantOffset);
       this.lookOffset.copy(wantLook);
     } else {
-      this.offset.lerp(wantOffset, 1 - Math.pow(inp.inTunnel ? 0.0004 : 0.025, dt));
-      this.lookOffset.lerp(wantLook, 1 - Math.pow(0.004, dt));
+      const quick = this.picked > 0 ? FOLLOW.picked : inp.inTunnel ? FOLLOW.tunnel : null;
+      const eye = quick ?? FOLLOW.eye;
+      const look = quick ?? FOLLOW.look;
+      smoothDamp(this.offset, this.offsetVel, wantOffset, eye.time, eye.maxSpeed, dt);
+      smoothDamp(this.lookOffset, this.lookVel, wantLook, look.time, look.maxSpeed, dt);
     }
     this.camera.position.copy(lead).add(this.offset);
     this.camera.lookAt(tmp.copy(lead).add(this.lookOffset));
@@ -310,6 +407,17 @@ export class CameraRig {
     }
   }
 
+  /** Glide from where the camera is now to wherever the view wants it. */
+  private startGlide(paced: boolean): void {
+    this.glide = {
+      t: 0,
+      eye: this.offset.clone(),
+      look: this.lookOffset.clone(),
+      fov: this.camera.fov,
+      paced,
+    };
+  }
+
   /**
    * One step of the glide to the doors or back: eased in and out, so it starts
    * and ends gently. Sideways it moves first when stepping away from the train
@@ -317,15 +425,30 @@ export class CameraRig {
    * it rises over the roof when it has to cross to the other side.
    */
   private glideTo(dt: number, inp: RigInput, g: Glide, want: Vector3, wantLook: Vector3, fov: number): void {
-    g.t = Math.min(1, g.t + dt / GLIDE_S);
     const h = inp.route.headingAt(inp.sFront - 2);
     const rx = -Math.sin(h);
     const rz = Math.cos(h);
     const lat0 = g.eye.x * rx + g.eye.z * rz;
     const lat1 = want.x * rx + want.z * rz;
     // From one side of the train to the other (not from or to the cab, which sits on the track).
-    const crossing = lat0 * lat1 < 0 && Math.min(Math.abs(lat0), Math.abs(lat1)) > 1.5;
-    const out = crossing || Math.abs(lat1) > Math.abs(lat0);
+    if (!g.path) {
+      const crossing = lat0 * lat1 < 0 && Math.min(Math.abs(lat0), Math.abs(lat1)) > 1.5;
+      const seconds = g.paced ? Math.max(GLIDE_S, g.eye.distanceTo(want) / GLIDE_PACE) : GLIDE_S;
+      g.path = { crossing, out: crossing || Math.abs(lat1) > Math.abs(lat0), seconds, heading: h };
+    }
+    const { crossing, out, seconds, heading } = g.path;
+    g.t = Math.min(1, g.t + dt / seconds);
+    if (g.paced) {
+      // On the move (into a tunnel and out): one gentle ease in the train's own frame,
+      // so the start turns with the train on a curve and the end meets the view without a dash.
+      const turn = -wrapAngle(h - heading);
+      const k = smooth(g.t);
+      this.offset.lerpVectors(tmp.copy(g.eye).applyAxisAngle(UP, turn), want, k);
+      this.lookOffset.lerpVectors(tmp.copy(g.look).applyAxisAngle(UP, turn), wantLook, k);
+      this.camera.fov = g.fov + (fov - g.fov) * k;
+      this.camera.updateProjectionMatrix();
+      return;
+    }
     const kLat = smooth(out ? clamp01(g.t * 1.6) : clamp01((g.t - 0.35) / 0.65));
     const k = smooth(out ? clamp01((g.t - 0.2) / 0.8) : clamp01(g.t * 1.3));
     // Everything but the sideways part follows one ease...
@@ -342,3 +465,4 @@ export class CameraRig {
 }
 
 const tmp = new Vector3();
+const UP = new Vector3(0, 1, 0);

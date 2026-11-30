@@ -1,6 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = 4173;
+// Another checkout may already serve its own build on the default port: E2E_PORT picks another one.
+const PORT = Number(process.env.E2E_PORT ?? 4173);
 
 export default defineConfig({
   testDir: 'e2e',
@@ -15,12 +16,12 @@ export default defineConfig({
   projects: [
     {
       name: 'ipad-webkit',
-      testMatch: ['smoke.spec.ts', 'speech.spec.ts', 'station.spec.ts'],
+      testMatch: ['smoke.spec.ts', 'speech.spec.ts', 'station.spec.ts', 'transition.spec.ts'],
       use: { ...devices['iPad Pro 11 landscape'], browserName: 'webkit' },
     },
     {
       name: 'iphone-portrait',
-      testMatch: ['iphone.spec.ts', 'speech.spec.ts', 'station.spec.ts'],
+      testMatch: ['iphone.spec.ts', 'speech.spec.ts', 'station.spec.ts', 'transition.spec.ts'],
       use: { ...devices['iPhone 15'], browserName: 'webkit' },
     },
     {

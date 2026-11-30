@@ -36,7 +36,6 @@ const CLAMP = 0x3a3f46;
 export interface TrackMeshes {
   rails: Mesh;
   sleepers: InstancedMesh;
-  wires: Mesh;
 }
 
 /** Extent of the depot hall around the depot stop (local arc lengths). */
@@ -67,8 +66,8 @@ export function rangesWhere(length: number, pred: (s: number) => boolean, step =
   return out;
 }
 
-/** Ballast bed, embankments and sleepers/rails for one piece. */
-export function buildTrackBed(piece: Piece, b: GeoBuilder, embankColor: number): TrackMeshes {
+/** Ballast bed and, where the track is raised on earth, the embankment. */
+export function buildBallast(piece: Piece, b: GeoBuilder, embankColor: number): void {
   const path = piece.path;
   const ballast: ProfilePoint[] = [
     [2.3, -0.06],
@@ -103,8 +102,11 @@ export function buildTrackBed(piece: Piece, b: GeoBuilder, embankColor: number):
       embankColor,
     );
   }
+}
 
-  // Rails: one merged mesh so the junction highlight can swap its material.
+/** Rails (one merged mesh, so the junction highlight can swap its material) and sleepers. */
+export function buildRails(piece: Piece): TrackMeshes {
+  const path = piece.path;
   const railPos: number[] = [];
   for (const side of [-1, 1]) {
     railPos.push(...sweep(path, rectProfile(0.13, 0.12, side * GAUGE_HALF, RAIL_TOP - 0.06), { step: 1 }));
@@ -130,7 +132,7 @@ export function buildTrackBed(piece: Piece, b: GeoBuilder, embankColor: number):
   sleepers.computeBoundingSphere();
   sleepers.receiveShadow = true;
 
-  return { rails, sleepers, wires: buildWires(piece) };
+  return { rails, sleepers };
 }
 
 /** World position helper: point at `s` shifted sideways and up. */
@@ -148,7 +150,7 @@ const messengerLateral = (piece: Piece, s: number) => staggerAt(piece.path.lengt
 const messengerUp = (piece: Piece, s: number) => contactY(piece, s) + messengerOffsetAt(piece.path.length, s);
 
 /** Contact wire and messenger wire as one thin mesh. */
-function buildWires(piece: Piece): Mesh {
+export function buildWires(piece: Piece): Mesh {
   const path = piece.path;
   const L = path.length;
   const pos: number[] = [];

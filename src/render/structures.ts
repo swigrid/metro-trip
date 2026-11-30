@@ -13,7 +13,7 @@ import { SYSTEM_HEIGHT } from '../core/catenary';
 import { inRange, type Piece } from '../core/path';
 import type { Rng } from '../core/rng';
 import type { GeoBuilder } from './kit';
-import { MAT } from './materials';
+import { MAT, paintWater } from './materials';
 import { rectProfile, sweep, type ProfilePoint } from './sweep';
 import { contactY, depotHall } from './trackView';
 
@@ -108,6 +108,8 @@ export function buildRiver(
   rng: Rng,
   clear: (x: number, z: number) => boolean,
   bankColor: number,
+  /** Colour of the water (sRGB components of the piece's world). */
+  water: { r: number; g: number; b: number },
 ): RiverResult | null {
   const r = piece.bridge;
   if (!r) return null;
@@ -157,6 +159,7 @@ export function buildRiver(
   b.triangles(ribbon(9.5, 0.025), bankColor);
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(ribbon(6.5, 0.06), 3));
+  paintWater(g, water);
   g.computeVertexNormals();
   g.computeBoundingSphere();
   // Reeds and stones along the banks.

@@ -1,10 +1,11 @@
-import { Group, InstancedMesh, Mesh, type Object3D, type Scene, type Vector3 } from 'three';
+import { Box3, Group, InstancedMesh, Mesh, type Object3D, type Scene, type Vector3 } from 'three';
 import type { Piece } from '../core/path';
 import { Rng } from '../core/rng';
 import { WORLDS } from '../core/worlds';
 import { decorate, riverDucks, type DecorCtx } from './decor';
 import { GeoBuilder } from './kit';
 import { MAT, shade } from './materials';
+import { boundsOf } from './recycler';
 import { Crowd } from './crowd';
 import type { Fx } from './fx';
 import {
@@ -20,9 +21,8 @@ import {
 } from './structures';
 import { WORLD_STYLE } from './worldStyles';
 import { WORLD_ICON } from '../ui/icons';
-import { sweep } from './sweep';
 import type { TapRegistry, Tappable } from './tappables';
-import { buildCatenary, buildTrackBed } from './trackView';
+import { buildBallast, buildCatenary, buildRails, buildWires } from './trackView';
 
 const rgbHex = (c: { r: number; g: number; b: number }) =>
   (Math.round(c.r * 255) << 16) | (Math.round(c.g * 255) << 8) | Math.round(c.b * 255);
@@ -39,7 +39,11 @@ export interface PieceViewDeps {
 
 type Highlight = 'none' | 'on' | 'off';
 
-/** Everything rendered for one track piece; disposed when the piece leaves the route. */
+/**
+ * Everything rendered for one track piece. When the piece leaves the route it
+ * stays in the scene until it is behind the train and out of sight (see
+ * recycler.ts), and is disposed only then.
+ */
 export class PieceView {
   readonly group = new Group();
   readonly piece: Piece;
@@ -52,32 +56,42 @@ export class PieceView {
   private readonly steps: Generator<void, void, void>;
   /** True once every part is built and shown. */
   ready = false;
+  /** World-space bounds of the whole piece with its scenery (known once ready). */
+  readonly bounds = new Box3();
+  /** Seconds since the piece became visible (its land fades into its world meanwhile). */
+  age = 0;
 
-  constructor(piece: Piece, deps: PieceViewDeps, role: 'chain' | 'candidate') {
+  constructor(piece: Piece, deps: PieceViewDeps) {
     this.piece = piece;
     this.taps = deps.taps;
     // Hidden until complete; the work is spread over several frames (see step()).
     this.group.visible = false;
     deps.scene.add(this.group);
-    this.steps = this.build(deps, role);
+    this.steps = this.build(deps);
   }
 
   /** Do the next slice of construction; returns true when the piece is complete. */
   step(): boolean {
     if (this.ready) return true;
-    if (this.steps.next().done) {
+    const t0 = performance.now();
+    const done = this.steps.next().done;
+    PieceView.slowestStep = Math.max(PieceView.slowestStep, performance.now() - t0);
+    if (done) {
       this.ready = true;
       this.group.visible = true;
     }
     return this.ready;
   }
 
+  /** The longest single slice of construction so far (ms; performance checks). */
+  static slowestStep = 0;
+
   /** Build everything at once (start of the game, tests). */
   finish(): void {
     while (!this.step());
   }
 
-  private *build(deps: PieceViewDeps, role: 'chain' | 'candidate'): Generator<void, void, void> {
+  private *build(deps: PieceViewDeps): Generator<void, void, void> {
     const piece = this.piece;
     const rng = new Rng(piece.spec.seed);
     const world = WORLDS[piece.spec.world];
@@ -85,9 +99,13 @@ export class PieceView {
     const b = new GeoBuilder();
     const glow = new GeoBuilder();
 
-    const track = buildTrackBed(piece, b, shade(groundHex, 0.86));
+    buildBallast(piece, b, shade(groundHex, 0.86));
+    yield;
+    const track = buildRails(piece);
     this.rails = track.rails;
-    this.group.add(track.rails, track.sleepers, track.wires);
+    this.group.add(track.rails, track.sleepers);
+    yield;
+    this.group.add(buildWires(piece));
     yield;
     buildCatenary(piece, b, { tunnelCeiling: TUNNEL_CEILING });
     yield;
@@ -108,8 +126,9 @@ export class PieceView {
       block: (x, z, r) => blockers.push([x, z, r]),
       clear: (x, z, r) => {
         for (const [bx, bz, br] of blockers) if (Math.hypot(bx - x, bz - z) < br + r) return false;
-        for (const p of others()) if (p.path.distanceXZ(x, z, 3) < r + 3.4) return false;
-        if (!others().includes(piece) && piece.path.distanceXZ(x, z, 3) < r + 3.4) return false;
+        const live = others();
+        for (const p of live) if (p.path.distanceXZ(x, z, 3) < r + 3.4) return false;
+        if (!live.includes(piece) && piece.path.distanceXZ(x, z, 3) < r + 3.4) return false;
         return true;
       },
     };
@@ -117,7 +136,15 @@ export class PieceView {
     const style = WORLD_STYLE[piece.spec.world];
     if (piece.bridge) {
       buildTrussBridge(piece, b, style.bridge);
-      const river = buildRiver(piece, b, rng, (x, z) => ctx.clear(x, z, 7), shade(groundHex, 0.75));
+      yield;
+      const river = buildRiver(
+        piece,
+        b,
+        rng,
+        (x, z) => ctx.clear(x, z, 7),
+        shade(groundHex, 0.75),
+        world.env.water,
+      );
       if (river) {
         this.group.add(river.water);
         const mid = (piece.bridge.s0 + piece.bridge.s1) / 2;
@@ -128,8 +155,12 @@ export class PieceView {
         }
         riverDucks(ctx, c.x, c.z, piece.path.headingAt(mid));
       }
+      yield;
     }
-    if (piece.tunnel) buildTunnel(piece, b, glow, rng, style.tunnel);
+    if (piece.tunnel) {
+      buildTunnel(piece, b, glow, rng, style.tunnel);
+      yield;
+    }
     if (piece.viaduct) {
       buildViaduct(piece, b, style.viaduct);
       // Keep scenery out from under the arches.
@@ -137,9 +168,11 @@ export class PieceView {
         const p = piece.path.pointAt(s);
         blockers.push([p.x, p.z, 5]);
       }
+      yield;
     }
     if (piece.stationS !== undefined) {
       const info = buildStation(piece, b, glow, style.station, rng);
+      yield;
       if (info) {
         this.station = info;
         const sign = stationSign(piece, info, WORLD_ICON[piece.spec.world]);
@@ -163,11 +196,9 @@ export class PieceView {
     if (piece.depotS !== undefined) buildDepot(piece, b, glow);
     yield;
 
-    decorate(ctx);
+    yield* decorate(ctx);
     yield;
 
-    if (role === 'candidate' && piece.spec.bias !== 0)
-      this.addGroundPatch(groundHex, Math.sign(piece.spec.bias));
     const geo = b.build();
     if (geo) {
       const m = new Mesh(geo, MAT.scenery);
@@ -178,32 +209,8 @@ export class PieceView {
     yield;
     const gg = glow.build();
     if (gg) this.group.add(new Mesh(gg, MAT.glow));
-  }
-
-  /** Ground of the next world on the outer side of a turning branch, visible before the junction. */
-  private addGroundPatch(groundHex: number, outer: number): void {
-    const path = this.piece.path;
-    const L = path.length;
-    const prof = (s: number): [number, number][] => {
-      const grow = Math.min(1, Math.max(0, (s - 18) / 40));
-      const far = 4 + grow * (62 + Math.sin(s * 0.21) * 8);
-      return outer > 0
-        ? [
-            [far, 0.025],
-            [3.2, 0.025],
-          ]
-        : [
-            [-3.2, 0.025],
-            [-far, 0.025],
-          ];
-    };
-    const pb = new GeoBuilder();
-    pb.triangles(sweep(path, [], { s0: 14, s1: L, step: 4, flat: true, profileAt: prof }), groundHex);
-    const g = pb.build();
-    if (!g) return;
-    const m = new Mesh(g, MAT.patch);
-    m.receiveShadow = true;
-    this.group.add(m);
+    yield;
+    boundsOf(this.group, this.bounds);
   }
 
   /** Doors open at this station: passengers get off and on. */
@@ -217,6 +224,7 @@ export class PieceView {
   }
 
   update(dt: number, time: number): void {
+    if (this.ready) this.age += dt;
     this.crowd?.update(dt, time);
   }
 

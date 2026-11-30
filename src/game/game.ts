@@ -1,7 +1,11 @@
 import type { Color } from 'three';
 import {
+  BackSide,
+  BufferGeometry,
   DirectionalLight,
+  Float32BufferAttribute,
   Fog,
+  Group,
   HemisphereLight,
   Mesh,
   PCFShadowMap,
@@ -17,8 +21,9 @@ import { phrase, type PhraseGroup, type PhraseItem, type TravelWord } from '../a
 import { Narrator, Occasional, type SayOptions } from '../audio/speech';
 import { CLIPS, ClipVoice } from '../audio/voice';
 import { sectionInsulators } from '../core/catenary';
+import { fieldPoints, worldAt, type FieldPoint, type FieldSource } from '../core/groundField';
 import { inRange, type Piece } from '../core/path';
-import { Route, type Branch } from '../core/route';
+import { Route, type Branch, type RemoveReason } from '../core/route';
 import { SaveStore, type Quality } from '../core/save';
 import { PlaySession } from '../core/session';
 import { TrainSim, type SimEvent } from '../core/trainSim';
@@ -27,8 +32,11 @@ import type { WorldId } from '../core/types';
 import { ENABLED_WORLDS, START_WORLD } from '../core/worlds';
 import { CameraRig, type CamMode, type DoorFocus } from '../render/cameraRig';
 import { screenFrame } from '../render/framing';
+import { GroundField } from '../render/groundField';
 import { makeGroundTexture, MAT, MAT_TIME } from '../render/materials';
+import { lighthouseBeamMaterial } from '../render/decor';
 import { PieceView } from '../render/pieceView';
+import { boundsOf, Recycler, type Leftover } from '../render/recycler';
 import { Sky } from '../render/sky';
 import { Sparks } from '../render/sparks';
 import { TapRegistry, type Tappable } from '../render/tappables';
@@ -58,6 +66,19 @@ const JUNCTION_SHOW = 78;
 /** Horn presses closer together than this are ignored (milliseconds). */
 const HORN_COOLDOWN_MS = 350;
 const GROUND_TILE = 30;
+/** The ground plane: its size and grid (cells of 15 m, so a 30 m step lands vertices on vertices). */
+const GROUND_SIZE = 900;
+const GROUND_CELLS = 60;
+/**
+ * Milliseconds per frame spent building new track and scenery. Every slice
+ * is small, so even on an older iPad a junction never costs a frame.
+ */
+const BUILD_BUDGET_MS = 3;
+/** The camera's tunnel view starts this far before the portal and ends this far behind the last car (metres). */
+const TUNNEL_SHOT_AHEAD = 20;
+const TUNNEL_SHOT_BEHIND = 12;
+/** Seconds a newly shown piece takes to claim its land for its world. */
+const LAND_FADE_S = 2.5;
 /** The parent's recorded announcement for a station is loaded this far before it (metres). */
 const STATION_PREFETCH_M = 150;
 /** The door button shows a moment after the chime, once the camera has turned to the doors. */
@@ -114,7 +135,24 @@ interface DebugState {
   reminders: number;
   /** Passengers at the current station are all in (or out). */
   boarded: boolean;
+  /** Switches in the scene: the one ahead and those passed but still in sight. */
+  junctions: number;
+  /** Track and switches the train has left that wait until they are out of sight. */
+  leftovers: number;
+  /** How far sky, fog, light and weather have blended into the current world (0..1). */
+  blend: number;
+  /** Whose land lies 120 m behind the train and 80 m ahead of it (the ground field). */
+  landBehind: WorldId | null;
+  landAhead: WorldId | null;
+  /** Fastest the camera moved relative to the train since the last reset (m/s): a jump would be a burst. */
+  camRate: number;
+  /** Slowest frame (JavaScript time, ms) and slowest slice of building track (ms) since the last reset. */
+  maxFrameMs: number;
+  maxStepMs: number;
 }
+
+/** A switch or a piece the train has left, waiting until it is out of sight. */
+type Left = Leftover & { view?: PieceView };
 
 function localStorageOrNull(): Storage | null {
   try {
@@ -136,7 +174,23 @@ export class Game {
   private readonly weather: Weather;
   private readonly sparks: Sparks;
   private readonly fx: Fx;
-  private junction: { id: number; view: JunctionView } | null = null;
+  private junction: { id: number; s: number; view: JunctionView } | null = null;
+  private readonly recycler = new Recycler<Left>();
+  /** Pieces the route no longer has but that are still in sight. */
+  private readonly leftViews = new Set<PieceView>();
+  private readonly groundField = new GroundField();
+  private readonly fieldCache = new Map<Piece, { x: number; z: number }[]>();
+  private fieldNow: FieldPoint[] = [];
+  /** What the ground field was last built from: the pieces, and where the train was. */
+  private fieldSig = 0;
+  private readonly fieldAt = new Vector3(Infinity, 0, 0);
+  /** Live and left-behind pieces, for keeping scenery off every track in sight (rebuilt when they change). */
+  private tracks: Piece[] | null = null;
+  private readonly camRel = new Vector3();
+  /** Fastest the camera moved relative to the train since the last reset (m/s). */
+  private camRate = 0;
+  private maxFrameMs = 0;
+  private lookBack = false;
   private doorSide = 0;
   private readonly audio = new AudioEngine();
   private readonly voice = new ClipVoice(this.audio);
@@ -210,10 +264,15 @@ export class Game {
 
     const tex = makeGroundTexture();
     if (tex) {
-      tex.repeat.set(900 / GROUND_TILE, 900 / GROUND_TILE);
+      tex.repeat.set(GROUND_SIZE / GROUND_TILE, GROUND_SIZE / GROUND_TILE);
       MAT.ground.map = tex;
     }
-    this.ground = new Mesh(new PlaneGeometry(900, 900), MAT.ground);
+    // The land of each world has a border in space: the ground field colours it per vertex.
+    this.groundField.apply(MAT.ground);
+    this.ground = new Mesh(
+      new PlaneGeometry(GROUND_SIZE, GROUND_SIZE, GROUND_CELLS, GROUND_CELLS),
+      MAT.ground,
+    );
     this.ground.rotation.x = -Math.PI / 2;
     this.ground.receiveShadow = true;
     this.scene.add(this.ground);
@@ -283,6 +342,7 @@ export class Game {
 
     this.buildRoute(opts.seed ?? Math.floor(Math.random() * 1e9), opts.world ?? START_WORLD);
     this.setTrain(this.save.data.trainId);
+    this.warmUp();
 
     this.renderer.domElement.addEventListener('pointerdown', (e) => this.onPointer(e));
     window.addEventListener('resize', () => this.resize());
@@ -303,6 +363,32 @@ export class Game {
       document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
     this.resize();
     this.exposeDebug();
+  }
+
+  /**
+   * Compile every shader the worlds can need before the ride starts, so a
+   * world that shows up for the first time (its water, a lighthouse, the
+   * rainbow, snow or rain) never stalls a frame at a junction. Hidden objects
+   * are compiled too, so the weather and sky need nothing extra.
+   */
+  private warmUp(): void {
+    const tri = new BufferGeometry();
+    tri.setAttribute('position', new Float32BufferAttribute([0, -50, 0, 1, -50, 0, 0, -50, 1], 3));
+    tri.setAttribute('color', new Float32BufferAttribute([1, 1, 1, 1, 1, 1, 1, 1, 1], 3));
+    tri.computeVertexNormals();
+    // A transparent double-sided material is drawn in two passes, the back faces first.
+    const beam = lighthouseBeamMaterial();
+    const beamBack = lighthouseBeamMaterial();
+    beamBack.side = BackSide;
+    const samples = new Group();
+    for (const m of [MAT.water, beam, beamBack, MAT.sceneryDouble]) samples.add(new Mesh(tri, m));
+    samples.visible = false;
+    this.scene.add(samples);
+    this.renderer.compile(this.scene, this.camera);
+    this.scene.remove(samples);
+    tri.dispose();
+    beam.dispose();
+    beamBack.dispose();
   }
 
   private applyQuality(q: Quality): void {
@@ -378,6 +464,9 @@ export class Game {
     this.views.clear();
     this.junction?.view.dispose(this.scene);
     this.junction = null;
+    this.recycler.clear();
+    this.fieldCache.clear();
+    this.fieldSig = 0;
     this.clips.clear();
     this.session.restart();
     this.asleepFor = -1;
@@ -441,7 +530,7 @@ export class Game {
   // ---------- setup ----------
 
   private buildRoute(seed: number, startWorld: WorldId): void {
-    const pending: [Piece, 'chain' | 'candidate'][] = [];
+    const pending: Piece[] = [];
     let ready = false;
     this.route = new Route({
       seed,
@@ -450,15 +539,18 @@ export class Game {
       isVisited: (w) => this.save.isVisited(w),
       stations: true,
       listener: {
-        added: (p, role) => (ready ? this.addView(p, role) : pending.push([p, role])),
-        removed: (p) => this.removeView(p),
+        added: (p) => (ready ? this.addView(p) : pending.push(p)),
+        removed: (p, why) => this.removeView(p, why),
         committed: (take, from, branch) => this.onCommit(take, from, branch),
       },
     });
     ready = true;
-    for (const [p, role] of pending) this.addView(p, role);
-    // Everything at the start is built right away (behind the first frame).
-    for (const v of this.views.values()) v.finish();
+    for (const p of pending) this.addView(p);
+    // Everything at the start is built right away (behind the first frame), its land already in place.
+    for (const v of this.views.values()) {
+      v.finish();
+      v.age = LAND_FADE_S;
+    }
     this.sim.reset(40);
     this.hud.showDoor(null);
     this.prefetchedStation = -1;
@@ -468,21 +560,51 @@ export class Game {
     this.hud.setWorlds((w) => this.save.isVisited(w), startWorld);
   }
 
-  private addView(piece: Piece, role: 'chain' | 'candidate'): void {
+  private addView(piece: Piece): void {
     const side = piece.spec.side;
-    const view = new PieceView(
-      piece,
-      { scene: this.scene, taps: this.taps, livePieces: () => this.route.allPieces(), side, fx: this.fx },
-      role,
-    );
+    const view = new PieceView(piece, {
+      scene: this.scene,
+      taps: this.taps,
+      // Scenery keeps off the route and off track that is still in sight behind the train.
+      livePieces: () =>
+        (this.tracks ??= [...this.route.allPieces(), ...[...this.leftViews].map((v) => v.piece)]),
+      side,
+      fx: this.fx,
+    });
     this.views.set(piece.spec.id, view);
+    this.tracks = null;
   }
 
-  private removeView(piece: Piece): void {
+  /**
+   * The route forgot a piece. A branch the train did not take and track it has
+   * left stay where they are (in their own world) until they are behind the
+   * train and out of sight; only a candidate replaced ahead goes right away.
+   */
+  private removeView(piece: Piece, why: RemoveReason): void {
     const v = this.views.get(piece.spec.id);
     if (!v) return;
-    v.dispose(this.scene);
     this.views.delete(piece.spec.id);
+    this.tracks = null;
+    if (why === 'replaced' || !v.ready) {
+      this.disposeView(v);
+      return;
+    }
+    // The unused branch: plain grey rails, drawn under the ones the train took where they overlap.
+    if (why === 'dropped') v.setHighlight('off');
+    this.leftViews.add(v);
+    this.recycler.retire({
+      view: v,
+      bounds: v.bounds,
+      s: why === 'dropped' ? piece.s0 : piece.s0 + piece.path.length,
+      dispose: () => this.disposeView(v),
+    });
+  }
+
+  private disposeView(v: PieceView): void {
+    v.dispose(this.scene);
+    this.leftViews.delete(v);
+    this.fieldCache.delete(v.piece);
+    this.tracks = null;
   }
 
   setTrain(id: string): void {
@@ -756,12 +878,24 @@ export class Game {
     this.onBridge = bridge;
   }
 
+  /**
+   * The camera takes its tunnel view from a little before the portal until
+   * the spot behind the train where it stands is out again, so its glide in
+   * and out happens in the open (see CameraRig.update).
+   */
+  private tunnelShot(sFront: number): boolean {
+    for (let s = sFront + TUNNEL_SHOT_AHEAD; s >= sFront - this.train.length - TUNNEL_SHOT_BEHIND; s -= 4)
+      if (this.inTunnelAt(s)) return true;
+    return false;
+  }
+
   private inTunnelAt(s: number): boolean {
     const { piece, local } = this.route.locate(s);
     return inRange(piece.tunnel, local, 1);
   }
 
   private frame(timestamp: number): void {
+    const t0 = performance.now();
     this.timer.update(timestamp);
     const raw = this.timer.getDelta();
     // Real time, so the parent menu's sample is heard while the game is paused.
@@ -825,8 +959,7 @@ export class Game {
     this.hemi.intensity = env.hemiIntensity * (tunnelAny ? 0.55 : 1) * dim;
     rgb(env.sun, this.sun.color);
     this.sun.intensity = env.sunIntensity * dim;
-    rgb(env.ground, MAT.ground.color);
-    rgb(env.water, MAT.water.color);
+    // Land and water are not blended here: each piece keeps its world's colours (ground field, paintWater).
 
     this.train.update({
       route: this.route,
@@ -860,11 +993,13 @@ export class Game {
       route: this.route,
       sFront,
       trainLength: this.train.length,
-      inTunnel: tunnelAny,
+      inTunnel: this.tunnelShot(sFront),
       front,
       junction: showJunction && j !== null && c?.turn ? { s: j, branches: [c.straight, c.turn] } : null,
       doors: this.doorFocus(sFront),
     });
+    if (this.lookBack) this.aimBack(sFront);
+    this.trackCamera(front, dt);
     this.sky.update(env, this.camera.position, front, dt);
     this.weather.update(env, this.camera.position, front, this.route.headingAt(sFront), dt);
     this.sparks.update(
@@ -878,7 +1013,11 @@ export class Game {
     this.fx.update(dt);
     this.buildPending();
     for (const v of this.views.values()) v.update(dt, this.time);
+    for (const v of this.leftViews) v.update(dt, this.time);
     this.updateSwitch(dt);
+    // What the train has left goes only once it is behind it and out of the picture.
+    this.recycler.update(sFront - this.train.length, this.camera, fog.far);
+    this.updateLand();
     this.audio.update(
       dt,
       this.sim.speed,
@@ -889,6 +1028,58 @@ export class Game {
     );
 
     this.renderer.render(this.scene, this.camera);
+    this.maxFrameMs = Math.max(this.maxFrameMs, performance.now() - t0);
+  }
+
+  /**
+   * Give the ground field the track in the scene: every shown piece claims the
+   * land around it. Rebuilt only when a piece comes, goes or fades in, or the
+   * train has moved on (the field keeps the points nearest to it).
+   */
+  private updateLand(): void {
+    const sources: FieldSource[] = [];
+    let sig = 0;
+    let fading = false;
+    const add = (v: PieceView | undefined) => {
+      if (!v?.ready) return;
+      const presence = v.age / LAND_FADE_S;
+      // Every piece but the first starts on a switch, where the land is still the previous piece's.
+      sources.push({ piece: v.piece, presence, branch: v.piece.s0 > 0 });
+      sig = (sig * 31 + v.piece.spec.id) | 0;
+      fading ||= presence < 1;
+    };
+    for (const p of this.route.allPieces()) add(this.views.get(p.spec.id));
+    for (const v of this.leftViews) add(v);
+    const front = this.train.front.position;
+    if (!fading && sig === this.fieldSig && front.distanceTo(this.fieldAt) < 20) return;
+    this.fieldSig = sig;
+    this.fieldAt.copy(front);
+    this.fieldNow = fieldPoints(sources, front, undefined, this.fieldCache);
+    this.groundField.update(this.fieldNow);
+  }
+
+  /**
+   * How fast the camera moved relative to the train this frame (m/s). It
+   * glides; a jump would show as a burst of speed in a single frame.
+   */
+  private trackCamera(front: Vector3, dt: number): void {
+    const rel = tmpV.copy(this.camera.position).sub(front);
+    if (dt > 0 && this.time > 1)
+      this.camRate = Math.max(this.camRate, rel.distanceTo(this.camRel) / Math.max(dt, 1 / 60));
+    this.camRel.copy(rel);
+  }
+
+  /** Debug and screenshots only: a camera ahead of the train looking back along the track. */
+  private aimBack(sFront: number): void {
+    const eye = this.route.pointAt(sFront + 8);
+    const h = this.route.headingAt(sFront);
+    eye.x += -Math.sin(h) * 9;
+    eye.z += Math.cos(h) * 9;
+    eye.y += 11;
+    this.camera.position.copy(eye);
+    const look = this.route.pointAt(sFront - 55);
+    look.y += 1;
+    this.camera.lookAt(look);
   }
 
   /** Junction buttons and branch highlight; returns true while the buttons show. */
@@ -934,23 +1125,30 @@ export class Game {
       if (v.ready) continue;
       // The piece the train is about to enter must be complete.
       const urgent = v.piece.s0 - this.sim.s < 40;
-      while (!v.step()) if (!urgent && performance.now() - start > 5) return;
-      if (performance.now() - start > 5) return;
+      while (!v.step()) if (!urgent && performance.now() - start > BUILD_BUDGET_MS) return;
+      if (performance.now() - start > BUILD_BUDGET_MS) return;
     }
   }
 
-  /** Keep one switch view at the upcoming junction. */
+  /**
+   * One live switch view at the upcoming junction. A switch the train has
+   * crossed stays in place, set the way the train went, until it is out of sight.
+   */
   private updateSwitch(dt: number): void {
     const c = this.route.candidates;
     const id = c?.turn ? c.turn.spec.id : -1;
     if (this.junction && this.junction.id !== id) {
-      this.junction.view.dispose(this.scene);
+      const { view, s } = this.junction;
+      if (s <= this.sim.s) {
+        view.update(0, this.time, false);
+        this.recycler.retire({ bounds: boundsOf(view.group), s, dispose: () => view.dispose(this.scene) });
+      } else view.dispose(this.scene);
       this.junction = null;
     }
     if (!this.junction && c?.turn) {
       const view = new JunctionView(this.scene, this.route.last.spec.end, Math.sign(c.turn.spec.bias));
       view.set(this.route.choice === 'turn', true);
-      this.junction = { id, view };
+      this.junction = { id, s: this.route.junctionS ?? 0, view };
     }
     const j = this.route.junctionS;
     this.junction?.view.update(dt, this.time, j !== null && j - this.sim.s < JUNCTION_SHOW);
@@ -1019,6 +1217,12 @@ export class Game {
     this.hud.layoutChanged = false;
   }
 
+  /** Whose land lies beside the route at distance `s` (the ground field's own answer). */
+  private landAt(s: number): WorldId | null {
+    const p = this.route.pointAt(s);
+    return worldAt(p.x, p.z, this.fieldNow);
+  }
+
   private exposeDebug(): void {
     const state = (): DebugState => ({
       s: this.sim.s,
@@ -1051,6 +1255,14 @@ export class Game {
       doors: this.doors,
       reminders: this.sim.reminders,
       boarded: this.sim.stop ? (this.stationView(this.sim.stop.pieceId)?.boarded ?? true) : true,
+      junctions: (this.junction ? 1 : 0) + this.recycler.items.filter((it) => !it.view).length,
+      leftovers: this.recycler.items.length,
+      blend: this.transition.progress(this.sim.s),
+      landBehind: this.landAt(this.sim.s - 120),
+      landAhead: this.landAt(this.sim.s + 80),
+      camRate: this.camRate,
+      maxFrameMs: this.maxFrameMs,
+      maxStepMs: PieceView.slowestStep,
     });
     (window as unknown as { __metro: unknown }).__metro = {
       get state() {
@@ -1092,6 +1304,39 @@ export class Game {
           out.push({ x: p.x, y: p.y });
         }
         return out;
+      },
+      /** Every piece and switch in the scene: its world, where it is and whether the route still has it. */
+      scene: () => ({
+        sFront: this.sim.s,
+        sTail: this.sim.s - this.train.length,
+        pieces: [
+          ...[...this.views.values()].map((v) => ({ v, left: false })),
+          ...[...this.leftViews].map((v) => ({ v, left: true })),
+        ].map(({ v, left }) => ({
+          id: v.piece.spec.id,
+          world: v.piece.spec.world,
+          s0: v.piece.s0,
+          s1: v.piece.s0 + v.piece.path.length,
+          ready: v.ready,
+          visible: v.group.visible,
+          left,
+        })),
+        junctions: [
+          ...(this.junction ? [{ s: this.junction.s, passed: false }] : []),
+          ...this.recycler.items.filter((it) => !it.view).map((it) => ({ s: it.s, passed: true })),
+        ],
+      }),
+      /** Shader programs compiled so far (a world shown for the first time must not add any). */
+      programs: () => this.renderer.info.programs?.length ?? 0,
+      /** Start measuring camera jumps and slow frames afresh. */
+      resetStats: () => {
+        this.camRate = 0;
+        this.maxFrameMs = 0;
+        PieceView.slowestStep = 0;
+      },
+      /** Screenshots: look back along the track from ahead of the train. */
+      lookBack: (on: boolean) => {
+        this.lookBack = on;
       },
       warp: (metres: number) => {
         for (let d = 0; d < metres; d += 5) {
