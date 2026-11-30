@@ -122,9 +122,10 @@ test('horn button sounds the train horn without piling up', async ({ page }) => 
   const before = (await state(page)).horns;
   await page.locator('.horn').tap();
   await page.locator('.horn').tap();
-  // The second tap came right after the first: still only one horn.
+  // The second tap came right after the first: still only one horn, not cut short.
   expect((await state(page)).horns).toBe(before + 1);
-  await page.waitForTimeout(500);
+  // Once it has died away, the next tap sounds it again.
+  await page.waitForTimeout(1500);
   await page.locator('.horn').tap();
   expect((await state(page)).horns).toBe(before + 2);
 });

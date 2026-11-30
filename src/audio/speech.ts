@@ -8,6 +8,12 @@
 export const DEBOUNCE_S = 0.2;
 /** The same phrase is not said again this soon, unless another phrase came between (seconds). */
 export const REPEAT_GAP_S = 6;
+/**
+ * After a button's word (stop and go, cameras, trains, junction) more taps on
+ * the buttons of the same group stay quiet this long, counted from the start
+ * of that word (seconds): tapping stop and go back and forth never stutters.
+ */
+export const GROUP_GAP_S = 3;
 /** A short pause after cutting a phrase off, so the next one starts cleanly. */
 export const CANCEL_GAP_S = 0.08;
 /** A phrase that could not start this long after it was due is dropped (seconds). */
@@ -32,6 +38,12 @@ export interface SayOptions {
    * end instead of cutting it off, and never replace a word the child tapped.
    */
   polite?: boolean;
+  /**
+   * The buttons this word belongs to (e.g. "control" for stop and go). A word
+   * of the group is never cut off by another one of the same group, and taps
+   * on these buttons say nothing for `GROUP_GAP_S` after it started.
+   */
+  group?: string;
 }
 
 interface Request {
@@ -39,6 +51,7 @@ interface Request {
   due: number;
   polite: boolean;
   expires: number;
+  group: string | null;
 }
 
 /** Upper bound of how long a phrase takes, in case its end is never reported. */
@@ -47,6 +60,9 @@ export const phraseSeconds = (text: string): number => 1.5 + text.length * 0.1;
 /**
  * Decides what is said and when. Driven by `update(dt)` from the game loop.
  * - A new word from a tap cuts the current one off; rapid taps keep only the last word.
+ * - Buttons of one group (see `SayOptions.group`) speak once and then stay quiet a
+ *   moment: their word is never cut off by the same buttons and never repeated
+ *   after the tapping stops.
  * - Nothing queues up: there is at most one waiting phrase.
  * - The same phrase is not repeated back to back.
  * - `hold()` keeps quiet over the station chime and the parent's announcement.
@@ -56,13 +72,15 @@ export class Narrator {
   volume = 0.8;
   private clock = 0;
   private pending: Request | null = null;
-  private talking: { id: number; until: number } | null = null;
+  private talking: { id: number; until: number; group: string | null } | null = null;
   private seq = 0;
   private gapUntil = 0;
   private holdUntil = 0;
   private quietSince = 0;
   private lastText = '';
   private lastAt = -Infinity;
+  /** When a word of each button group last started. */
+  private readonly groupAt = new Map<string, number>();
 
   constructor(private readonly out: SpeechOut) {}
 
@@ -73,6 +91,11 @@ export class Narrator {
 
   get speaking(): boolean {
     return !!this.talking;
+  }
+
+  /** Seconds this narrator has run (its pauses are counted in this time). */
+  get time(): number {
+    return this.clock;
   }
 
   /** The phrase said most recently. */
@@ -90,17 +113,31 @@ export class Narrator {
     // No recording, no word: never a robot voice instead.
     if (!text || !this.enabled || this.volume <= 0 || !this.out.has(text)) return;
     const polite = !!opts.polite;
-    const due = this.clock + Math.max(opts.delay ?? 0, polite ? 0 : DEBOUNCE_S);
+    const group = opts.group ?? null;
+    const delay = opts.delay ?? 0;
+    const due = this.clock + Math.max(delay, polite ? 0 : DEBOUNCE_S);
     // Never over the station announcement.
     if (due < this.holdUntil) return;
     // A word the child tapped for wins over an automatic one.
     if (polite && this.pending && !this.pending.polite) return;
-    if (text === this.lastText && this.clock - this.lastAt < REPEAT_GAP_S) {
+    // The same buttons tapped again soon after their word: the train obeys, the voice stays quiet.
+    if (group && !polite && this.groupBusy(group)) return;
+    const gap = group ? GROUP_GAP_S : REPEAT_GAP_S;
+    if (text === this.lastText && this.clock - this.lastAt < gap) {
       // Saying it again right away would only nag; also drop an older word still waiting.
       if (!polite) this.pending = null;
       return;
     }
-    this.pending = { text, due, polite, expires: due + (polite ? EXPIRE_S.polite : EXPIRE_S.tap) };
+    const p = this.pending;
+    if (group && !polite && p && !p.polite && p.group === group) {
+      // Quick taps on the same buttons before the word starts: it still starts as soon
+      // as the first tap's would have, and names what the last tap chose.
+      p.text = text;
+      p.due = Math.max(p.due, this.clock + delay);
+      p.expires = p.due + EXPIRE_S.tap;
+      return;
+    }
+    this.pending = { text, due, polite, expires: due + (polite ? EXPIRE_S.polite : EXPIRE_S.tap), group };
   }
 
   /** Stay quiet for `seconds` (station chime and announcement); stops the current phrase. */
@@ -128,18 +165,30 @@ export class Narrator {
     if (this.clock < p.due || this.clock < this.holdUntil || !this.out.ready) return;
     if (this.talking) {
       if (p.polite) return;
+      // A word is never cut off by the buttons it belongs to.
+      if (p.group && p.group === this.talking.group) {
+        this.pending = null;
+        return;
+      }
       this.cutOff();
     }
     if (this.clock < this.gapUntil) return;
     this.pending = null;
-    this.start(p.text);
+    this.start(p.text, p.group);
   }
 
-  private start(text: string): void {
+  /** A word of this group is being said, or started less than `GROUP_GAP_S` ago. */
+  private groupBusy(group: string): boolean {
+    if (this.talking?.group === group) return true;
+    return this.clock - (this.groupAt.get(group) ?? -Infinity) < GROUP_GAP_S;
+  }
+
+  private start(text: string, group: string | null): void {
     const id = ++this.seq;
-    this.talking = { id, until: this.clock + phraseSeconds(text) };
+    this.talking = { id, until: this.clock + phraseSeconds(text), group };
     this.lastText = text;
     this.lastAt = this.clock;
+    if (group) this.groupAt.set(group, this.clock);
     this.out.speak(text, () => this.ended(id));
   }
 

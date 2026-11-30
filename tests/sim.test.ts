@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AUTO_RESUME_S, CRUISE_SPEED, TrainSim, type SimEvent } from '../src/core/trainSim';
+import { AUTO_RESUME_S, CRUISE_SPEED, JERK, TrainSim, type SimEvent } from '../src/core/trainSim';
 import { PlaySession } from '../src/core/session';
 import type { StopPoint } from '../src/core/route';
 
@@ -39,6 +39,46 @@ describe('TrainSim', () => {
     const v = sim.speed;
     run(sim, 1);
     expect(sim.speed).toBeGreaterThan(v);
+  });
+
+  it('stop and go tapped in quick turns: no jolts, and the train ends as the last tap said', () => {
+    for (const taps of [9, 10]) {
+      const sim = new TrainSim();
+      run(sim, 10);
+      const dt = 1 / 60;
+      let worst = 0;
+      let speed = sim.speed;
+      let accel = sim.accel;
+      for (let i = 0; i < taps; i++) {
+        sim.toggleHold();
+        for (let t = 0; t < 0.2; t += dt) {
+          sim.update(dt, null, 0);
+          worst = Math.max(worst, Math.abs(sim.accel - accel));
+          // The speed never jumps either.
+          expect(Math.abs(sim.speed - speed)).toBeLessThan(5 * dt);
+          speed = sim.speed;
+          accel = sim.accel;
+        }
+      }
+      // Braking and pulling away build up and fade, frame by frame.
+      expect(worst).toBeLessThanOrEqual(JERK * dt + 1e-9);
+      expect(sim.speed).toBeGreaterThan(CRUISE_SPEED / 2);
+      expect(sim.held).toBe(taps % 2 === 1);
+      run(sim, 4);
+      if (taps % 2) expect(sim.speed).toBe(0);
+      else expect(sim.speed).toBeCloseTo(CRUISE_SPEED, 3);
+    }
+  });
+
+  it('the stop button still stops the train within a few metres more than a hard brake', () => {
+    const sim = new TrainSim();
+    run(sim, 10);
+    const s0 = sim.s;
+    sim.toggleHold();
+    run(sim, 4);
+    expect(sim.speed).toBe(0);
+    // 11 m at a hard 4.5 m/s² brake, a little more while the brake builds up.
+    expect(sim.s - s0).toBeLessThan(CRUISE_SPEED ** 2 / (2 * 4.5) + 3);
   });
 
   it('brakes to a station and waits there for the doors (see station.test.ts)', () => {

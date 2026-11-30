@@ -7,6 +7,11 @@ const ACCEL = 1.8;
 const SERVICE_DECEL = 1.2;
 /** Stronger braking when the child presses stop. */
 const HOLD_DECEL = 4.5;
+/**
+ * How fast braking and pulling away build up and fade (m/s³). Stop and go
+ * tapped in quick turns blend into a smooth ride instead of jolts.
+ */
+export const JERK = 12;
 /** After the stop button the train starts again on its own. */
 export const AUTO_RESUME_S = 3;
 /** While the train waits for a tap on a door button, the prompt is repeated this often (seconds). */
@@ -64,6 +69,8 @@ export class TrainSim {
   /** Route distance of the front of the train. */
   s: number;
   speed = 0;
+  /** Current acceleration (m/s², negative when braking). */
+  accel = 0;
   cruise = CRUISE_SPEED;
   /** The child pressed stop. */
   held = false;
@@ -149,26 +156,52 @@ export class TrainSim {
     if (this.dwelling) {
       // Standing at the platform: the train never moves here, whatever the time.
       this.speed = 0;
+      this.accel = 0;
       this.advanceDwell(dt, events);
       return events;
     }
 
     const stop = nextStop && !this.served.has(nextStop.pieceId) ? nextStop : null;
-    let target = this.held ? 0 : this.cruise;
+    const free = this.held ? 0 : this.cruise;
+    let target = free;
     if (stop) {
       const dist = stop.s + offsetToFront - this.s;
       target = Math.min(target, Math.sqrt(2 * SERVICE_DECEL * Math.max(0, dist)));
       if (dist <= 0.35 && this.speed < 0.9) {
         this.s = stop.s + offsetToFront;
         this.speed = 0;
+        this.accel = 0;
         this.arrive(stop, events);
         return events;
       }
     }
     const rate = target > this.speed ? ACCEL : this.held ? HOLD_DECEL : SERVICE_DECEL * 2.5;
-    this.speed = approach(this.speed, target, rate * dt);
+    if (target < free) {
+      // Braking for a station: follow the braking curve exactly, to stop at the platform.
+      const v = approach(this.speed, target, rate * dt);
+      this.accel = dt > 0 ? (v - this.speed) / dt : 0;
+      this.speed = v;
+    } else this.ease(target, rate, dt);
     this.s += this.speed * dt;
     return events;
+  }
+
+  /** Speed up or slow down towards `target`, building up and fading the push smoothly. */
+  private ease(target: number, rate: number, dt: number): void {
+    const want = target > this.speed ? rate : target < this.speed ? -rate : 0;
+    this.accel = approach(this.accel, want, JERK * dt);
+    const v = this.speed + this.accel * dt;
+    // Reaching the target ends the push (as before); stopping never rolls backwards.
+    if (
+      (this.accel > 0 && this.speed <= target && v >= target) ||
+      (this.accel < 0 && this.speed >= target && v <= target)
+    ) {
+      this.speed = target;
+      this.accel = 0;
+    } else if (v <= 0) {
+      this.speed = 0;
+      this.accel = Math.max(0, this.accel);
+    } else this.speed = v;
   }
 
   private enter(phase: StationPhase, seconds: number): void {
@@ -234,6 +267,7 @@ export class TrainSim {
   reset(startS = 0): void {
     this.s = startS;
     this.speed = 0;
+    this.accel = 0;
     this.held = false;
     this.enter('none', 0);
     this.stop = null;

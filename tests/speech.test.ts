@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import { buttonGroup, phrase } from '../src/audio/phrases';
 import {
   CANCEL_GAP_S,
   DEBOUNCE_S,
+  GROUP_GAP_S,
   Narrator,
   Occasional,
   REPEAT_GAP_S,
   type SpeechOut,
 } from '../src/audio/speech';
+import { CRUISE_SPEED, TrainSim } from '../src/core/trainSim';
 
 /** A clip player that records what it was asked to do; phrases end when the test says so. */
 class FakeOut implements SpeechOut {
@@ -229,6 +232,139 @@ describe('Narrator', () => {
     run(2);
     expect(n.quietFor).toBeGreaterThan(1.9);
     expect(n.quietFor).toBeLessThan(2.1);
+  });
+});
+
+describe('Narrator: buttons tapped again and again', () => {
+  const STOP = phrase('control', 'stop')!;
+  const GO = phrase('control', 'go')!;
+  const control = { group: buttonGroup('control') };
+  const camera = { group: buttonGroup('camera') };
+
+  /** The game with its stop button: the train obeys every tap, the voice decides what to say (as Game.onStop). */
+  const withTrain = () => {
+    const t = setup();
+    const sim = new TrainSim();
+    for (let i = 0; i < 600; i++) sim.update(1 / 60, null, 0);
+    const tap = () => {
+      const held = sim.toggleHold();
+      if (held || !sim.dwelling) t.n.say(held ? STOP : GO, control);
+    };
+    /** Advance both the train and the voice. */
+    const run = (seconds: number) => {
+      for (let s = 0; s < seconds; s += 1 / 60) {
+        sim.update(1 / 60, null, 0);
+        t.n.update(1 / 60);
+      }
+    };
+    return { ...t, sim, tap, run };
+  };
+
+  it('a burst of stop/go taps says one word, whole, and nothing when it ends', () => {
+    const { out, sim, tap, run } = withTrain();
+    for (let i = 0; i < 10; i++) {
+      tap();
+      run(0.25);
+    }
+    expect(out.texts).toEqual([STOP]);
+    // Never cut off by the taps that followed it.
+    expect(out.cancels).toBe(0);
+    out.finish();
+    run(10);
+    // No word for the state the tapping ended in, and no series of words afterwards.
+    expect(out.texts).toEqual([STOP]);
+    // Ten taps: the train goes on, as the last tap said.
+    expect(sim.held).toBe(false);
+    expect(sim.speed).toBeCloseTo(CRUISE_SPEED, 1);
+  });
+
+  it('the train ends as the last tap left it, quietly', () => {
+    const { out, sim, tap, run } = withTrain();
+    for (let i = 0; i < 7; i++) {
+      tap();
+      run(0.2);
+    }
+    expect(out.texts).toHaveLength(1);
+    expect(sim.held).toBe(true);
+    out.finish();
+    run(3);
+    expect(sim.speed).toBe(0);
+    expect(out.texts).toHaveLength(1);
+  });
+
+  it('taps within the debounce name the last choice, said as soon as the first would have been', () => {
+    const { out, n, run } = setup();
+    n.say(STOP, control);
+    run(DEBOUNCE_S / 2);
+    n.say(GO, control);
+    run(DEBOUNCE_S / 2 + 0.02);
+    expect(out.texts).toEqual([GO]);
+  });
+
+  it('after the cooldown the buttons speak again, even the same word', () => {
+    const { out, n, run } = setup();
+    n.say(STOP, control);
+    run(0.5);
+    out.finish();
+    n.say(GO, control);
+    run(GROUP_GAP_S - 0.8);
+    expect(out.texts).toEqual([STOP]);
+    run(0.6);
+    n.say(STOP, control);
+    run(0.5);
+    expect(out.texts).toEqual([STOP, STOP]);
+  });
+
+  it('keeps tapping for long: a word now and then, never cut off, none after the end', () => {
+    const { out, sim, tap, run } = withTrain();
+    const taps = 60;
+    for (let i = 0; i < taps; i++) {
+      tap();
+      run(0.25);
+      out.finish();
+    }
+    const said = out.texts.length;
+    expect(said).toBeGreaterThanOrEqual(2);
+    expect(said).toBeLessThanOrEqual(Math.ceil((taps * 0.25) / GROUP_GAP_S) + 1);
+    expect(out.cancels).toBe(0);
+    run(10);
+    expect(out.texts).toHaveLength(said);
+    expect(sim.held).toBe(false);
+  });
+
+  it('a camera word is not cut off by another camera, but another button may cut in', () => {
+    const { out, n, run } = setup();
+    n.say('Side view', camera);
+    run(0.5);
+    n.say('In the cab', camera);
+    n.say('From above', camera);
+    run(1);
+    expect(out.texts).toEqual(['Side view']);
+    expect(out.cancels).toBe(0);
+    n.say(STOP, control);
+    run(DEBOUNCE_S + CANCEL_GAP_S + 0.05);
+    expect(out.cancels).toBe(1);
+    expect(out.texts).toEqual(['Side view', STOP]);
+  });
+
+  it('station prompts and tapped things keep their own rules', () => {
+    const { out, n, run } = setup();
+    n.say(STOP, control);
+    run(0.5);
+    // The automatic "Let's go!" after a stop is not held back, it waits for the word to end.
+    n.say(GO, { ...control, polite: true });
+    run(0.5);
+    expect(out.texts).toEqual([STOP]);
+    out.finish();
+    run(0.1);
+    expect(out.texts).toEqual([STOP, GO]);
+    out.finish();
+    n.say('Open the doors!', { polite: true });
+    run(0.1);
+    out.finish();
+    n.say('A cow');
+    run(0.5);
+    expect(out.texts).toEqual([STOP, GO, 'Open the doors!', 'A cow']);
   });
 });
 
