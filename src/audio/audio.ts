@@ -1,6 +1,7 @@
 /* All sounds are synthesised with Web Audio: no audio files, no network. */
 import type { WorldId } from '../core/types';
 import type { TapKind } from '../render/tappables';
+import type { HornSound } from '../render/trainSets';
 
 type Ctx = AudioContext;
 
@@ -21,6 +22,48 @@ const AMBIENT: Record<WorldId, { freq: number; q: number; vol: number; type: Biq
   rainbow: { freq: 2600, q: 0.3, vol: 0.05, type: 'highpass' },
 };
 
+/** One voice of a horn or whistle. */
+export interface HornVoice {
+  /** Start and length in seconds. */
+  at: number;
+  len: number;
+  freq: number;
+  /**
+   * reed: the buzzing tongue of an electric air horn; pipe: the pure tone of a
+   * steam whistle; breath: rushing steam, noise tuned to the same note.
+   */
+  voice: 'reed' | 'pipe' | 'breath';
+  gain: number;
+}
+
+export interface HornPlan {
+  voices: HornVoice[];
+  /** Seconds until it has died away. */
+  duration: number;
+}
+
+const HORN_RELEASE = 0.12;
+const WHISTLE_RELEASE = 0.2;
+
+/** Turn a train's horn description into voices (pure, so it can be tested without audio). */
+export function hornPlan(h: HornSound): HornPlan {
+  const voices: HornVoice[] = [];
+  let end = 0;
+  for (const b of h.blasts) {
+    // Chords share the loudness so a three-chime whistle is not three times as loud.
+    const per = 1 / Math.sqrt(b.notes.length);
+    for (const freq of b.notes) {
+      if (h.kind === 'horn') voices.push({ at: b.at, len: b.len, freq, voice: 'reed', gain: 0.15 * per });
+      else {
+        voices.push({ at: b.at, len: b.len, freq, voice: 'pipe', gain: 0.17 * per * (1 - h.tone * 0.4) });
+        voices.push({ at: b.at, len: b.len, freq, voice: 'breath', gain: 1.6 * per * h.tone });
+      }
+    }
+    end = Math.max(end, b.at + b.len);
+  }
+  return { voices, duration: end + (h.kind === 'horn' ? HORN_RELEASE : WHISTLE_RELEASE) };
+}
+
 export class AudioEngine {
   private ctx: Ctx | null = null;
   private master: GainNode | null = null;
@@ -32,6 +75,8 @@ export class AudioEngine {
   private volume = 0.8;
   private nextBird = 2;
   private clackAcc = 0;
+  /** The horn or whistle that is sounding now (a new one cuts it short). */
+  private hornBus: GainNode | null = null;
 
   get ready(): boolean {
     return !!this.ctx && this.ctx.state === 'running';
@@ -192,10 +237,132 @@ export class AudioEngine {
       this.burst(0.03, 0.14, 3000 + i * 700, 'bandpass', 0.03 + i * 0.045, 2);
   }
 
-  horn(): void {
-    this.tone(311, 0, 0.9, 'sawtooth', 0.06);
-    this.tone(392, 0, 0.9, 'sawtooth', 0.06);
-    this.tone(466, 0.02, 0.85, 'triangle', 0.04);
+  /**
+   * The train's own horn or whistle. A new press cuts the previous sound short
+   * instead of piling up. Returns how long it sounds (seconds).
+   */
+  playHorn(h: HornSound): number {
+    const plan = hornPlan(h);
+    const dest = this.out();
+    if (!dest || !this.ctx || !this.noise) return plan.duration;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const old = this.hornBus;
+    if (old) {
+      old.gain.cancelScheduledValues(now);
+      old.gain.setValueAtTime(old.gain.value, now);
+      old.gain.linearRampToValueAtTime(0, now + 0.05);
+      setTimeout(() => old.disconnect(), 150);
+    }
+    const bus = ctx.createGain();
+    bus.connect(dest);
+    this.hornBus = bus;
+    let input: AudioNode = bus;
+    if (h.kind === 'horn') {
+      // Brassy honk: soften the top and lift the middle like a horn's bell.
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.value = h.tone;
+      lp.Q.value = 0.9;
+      const peak = ctx.createBiquadFilter();
+      peak.type = 'peaking';
+      peak.frequency.value = 1100;
+      peak.Q.value = 1.2;
+      peak.gain.value = 7;
+      lp.connect(peak).connect(bus);
+      input = lp;
+    }
+    const t0 = now + 0.01;
+    for (const v of plan.voices) this.hornVoice(v, t0, input);
+    return plan.duration;
+  }
+
+  private hornVoice(v: HornVoice, t0: number, dest: AudioNode): void {
+    const ctx = this.ctx!;
+    const t = t0 + v.at;
+    const reed = v.voice === 'reed';
+    const attack = reed ? 0.035 : 0.07;
+    const release = reed ? HORN_RELEASE : WHISTLE_RELEASE;
+    const end = t + Math.max(v.len, attack + 0.02);
+    const env = ctx.createGain();
+    env.gain.setValueAtTime(0.0001, t);
+    env.gain.exponentialRampToValueAtTime(v.gain, t + attack);
+    env.gain.setValueAtTime(v.gain, end);
+    env.gain.exponentialRampToValueAtTime(0.0001, end + release);
+    env.connect(dest);
+    const stopAt = end + release + 0.05;
+    // Air horns bend up into their note; steam whistles "scoop" up further and sag at the end.
+    const bend = (p: AudioParam, f: number) => {
+      p.setValueAtTime(f * (reed ? 0.95 : 0.86), t);
+      p.exponentialRampToValueAtTime(f, t + (reed ? 0.07 : 0.14));
+      p.setValueAtTime(f, end);
+      p.exponentialRampToValueAtTime(f * (reed ? 0.97 : 0.94), end + release);
+    };
+    if (v.voice === 'breath') {
+      const src = ctx.createBufferSource();
+      src.buffer = this.noise;
+      src.loop = true;
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = 16;
+      bend(bp.frequency, v.freq);
+      const hiss = ctx.createBiquadFilter();
+      hiss.type = 'highpass';
+      hiss.frequency.value = 2800;
+      const hissGain = ctx.createGain();
+      hissGain.gain.value = 0.035;
+      src.connect(bp).connect(env);
+      src.connect(hiss).connect(hissGain).connect(env);
+      src.start(t, Math.random() * 1.5);
+      src.stop(stopAt);
+      return;
+    }
+    const oscs: [OscillatorType, number, number, number][] = reed
+      ? [
+          ['sawtooth', 1, -7, 1],
+          ['sawtooth', 1, 7, 1],
+          ['square', 1, 0, 0.35],
+        ]
+      : [
+          ['sine', 1, 0, 1],
+          ['triangle', 2, 0, 0.12],
+        ];
+    let vibrato: OscillatorNode | null = null;
+    if (!reed) {
+      vibrato = ctx.createOscillator();
+      vibrato.frequency.value = 5.5;
+      vibrato.start(t);
+      vibrato.stop(stopAt);
+    }
+    for (const [type, mul, detune, level] of oscs) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.detune.value = detune;
+      bend(o.frequency, v.freq * mul);
+      if (vibrato) {
+        const depth = ctx.createGain();
+        depth.gain.value = v.freq * mul * 0.004;
+        vibrato.connect(depth).connect(o.frequency);
+      }
+      const g = ctx.createGain();
+      g.gain.value = level;
+      o.connect(g).connect(env);
+      o.start(t);
+      o.stop(stopAt);
+    }
+  }
+
+  /** One exhaust beat of a steam engine: "ch". */
+  chuff(speed: number): void {
+    const v = Math.min(1, 0.35 + speed / 14);
+    this.burst(0.16, 0.16 * v, 900, 'bandpass', 0, 0.9);
+    this.burst(0.1, 0.12 * v, 180, 'lowpass', 0, 0.7);
+  }
+
+  /** Steam let out of the cylinders when a steam train sets off. */
+  steamHiss(): void {
+    this.burst(1.3, 0.1, 3200, 'highpass', 0, 0.5);
+    this.burst(0.9, 0.06, 1400, 'bandpass', 0.05, 0.6);
   }
 
   clack(): void {
@@ -226,7 +393,7 @@ export class AudioEngine {
     const t = this.tone.bind(this);
     switch (kind) {
       case 'train':
-        this.horn();
+        // The game plays the train's own horn or whistle.
         break;
       case 'cow':
         t(190, 0, 1.0, 'sawtooth', 0.08, 120);
@@ -364,13 +531,13 @@ export class AudioEngine {
   }
 
   /** Continuous sounds: rolling, the pantograph sliding on the wire, rail joints, weather. */
-  update(dt: number, speed: number, world: WorldId, rain: number, inTunnel: boolean): void {
+  update(dt: number, speed: number, world: WorldId, rain: number, inTunnel: boolean, electric = true): void {
     if (!this.ready || !this.ctx) return;
     const now = this.ctx.currentTime;
     const v = Math.min(1, speed / 10);
     this.roll!.gain.gain.setTargetAtTime(v * (inTunnel ? 0.22 : 0.12), now, 0.15);
     this.roll!.filter.frequency.setTargetAtTime(120 + v * 160, now, 0.2);
-    this.hiss!.gain.gain.setTargetAtTime(v * 0.022, now, 0.2);
+    this.hiss!.gain.gain.setTargetAtTime(electric ? v * 0.022 : 0, now, 0.2);
     const amb = AMBIENT[world];
     this.ambient!.filter.type = amb.type;
     this.ambient!.filter.frequency.setTargetAtTime(amb.freq, now, 0.8);

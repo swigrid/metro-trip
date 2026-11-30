@@ -1,7 +1,6 @@
 import type { Object3D } from 'three';
 import {
   BoxGeometry,
-  Color,
   ExtrudeGeometry,
   Group,
   InstancedMesh,
@@ -21,15 +20,15 @@ import type { Route } from '../core/route';
 import { GeoBuilder } from './kit';
 import { MAT } from './materials';
 import { contactY, RAIL_TOP } from './trackView';
-import type { NoseShape, TrainSet } from './trainSets';
+import type { MetroSet, NoseShape, TrainSet } from './trainSets';
 
 export const CAR_LENGTH = 6.2;
 export const CAR_GAP = 0.45;
-const CAR_WIDTH = 2.5;
+export const CAR_WIDTH = 2.5;
 const BODY_BOTTOM = 0.62;
 const ROOF = 3.05;
 /** Bogie centres from the car centre. */
-const BOGIE = CAR_LENGTH / 2 - 1.1;
+export const BOGIE = CAR_LENGTH / 2 - 1.1;
 const DOOR_X = [-1.45, 1.45];
 const LEAF_W = 0.62;
 const LEAF_H = 1.95;
@@ -117,10 +116,23 @@ function addWindscreen(b: GeoBuilder, nose: NoseShape, dir: 1 | -1): void {
   b.box(0.06, Math.hypot(run, rise) * 0.95, CAR_WIDTH * 0.78, 0x17212e, { x: dir * x, y, rz: dir * ang });
 }
 
-interface CarView {
+export interface CarView {
   group: Group;
-  doors: InstancedMesh;
+  /** Sliding door leaves (null for cars without passenger doors). */
+  doors: InstancedMesh | null;
+  /** Centres of the doorways along the car. */
+  doorX: readonly number[];
   pantograph: Pantograph | null;
+}
+
+/** Size and place of the sliding door leaves of one kind of train. */
+export interface DoorSpec {
+  leafW: number;
+  leafH: number;
+  /** Height of the door sill above the rail. */
+  bottom: number;
+  /** Distance of the door plane from the car centre line. */
+  halfWidth: number;
 }
 
 /** Single-arm pantograph whose head follows the contact wire exactly. */
@@ -228,6 +240,8 @@ export interface TrainUpdate {
   sFront: number;
   dt: number;
   time: number;
+  /** Train speed (m/s). */
+  speed: number;
   /** 0..1 door opening. */
   doors: number;
   /** Which side's doors open: 1 = right of travel, -1 = left. */
@@ -237,16 +251,26 @@ export interface TrainUpdate {
   tunnel: number;
 }
 
-/** The metro: cars that follow the track, sliding doors, pantographs and lights. */
-export class TrainModel {
+/**
+ * Everything every train shares: cars that follow the track, sliding doors,
+ * lit windows at night and the headlight. Metro and steam trains build the cars.
+ */
+export abstract class TrainBase {
   readonly group = new Group();
+  /** Effects that live in world space (steam and smoke); added to the scene next to `group`. */
+  readonly effects = new Group();
   readonly cars: CarView[] = [];
   readonly length: number;
-  private readonly windowMat: MeshPhongMaterial;
-  private readonly headMat: MeshBasicMaterial;
-  private readonly headlight: SpotLight;
-  private flash = 0;
-  private readonly owned: { dispose(): void }[] = [];
+  /** Electric trains have pantographs and spark; steam trains do not. */
+  abstract readonly electric: boolean;
+  protected readonly windowMat: MeshPhongMaterial;
+  protected readonly headMat: MeshBasicMaterial;
+  protected readonly tailMat: MeshBasicMaterial;
+  protected readonly headlight: SpotLight;
+  protected flash = 0;
+  protected readonly owned: { dispose(): void }[] = [];
+  private leafGeo: BoxGeometry | null = null;
+  private doorSpec: DoorSpec | null = null;
 
   constructor(readonly set: TrainSet) {
     this.length = trainLength(set.cars);
@@ -259,11 +283,165 @@ export class TrainModel {
       flatShading: true,
     });
     this.headMat = new MeshBasicMaterial({ color: 0xfff3c0 });
-    this.owned.push(this.windowMat, this.headMat);
-    const leafGeo = new BoxGeometry(LEAF_W, LEAF_H, 0.06);
-    this.owned.push(leafGeo);
-    const doorMat = new MeshLambertMaterial({ color: set.doors, flatShading: true });
-    this.owned.push(doorMat);
+    this.tailMat = new MeshBasicMaterial({ color: 0xff3b30 });
+    this.owned.push(this.windowMat, this.headMat, this.tailMat);
+    this.headlight = new SpotLight(0xfff1cf, 0, 55, 0.55, 0.6, 1.2);
+  }
+
+  /** Put the headlight on the first car, `x` ahead of its centre and `y` above the rail. */
+  protected mountHeadlight(x: number, y: number): void {
+    this.headlight.position.set(x, y, 0);
+    this.headlight.target.position.set(x + 20, 0, 0);
+    this.cars[0]!.group.add(this.headlight, this.headlight.target);
+  }
+
+  /** Door leaves for a car (shared geometry, one instanced mesh per car). */
+  protected makeDoors(spec: DoorSpec, color: number, count: number): InstancedMesh {
+    if (!this.leafGeo) {
+      this.leafGeo = new BoxGeometry(spec.leafW, spec.leafH, 0.06);
+      this.owned.push(this.leafGeo);
+      this.doorSpec = spec;
+    }
+    const mat = new MeshLambertMaterial({ color, flatShading: true });
+    this.owned.push(mat);
+    const doors = new InstancedMesh(this.leafGeo, mat, count * 4);
+    doors.frustumCulled = false;
+    return doors;
+  }
+
+  get front(): Group {
+    return this.cars[0]!.group;
+  }
+
+  /** Flash the headlights (tap on the train, horn). */
+  flashLights(): void {
+    this.flash = 1.2;
+  }
+
+  protected setDoors(open: number, side: number): void {
+    const spec = this.doorSpec;
+    if (!spec) return;
+    const o = clamp(open, 0, 1) * (spec.leafW * 0.92);
+    for (const car of this.cars) {
+      if (!car.doors) continue;
+      let k = 0;
+      for (const dx of car.doorX)
+        for (const z of [-1, 1])
+          for (const sgn of [-1, 1]) {
+            const oz = z === side ? o : 0;
+            tA.set(
+              dx + sgn * (spec.leafW / 2 + oz),
+              spec.bottom + spec.leafH / 2 + 0.02,
+              z * (spec.halfWidth + 0.035),
+            );
+            tM.compose(tA, tQ.identity(), tB.set(1, 1, 1));
+            car.doors.setMatrixAt(k++, tM);
+          }
+      car.doors.instanceMatrix.needsUpdate = true;
+    }
+  }
+
+  /** Position every car on the track, then doors, lights and whatever the train animates. */
+  update(u: TrainUpdate): void {
+    const { route, sFront } = u;
+    for (let i = 0; i < this.cars.length; i++) {
+      const car = this.cars[i]!;
+      const sc = sFront - CAR_LENGTH / 2 - i * (CAR_LENGTH + CAR_GAP);
+      const a = route.pointAt(sc + BOGIE, tA);
+      const b = route.pointAt(sc - BOGIE, tB);
+      const fwd = tC.copy(a).sub(b).normalize();
+      const right = tR.crossVectors(fwd, UP).normalize();
+      const up = tU.crossVectors(right, fwd);
+      tM.makeBasis(fwd, up, right);
+      car.group.quaternion.setFromRotationMatrix(tM);
+      car.group.position.copy(a).add(b).multiplyScalar(0.5);
+      car.group.position.y += RAIL_TOP;
+      car.group.updateMatrixWorld();
+    }
+    this.animate(u);
+    this.setDoors(u.doors, u.doorSide);
+    this.windowMat.emissiveIntensity = u.night * 0.85 + u.tunnel * 0.5;
+    if (this.flash > 0) this.flash = Math.max(0, this.flash - u.dt);
+    const blink = this.flash > 0 && Math.floor(u.time * 12) % 2 === 0;
+    this.headMat.color.set(blink ? 0xffffff : 0xfff3c0).multiplyScalar(blink ? 1.6 : 1);
+    this.headlight.intensity = (u.night * 0.8 + u.tunnel) * 60 + (blink ? 80 : 0);
+  }
+
+  /** Per-frame animation after the cars are placed (pantographs, wheels, smoke...). */
+  protected abstract animate(u: TrainUpdate): void;
+
+  /** Route distances of the pantograph heads (none on a steam train). */
+  pantographS(sFront: number): number[] {
+    const out: number[] = [];
+    this.cars.forEach((car, ci) => {
+      if (!car.pantograph) return;
+      out.push(sFront - CAR_LENGTH / 2 - ci * (CAR_LENGTH + CAR_GAP) + car.pantograph.localX + 0.2);
+    });
+    return out;
+  }
+
+  /** World position where a pantograph touches the contact wire (the front of a steam train). */
+  contactPoint(index: number, route: Route, sFront: number, out = new Vector3()): Vector3 {
+    const all = this.pantographS(sFront);
+    if (!all.length) return out.copy(this.front.position);
+    const sp = all[index % all.length]!;
+    const { piece, local } = route.locate(sp);
+    piece.path.pointAt(local, out);
+    const h = piece.path.headingAt(local);
+    const lat = staggerAt(piece.path.length, local);
+    out.x += -Math.sin(h) * lat;
+    out.z += Math.cos(h) * lat;
+    out.y += contactY(piece, local);
+    return out;
+  }
+
+  /** World positions of the doorways on one side (at platform height) and the step into the car. */
+  doorways(side: number, platformY: number): { doors: Vector3[]; inside: Vector3[] } {
+    const doors: Vector3[] = [];
+    const inside: Vector3[] = [];
+    const half = this.doorSpec?.halfWidth ?? CAR_WIDTH / 2;
+    for (const car of this.cars) {
+      for (const dx of car.doorX) {
+        const d = car.group.localToWorld(new Vector3(dx, 0, side * (half + 0.5)));
+        const inn = car.group.localToWorld(new Vector3(dx, 0, 0));
+        const base = route0Y(car.group.position.y);
+        d.y = base + platformY;
+        inn.y = base + platformY;
+        doors.push(d);
+        inside.push(inn.sub(d));
+      }
+    }
+    return { doors, inside };
+  }
+
+  get pantographCount(): number {
+    return this.cars.filter((c) => c.pantograph).length;
+  }
+
+  dispose(): void {
+    this.group.removeFromParent();
+    this.effects.removeFromParent();
+    for (const g of [this.group, this.effects])
+      g.traverse((o: Object3D) => {
+        const m = o as Mesh;
+        if (m.isMesh) m.geometry.dispose();
+      });
+    for (const d of this.owned) d.dispose();
+  }
+}
+
+/** The metro: cars with sliding doors, pantographs on the roof and lights. */
+export class TrainModel extends TrainBase {
+  readonly electric = true;
+
+  constructor(set: MetroSet) {
+    super(set);
+    const doorSpec: DoorSpec = {
+      leafW: LEAF_W,
+      leafH: LEAF_H,
+      bottom: BODY_BOTTOM,
+      halfWidth: CAR_WIDTH / 2,
+    };
 
     for (let i = 0; i < set.cars; i++) {
       const first = i === 0;
@@ -335,87 +513,29 @@ export class TrainModel {
         if (first) lights.box(0.08, 0.2, 0.36, 0xffffff, { x: CAR_LENGTH / 2 + 0.42, y: 0.98, z });
         if (last && !first) lights.box(0.08, 0.16, 0.3, 0xffffff, { x: -CAR_LENGTH / 2 - 0.42, y: 0.98, z });
       }
-      if (lights.size) {
-        const lm = new Mesh(
-          lights.build()!,
-          first ? this.headMat : new MeshBasicMaterial({ color: 0xff3b30 }),
-        );
-        if (!first) this.owned.push(lm.material as MeshBasicMaterial);
-        g.add(lm);
-      }
+      if (lights.size) g.add(new Mesh(lights.build()!, first ? this.headMat : this.tailMat));
 
-      const doors = new InstancedMesh(leafGeo, doorMat, DOOR_X.length * 4);
-      doors.frustumCulled = false;
+      const doors = this.makeDoors(doorSpec, set.doors, DOOR_X.length);
       g.add(doors);
 
       const pantograph =
         first || (last && set.cars > 2) ? new Pantograph(first ? -1.35 : 1.35, this.owned) : null;
       if (pantograph) g.add(pantograph.group);
       this.group.add(g);
-      this.cars.push({ group: g, doors, pantograph });
+      this.cars.push({ group: g, doors, doorX: DOOR_X, pantograph });
     }
 
-    this.headlight = new SpotLight(0xfff1cf, 0, 55, 0.55, 0.6, 1.2);
-    this.headlight.position.set(CAR_LENGTH / 2 + 0.5, 1.2, 0);
-    this.headlight.target.position.set(CAR_LENGTH / 2 + 20, 0, 0);
-    this.cars[0]!.group.add(this.headlight, this.headlight.target);
+    this.mountHeadlight(CAR_LENGTH / 2 + 0.5, 1.2);
     this.setDoors(0, 0);
   }
 
-  get front(): Group {
-    return this.cars[0]!.group;
-  }
-
-  /** Flash the headlights (tap on the train). */
-  flashLights(): void {
-    this.flash = 1.2;
-  }
-
-  private setDoors(open: number, side: number): void {
-    const o = clamp(open, 0, 1) * (LEAF_W * 0.92);
-    for (const car of this.cars) {
-      let k = 0;
-      for (const dx of DOOR_X)
-        for (const z of [-1, 1])
-          for (const sgn of [-1, 1]) {
-            const oz = z === side ? o : 0;
-            tA.set(
-              dx + sgn * (LEAF_W / 2 + oz),
-              BODY_BOTTOM + LEAF_H / 2 + 0.02,
-              z * (CAR_WIDTH / 2 + 0.035),
-            );
-            tM.compose(tA, tQ.identity(), tB.set(1, 1, 1));
-            car.doors.setMatrixAt(k++, tM);
-          }
-      car.doors.instanceMatrix.needsUpdate = true;
-    }
-  }
-
-  /** Position every car on the track and update pantographs, doors and lights. */
-  update(u: TrainUpdate): void {
-    const { route, sFront } = u;
+  protected animate(u: TrainUpdate): void {
     for (let i = 0; i < this.cars.length; i++) {
       const car = this.cars[i]!;
-      const sc = sFront - CAR_LENGTH / 2 - i * (CAR_LENGTH + CAR_GAP);
-      const a = route.pointAt(sc + BOGIE, tA);
-      const b = route.pointAt(sc - BOGIE, tB);
-      const fwd = tC.copy(a).sub(b).normalize();
-      const right = tR.crossVectors(fwd, UP).normalize();
-      const up = tU.crossVectors(right, fwd);
-      tM.makeBasis(fwd, up, right);
-      car.group.quaternion.setFromRotationMatrix(tM);
-      car.group.position.copy(a).add(b).multiplyScalar(0.5);
-      car.group.position.y += RAIL_TOP;
-      car.group.updateMatrixWorld();
-
-      if (car.pantograph) this.updatePantograph(car, car.pantograph, route, sc);
+      if (!car.pantograph) continue;
+      const sc = u.sFront - CAR_LENGTH / 2 - i * (CAR_LENGTH + CAR_GAP);
+      this.updatePantograph(car, car.pantograph, u.route, sc);
     }
-    this.setDoors(u.doors, u.doorSide);
-    this.windowMat.emissiveIntensity = u.night * 0.85 + u.tunnel * 0.5;
-    if (this.flash > 0) this.flash = Math.max(0, this.flash - u.dt);
-    const blink = this.flash > 0 && Math.floor(u.time * 12) % 2 === 0;
-    this.headMat.color.set(blink ? 0xffffff : 0xfff3c0).multiplyScalar(blink ? 1.6 : 1);
-    this.headlight.intensity = (u.night * 0.8 + u.tunnel) * 60 + (blink ? 80 : 0);
   }
 
   private updatePantograph(car: CarView, p: Pantograph, route: Route, sCarCentre: number): void {
@@ -426,64 +546,7 @@ export class TrainModel {
     car.group.worldToLocal(wire);
     p.setHeight(wire.y - p.group.position.y);
   }
-
-  /** Route distances of the pantograph heads. */
-  pantographS(sFront: number): number[] {
-    const out: number[] = [];
-    this.cars.forEach((car, ci) => {
-      if (!car.pantograph) return;
-      out.push(sFront - CAR_LENGTH / 2 - ci * (CAR_LENGTH + CAR_GAP) + car.pantograph.localX + 0.2);
-    });
-    return out;
-  }
-
-  /** World position where a pantograph touches the contact wire. */
-  contactPoint(index: number, route: Route, sFront: number, out = new Vector3()): Vector3 {
-    const all = this.pantographS(sFront);
-    const sp = all[index % all.length]!;
-    const { piece, local } = route.locate(sp);
-    piece.path.pointAt(local, out);
-    const h = piece.path.headingAt(local);
-    const lat = staggerAt(piece.path.length, local);
-    out.x += -Math.sin(h) * lat;
-    out.z += Math.cos(h) * lat;
-    out.y += contactY(piece, local);
-    return out;
-  }
-
-  /** World positions of the doorways on one side (at platform height) and the step into the car. */
-  doorways(side: number, platformY: number): { doors: Vector3[]; inside: Vector3[] } {
-    const doors: Vector3[] = [];
-    const inside: Vector3[] = [];
-    for (const car of this.cars) {
-      for (const dx of DOOR_X) {
-        const d = car.group.localToWorld(new Vector3(dx, 0, side * (CAR_WIDTH / 2 + 0.5)));
-        const inn = car.group.localToWorld(new Vector3(dx, 0, 0));
-        const base = route0Y(car.group.position.y);
-        d.y = base + platformY;
-        inn.y = base + platformY;
-        doors.push(d);
-        inside.push(inn.sub(d));
-      }
-    }
-    return { doors, inside };
-  }
-
-  get pantographCount(): number {
-    return this.cars.filter((c) => c.pantograph).length;
-  }
-
-  dispose(): void {
-    this.group.removeFromParent();
-    this.group.traverse((o: Object3D) => {
-      const m = o as Mesh;
-      if (m.isMesh) m.geometry.dispose();
-    });
-    for (const d of this.owned) d.dispose();
-  }
 }
 
 /** Formation height under a car whose body origin is at `y`. */
 const route0Y = (y: number) => y - RAIL_TOP;
-
-export const TRAIN_COLOR_PREVIEW = (set: TrainSet): string => `#${new Color(set.body).getHexString()}`;

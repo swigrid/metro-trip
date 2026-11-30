@@ -23,12 +23,14 @@ import { WorldTransition } from '../core/transition';
 import type { WorldId } from '../core/types';
 import { ENABLED_WORLDS, START_WORLD } from '../core/worlds';
 import { CameraRig, type CamMode } from '../render/cameraRig';
+import { screenFrame } from '../render/framing';
 import { makeGroundTexture, MAT, MAT_TIME } from '../render/materials';
 import { PieceView } from '../render/pieceView';
 import { Sky } from '../render/sky';
 import { Sparks } from '../render/sparks';
 import { TapRegistry, type Tappable } from '../render/tappables';
-import { TrainModel } from '../render/train';
+import { TrainModel, type TrainBase } from '../render/train';
+import { SteamTrain } from '../render/steamTrain';
 import { TRAIN_IDS, TRAIN_SETS, trainSet } from '../render/trainSets';
 import { Weather } from '../render/weather';
 import { Fx } from '../render/fx';
@@ -50,6 +52,8 @@ export interface GameOptions {
 
 /** Distance before the junction at which the choice buttons appear (metres). */
 const JUNCTION_SHOW = 78;
+/** Horn presses closer together than this are ignored (milliseconds). */
+const HORN_COOLDOWN_MS = 350;
 const GROUND_TILE = 30;
 
 const tmpV = new Vector3();
@@ -73,6 +77,13 @@ interface DebugState {
   menuOpen: boolean;
   session: string;
   train: string;
+  electric: boolean;
+  /** Smoke and steam puffs in the air. */
+  smoke: number;
+  horns: number;
+  fov: number;
+  /** The camera could fit the train, the track ahead and the junction. */
+  shotFits: boolean;
 }
 
 function localStorageOrNull(): Storage | null {
@@ -106,7 +117,7 @@ export class Game {
   private readonly transition = new WorldTransition(START_WORLD);
   private readonly views = new Map<number, PieceView>();
   private route!: Route;
-  private train!: TrainModel;
+  private train!: TrainBase;
   private trainTap: Tappable | null = null;
   private readonly timer = new Timer();
   private doors = 0;
@@ -125,6 +136,8 @@ export class Game {
   private readonly recordings = new RecordingStore();
   private readonly clips = new Map<number, AudioBuffer>();
   private paused = false;
+  private lastHorn = -Infinity;
+  private horns = 0;
   private asleepFor = -1;
   private slowFor = 0;
   private readonly opts: GameOptions;
@@ -174,6 +187,7 @@ export class Game {
 
     this.hud = new Hud(container, ENABLED_WORLDS, {
       stop: () => this.onStop(),
+      horn: () => this.honk(),
       camera: (m) => this.onCamera(m),
       junction: (side) => this.onJunction(side),
       anyTouch: () => this.unlockAudio(),
@@ -222,6 +236,8 @@ export class Game {
 
     this.renderer.domElement.addEventListener('pointerdown', (e) => this.onPointer(e));
     window.addEventListener('resize', () => this.resize());
+    // iOS reports the new size a moment after turning the phone.
+    window.addEventListener('orientationchange', () => setTimeout(() => this.resize(), 350));
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         this.audio.suspend();
@@ -272,7 +288,8 @@ export class Game {
   private pickTrain(id: string): void {
     this.unlockAudio();
     this.setTrain(id);
-    this.audio.horn();
+    this.lastHorn = -Infinity;
+    this.honk();
     this.fx.sparkle(this.train.front.position.clone().add(new Vector3(0, 4, 0)));
   }
 
@@ -382,8 +399,10 @@ export class Game {
       this.train.dispose();
       if (this.trainTap) this.taps.remove(this.trainTap);
     }
-    this.train = new TrainModel(trainSet(id));
-    this.scene.add(this.train.group);
+    const set = trainSet(id);
+    this.train = set.kind === 'steam' ? new SteamTrain(set) : new TrainModel(set);
+    this.scene.add(this.train.group, this.train.effects);
+    this.hud.setHorn(set.kind);
     this.trainTap = this.taps.add(this.train.group, 'train', { radius: 4, motion: 'none' });
     this.lastPantoS = [];
     this.save.setTrain(id);
@@ -401,6 +420,18 @@ export class Game {
     this.unlockAudio();
     const held = this.sim.toggleHold();
     this.hud.setStopped(held);
+  }
+
+  /** The train's own horn or whistle (horn button, a tap on the train, a new train). */
+  private honk(): void {
+    this.unlockAudio();
+    const now = performance.now();
+    if (now - this.lastHorn < HORN_COOLDOWN_MS) return;
+    this.lastHorn = now;
+    this.horns++;
+    const len = this.audio.playHorn(this.train.set.horn);
+    this.train.flashLights();
+    if (this.train instanceof SteamTrain) this.train.blowWhistle(Math.max(0.35, len - 0.25));
   }
 
   private onCamera(mode: CamMode): void {
@@ -436,12 +467,12 @@ export class Game {
     );
     if (!tp) return;
     this.taps.trigger(tp);
-    this.audio.tap(tp.kind);
     this.fx.sparkle(tp.obj.getWorldPosition(new Vector3()).add(new Vector3(0, tp.radius + 0.5, 0)));
     if (tp.kind === 'train') {
-      this.spark(true, Math.floor(Math.random() * 4));
-      this.train.flashLights();
-    }
+      this.honk();
+      if (this.train instanceof SteamTrain) this.train.puff(true);
+      else this.spark(true, Math.floor(Math.random() * 4));
+    } else this.audio.tap(tp.kind);
   }
 
   // ---------- events ----------
@@ -492,7 +523,11 @@ export class Game {
         this.doorTarget = 0;
         this.audio.doors(false);
         break;
+      case 'depart':
+        if (!this.train.electric) this.audio.steamHiss();
+        break;
       case 'resume':
+        if (!this.train.electric) this.audio.steamHiss();
         this.hud.setStopped(false);
         break;
       case 'depot':
@@ -512,6 +547,11 @@ export class Game {
   }
 
   private spark(big: boolean, which: number): void {
+    // Steam trains have no pantograph: a puff of smoke instead of a spark.
+    if (this.train instanceof SteamTrain) {
+      if (big) this.train.puff(false);
+      return;
+    }
     const p = this.train.contactPoint(which, this.route, this.sim.s, tmpV);
     this.sparks.burst(p, big);
     this.audio.spark(big);
@@ -556,10 +596,10 @@ export class Game {
     const sFront = this.sim.s;
     const j = this.route.junctionS;
     const toJ = j === null ? Infinity : j - sFront;
-    this.updateJunctionUi(toJ);
+    const showJunction = this.updateJunctionUi(toJ);
 
     // Sparks: random, and where the pantographs pass section insulators.
-    if (this.sim.speed > 2) {
+    if (this.sim.speed > 2 && this.train.electric) {
       this.nextSpark -= dt;
       if (this.nextSpark <= 0) {
         this.spark(false, Math.floor(Math.random() * 4));
@@ -594,6 +634,7 @@ export class Game {
       sFront,
       dt,
       time: this.time,
+      speed: this.sim.speed,
       doors: this.doors,
       doorSide: this.doorSide,
       night: dim < 1 ? 0 : env.night,
@@ -609,22 +650,49 @@ export class Game {
     this.sun.position.copy(front).addScaledVector(this.sky.sunDir, 120);
     if (this.sun.position.y < front.y + 25) this.sun.position.y = front.y + 25;
 
-    this.rig.update(dt, this.route, sFront, this.train.length, tunnelAny, front);
+    if (this.train instanceof SteamTrain) {
+      // The engine's "ch-ch" follows the puffs from the chimney.
+      const beats = Math.min(2, this.train.takeBeats());
+      for (let i = 0; i < beats; i++) this.audio.chuff(this.sim.speed);
+    }
+    if (this.hud.layoutChanged) this.updateScreen();
+    const c = this.route.candidates;
+    this.rig.update(dt, {
+      route: this.route,
+      sFront,
+      trainLength: this.train.length,
+      inTunnel: tunnelAny,
+      front,
+      junction: showJunction && j !== null && c?.turn ? { s: j, branches: [c.straight, c.turn] } : null,
+    });
     this.sky.update(env, this.camera.position, front, dt);
     this.weather.update(env, this.camera.position, front, this.route.headingAt(sFront), dt);
-    this.sparks.update(dt, this.train.contactPoint(0, this.route, sFront, tmpV), env.night, this.sim.speed);
+    this.sparks.update(
+      dt,
+      this.train.contactPoint(0, this.route, sFront, tmpV),
+      env.night,
+      this.train.electric ? this.sim.speed : 0,
+    );
     this.taps.update(dt, this.time);
     MAT_TIME.value = this.time;
     this.fx.update(dt);
     this.buildPending();
     for (const v of this.views.values()) v.update(dt, this.time);
     this.updateSwitch(dt);
-    this.audio.update(dt, this.sim.speed, this.transition.world, this.weather.rainNow, tunnelFront);
+    this.audio.update(
+      dt,
+      this.sim.speed,
+      this.transition.world,
+      this.weather.rainNow,
+      tunnelFront,
+      this.train.electric,
+    );
 
     this.renderer.render(this.scene, this.camera);
   }
 
-  private updateJunctionUi(toJ: number): void {
+  /** Junction buttons and branch highlight; returns true while the buttons show. */
+  private updateJunctionUi(toJ: number): boolean {
     const c = this.route.candidates;
     const sides = this.junctionSides();
     const show = !!c && !!sides && toJ > 0 && toJ < JUNCTION_SHOW && this.session.state === 'playing';
@@ -638,7 +706,7 @@ export class Game {
     }
     if (!show || !c?.turn || !sides) {
       this.hud.showJunction(null);
-      return;
+      return false;
     }
     const make = (b: Branch): JunctionChoice => ({
       world: b === 'turn' ? c.turn!.spec.world : c.straight.spec.world,
@@ -646,6 +714,7 @@ export class Game {
       selected: this.route.choice === b,
     });
     this.hud.showJunction({ left: make(sides.left), right: make(sides.right) });
+    return true;
   }
 
   /**
@@ -732,6 +801,15 @@ export class Game {
     this.renderer.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.updateScreen();
+  }
+
+  /** Tell the camera the screen's shape, its safe areas and where the buttons are. */
+  private updateScreen(): void {
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    this.rig.screen = screenFrame(w, h, this.hud.safeInsets(), this.hud.buttonRects());
+    this.hud.layoutChanged = false;
   }
 
   private exposeDebug(): void {
@@ -753,6 +831,11 @@ export class Game {
       menuOpen: this.parentMenu.isOpen,
       session: this.session.state,
       train: this.train.set.id,
+      electric: this.train.electric,
+      smoke: this.train instanceof SteamTrain ? this.train.smoke.alive : 0,
+      horns: this.horns,
+      fov: this.camera.fov,
+      shotFits: this.rig.last?.fits ?? true,
     });
     (window as unknown as { __metro: unknown }).__metro = {
       get state() {
@@ -766,6 +849,26 @@ export class Game {
         this.session.elapsed = this.session.limitMinutes * 60 - 0.1;
       },
       camera: (m: CamMode) => this.onCamera(m),
+      /** What the camera framed last: the screen, the field of view and whether it all fitted. */
+      framing: () => ({
+        screen: this.rig.screen,
+        fov: this.rig.last?.fov,
+        dolly: this.rig.last?.dolly,
+        fits: this.rig.last?.fits,
+        softIgnored: this.rig.last?.softIgnored,
+        cameraFov: this.camera.fov,
+      }),
+      /** Where the nose, middle and tail of the train are on screen (NDC, -1..1). */
+      trainOnScreen: () => {
+        const out: { x: number; y: number }[] = [];
+        for (const ds of [0.3, this.train.length / 2, this.train.length - 0.3]) {
+          const p = this.route.pointAt(this.sim.s - ds);
+          p.y += 1.8;
+          p.project(this.camera);
+          out.push({ x: p.x, y: p.y });
+        }
+        return out;
+      },
       warp: (metres: number) => {
         for (let d = 0; d < metres; d += 5) {
           this.sim.s += 5;

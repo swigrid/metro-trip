@@ -117,6 +117,40 @@ test('train picker changes the train and remembers it', async ({ page }) => {
   await expect.poll(async () => ((await state(page)) as unknown as { train: string }).train).toBe('red');
 });
 
+test('steam trains: picked like the metro, they smoke, whistle and need no wire', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  page.on('pageerror', (e) => errors.push(e.message));
+  type Steam = { train: string; electric: boolean; smoke: number; horns: number; speed: number };
+  const steam = async () => (await state(page)) as unknown as Steam;
+  await page.goto('./?e2e&nosw&seed=3');
+  await page.locator('.train-btn').tap();
+  // Four metro trains and four steam trains, all as pictograms.
+  await expect(page.locator('.pick.metro')).toHaveCount(4);
+  await expect(page.locator('.pick.steam')).toHaveCount(4);
+  await expect(page.locator('.picker')).toHaveText('');
+  await page.locator('.pick[data-train="steam-red"]').tap();
+  await expect(page.locator('.picker')).toBeHidden();
+  await expect.poll(async () => (await steam()).train).toBe('steam-red');
+  expect((await steam()).electric).toBe(false);
+  await expect(page.locator('.horn[data-kind="steam"]')).toBeVisible();
+  // Smoke rises from the chimney, more of it once the train is running.
+  await expect.poll(async () => (await steam()).smoke, { timeout: 10_000 }).toBeGreaterThan(3);
+  await expect.poll(async () => (await steam()).speed, { timeout: 30_000 }).toBeGreaterThan(4);
+  await expect.poll(async () => (await steam()).smoke, { timeout: 10_000 }).toBeGreaterThan(10);
+  const horns = (await steam()).horns;
+  await page.waitForTimeout(400);
+  await page.locator('.horn').tap();
+  expect((await steam()).horns).toBe(horns + 1);
+  // Riding on keeps working (no pantograph, no sparks needed).
+  const s0 = (await state(page)).s;
+  await page.waitForTimeout(3000);
+  expect((await state(page)).s).toBeGreaterThan(s0);
+  await page.reload();
+  await expect.poll(async () => (await steam()).train).toBe('steam-red');
+  expect(errors).toEqual([]);
+});
+
 test('parent menu opens only after holding the corner for 3 s', async ({ page }) => {
   await page.goto('./?e2e&nosw&seed=3');
   const corner = page.locator('.parent-corner');

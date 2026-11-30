@@ -10,6 +10,10 @@ Všetky 3D modely, ikony, piktogramy a zvuky v hre sú vlastné:
   zvukové súbory. Hlásenia staníc si môže nahrať rodič, ukladajú sa len v zariadení.
 - Súpravy metra sú vlastný dizajn. Farby (zelená, žltá, červená) sú inšpirované linkami pražského
   metra, bez log a bez kópie skutočných vozidiel.
+- Parné vlaky (rušne, tendre a vozne) sú vlastný hračkársky dizajn z jednoduchých tvarov, bez kópie
+  skutočných rušňov či postavičiek. Ich dym a para sú obláčiky generované kódom.
+- Klaksóny metra, parné píšťaly a čuchtanie parných vlakov sú tiež syntetizované cez Web Audio API,
+  bez nahrávok.
 
 ## Knižnice
 

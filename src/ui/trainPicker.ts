@@ -1,10 +1,23 @@
 import type { TrainSet } from '../render/trainSets';
-import { trainIcon } from './icons';
+import { steamIcon, trainIcon } from './icons';
 
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
-export const iconFor = (t: TrainSet): string => trainIcon(hex(t.body), hex(t.accent), hex(t.stripe));
+export const iconFor = (t: TrainSet): string =>
+  t.kind === 'steam'
+    ? steamIcon(
+        {
+          boiler: hex(t.boiler),
+          smokebox: hex(t.smokebox),
+          cab: hex(t.cab),
+          trim: hex(t.trim),
+          wheels: hex(t.wheels),
+        },
+        t.chimney,
+        t.cowcatcher,
+      )
+    : trainIcon(hex(t.body), hex(t.accent), hex(t.stripe));
 
-/** Pictogram train picker: one button opens four big train fronts. */
+/** Pictogram train picker: one button opens the metro trains and the steam trains. */
 export class TrainPicker {
   private readonly button: HTMLButtonElement;
   private readonly overlay: HTMLDivElement;
@@ -37,7 +50,7 @@ export class TrainPicker {
     for (const t of sets) {
       const b = document.createElement('button');
       b.type = 'button';
-      b.className = 'ib pick';
+      b.className = `ib pick ${t.kind}`;
       b.dataset.train = t.id;
       b.setAttribute('aria-label', `Súprava ${t.id}`);
       b.innerHTML = iconFor(t);
