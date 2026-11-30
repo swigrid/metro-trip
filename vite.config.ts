@@ -8,7 +8,7 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 };
 
 // BASE_PATH lets the same build run from a domain root ("/") or a sub-directory
-// such as GitHub Pages ("/metro-na-vylete/"). The default "./" works for both.
+// such as GitHub Pages ("/metro-trip/"). The default "./" works for both.
 const base = process.env.BASE_PATH ?? './';
 
 export default defineConfig({

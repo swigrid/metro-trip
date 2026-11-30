@@ -26,7 +26,7 @@ jobs:
       - run: npm test
       - run: npm run build
       - name: Build for a sub-directory (GitHub Pages style)
-        run: BASE_PATH=/metro-na-vylete/ npx vite build --outDir dist-subdir
+        run: BASE_PATH=/metro-trip/ npx vite build --outDir dist-subdir
 
   e2e:
     name: WebKit smoke test (iPad)
