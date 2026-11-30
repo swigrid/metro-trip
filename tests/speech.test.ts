@@ -260,6 +260,26 @@ describe('Narrator: buttons tapped again and again', () => {
     return { ...t, sim, tap, run };
   };
 
+  it('the very first word after the start is said: no cooldown before anything was said', () => {
+    for (const opts of [control, camera, {}]) {
+      const { out, n, run } = setup();
+      n.say(STOP, opts);
+      run(DEBOUNCE_S + 0.05);
+      expect(out.texts).toEqual([STOP]);
+    }
+  });
+
+  it('a word tapped while iOS is still unlocking the sound is said once it is unlocked', () => {
+    const { out, n, run } = setup();
+    out.ready = false;
+    n.say('Side view', camera);
+    run(0.6);
+    expect(out.texts).toEqual([]);
+    out.ready = true;
+    run(0.1);
+    expect(out.texts).toEqual(['Side view']);
+  });
+
   it('a burst of stop/go taps says one word, whole, and nothing when it ends', () => {
     const { out, sim, tap, run } = withTrain();
     for (let i = 0; i < 10; i++) {
