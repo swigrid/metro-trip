@@ -31,9 +31,11 @@ const WORLD: Record<WorldId, string> = {
   rainbow: 'Rainbow',
 };
 
-/** Every thing a child can tap. */
-const TAP: Record<TapKind, string> = {
-  train: 'Toot toot!',
+/**
+ * Every thing a child can tap. The train itself answers with its horn only:
+ * effects that speak for themselves (horn, sparks) get no word.
+ */
+const TAP: Record<Exclude<TapKind, 'train'>, string> = {
   cow: 'A cow',
   duck: 'A duck',
   sheep: 'A sheep',
@@ -82,7 +84,6 @@ const JUNCTION: Record<'left' | 'right' | 'straight', string> = {
 const CONTROL = {
   go: "Let's go!",
   stop: 'Stop!',
-  horn: 'Toot toot!',
 } as const;
 
 /**
@@ -100,7 +101,6 @@ const STATION = {
 const TRAVEL = {
   tunnel: 'Tunnel!',
   bridge: 'Bridge!',
-  spark: 'Spark!',
 } as const;
 
 export const PHRASEBOOK = {
@@ -123,4 +123,23 @@ export type TravelWord = PhraseItem<'travel'>;
 export function phrase<G extends PhraseGroup>(group: G, item: PhraseItem<G>): string | null {
   const words = PHRASEBOOK[group] as Readonly<Record<string, string>>;
   return Object.hasOwn(words, item) ? words[item]! : null;
+}
+
+/**
+ * File name (without extension) of the recorded clip of a phrase, in
+ * `src/audio/voice/`: "Let's go!" becomes "lets-go".
+ */
+export const clipName = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/['’]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+
+/** Every phrase the game can say, each once (`scripts/generate-voice.mjs` records them). */
+export function allPhrases(): string[] {
+  const out = new Set<string>();
+  for (const words of Object.values(PHRASEBOOK) as Readonly<Record<string, string>>[])
+    for (const text of Object.values(words)) out.add(text);
+  return [...out];
 }

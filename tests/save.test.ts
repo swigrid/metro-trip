@@ -39,7 +39,6 @@ describe('save data', () => {
       playMinutes: 15,
       quality: 'auto',
       voice: true,
-      voiceRate: 'normal',
     });
   });
 
@@ -50,18 +49,18 @@ describe('save data', () => {
     expect(a.visit('city')).toBe(false);
     a.setTrain('red');
     a.setTrain('nope');
-    a.updateSettings({ playMinutes: 30, volume: 0.25, voice: false, voiceRate: 'slow' });
+    a.updateSettings({ playMinutes: 30, volume: 0.25, voice: false });
     const b = new SaveStore(mem, 'meadow', TRAINS);
     expect(b.data.visited).toEqual(['meadow', 'city']);
     expect(b.data.trainId).toBe('red');
-    expect(b.data.settings).toMatchObject({ playMinutes: 30, volume: 0.25, voice: false, voiceRate: 'slow' });
+    expect(b.data.settings).toMatchObject({ playMinutes: 30, volume: 0.25, voice: false });
     expect(JSON.parse(mem.map.get(SAVE_KEY)!).trainId).toBe('red');
   });
 
   it('speaks English words by default, also for saves from before the setting existed', () => {
     const old = parseSave(JSON.stringify({ settings: { volume: 0.5, playMinutes: 20 } }), 'meadow', TRAINS);
-    expect(old.settings).toMatchObject({ volume: 0.5, voice: true, voiceRate: 'normal' });
-    expect(DEFAULT_SETTINGS).toMatchObject({ voice: true, voiceRate: 'normal' });
+    expect(old.settings).toMatchObject({ volume: 0.5, voice: true });
+    expect(DEFAULT_SETTINGS).toMatchObject({ voice: true });
   });
 
   it('clears discoveries but keeps the current world', () => {

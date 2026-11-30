@@ -7,8 +7,8 @@ import type { TapKind } from '../src/render/tappables';
 import { TRAIN_SETS } from '../src/render/trainSets';
 
 /** Every kind of tappable thing (kept in step with TapKind by the type check below). */
+/** Every tappable thing except the train, which answers with its horn and no word. */
 const TAP_KINDS = [
-  'train',
   'cow',
   'duck',
   'sheep',
@@ -39,7 +39,7 @@ const TAP_KINDS = [
   'cloud',
 ] as const satisfies readonly TapKind[];
 // Fails to compile when a new TapKind is not listed above.
-type Missing = Exclude<TapKind, (typeof TAP_KINDS)[number]>;
+type Missing = Exclude<TapKind, 'train' | (typeof TAP_KINDS)[number]>;
 const allListed: [Missing] extends [never] ? true : Missing = true;
 
 /** Plain English: letters, spaces and a little punctuation, no Slovak diacritics. */
@@ -81,7 +81,9 @@ describe('English phrasebook', () => {
     expect(phrase('junction', 'straight')).toBe('Straight on!');
     expect(phrase('control', 'go')).toBe("Let's go!");
     expect(phrase('control', 'stop')).toBe('Stop!');
-    expect(phrase('control', 'horn')).toBe('Toot toot!');
+    // Horn and sparks speak for themselves: no word for them.
+    expect(Object.keys(PHRASEBOOK.control)).toEqual(['go', 'stop']);
+    expect(Object.values(PHRASEBOOK).flatMap((g) => Object.values(g))).not.toContain('Toot toot!');
   });
 
   it('has the station and travel words', () => {
@@ -92,7 +94,7 @@ describe('English phrasebook', () => {
       closeDoors: 'Close the doors!',
       doorsClosing: 'Doors closing',
     });
-    expect(Object.values(PHRASEBOOK.travel)).toEqual(['Tunnel!', 'Bridge!', 'Spark!']);
+    expect(Object.values(PHRASEBOOK.travel)).toEqual(['Tunnel!', 'Bridge!']);
   });
 
   it('every phrase is short, English and non-empty', () => {

@@ -1,27 +1,26 @@
 /*
- * English words for what the child picks, spoken by the device's own
- * text-to-speech voice (Web Speech API): offline, no recordings, no network.
- * The Narrator decides what to say and when; WebSpeech talks to the browser.
+ * When the game says its English words. The words themselves are recorded
+ * clips (src/audio/voice, played by ClipVoice); the Narrator only decides
+ * what is said and when, so it can be tested without sound.
  */
-import type { VoiceRate } from '../core/save';
-
-export const SPEECH_RATE: Record<VoiceRate, number> = { normal: 0.85, slow: 0.7 };
 
 /** Rapid taps closer together than this collapse into the last one (seconds). */
 export const DEBOUNCE_S = 0.2;
 /** The same phrase is not said again this soon, unless another phrase came between (seconds). */
 export const REPEAT_GAP_S = 6;
-/** A short pause after cutting a phrase off: Safari and Chrome can drop a phrase spoken right after `cancel()`. */
+/** A short pause after cutting a phrase off, so the next one starts cleanly. */
 export const CANCEL_GAP_S = 0.08;
 /** A phrase that could not start this long after it was due is dropped (seconds). */
 const EXPIRE_S = { tap: 2.5, polite: 4 };
 
-/** The device's speech engine, as the Narrator needs it. */
+/** Whatever plays the phrases, as the Narrator needs it. */
 export interface SpeechOut {
-  /** An English voice exists and a tap has unlocked speech (iOS). */
+  /** Sound is unlocked (a first tap on iOS) and can play now. */
   readonly ready: boolean;
-  /** Start speaking now; `done` runs when the phrase ends (some engines never report it). */
-  speak(text: string, rate: number, volume: number, done: () => void): void;
+  /** There is a recording of this phrase; without one the game stays quiet. */
+  has(text: string): boolean;
+  /** Start saying it now; `done` runs when it has ended. */
+  speak(text: string, done: () => void): void;
   cancel(): void;
 }
 
@@ -42,8 +41,8 @@ interface Request {
   expires: number;
 }
 
-/** Rough upper bound of how long a phrase takes, in case the engine never reports its end. */
-export const phraseSeconds = (text: string, rate: number): number => 1.2 + (text.length * 0.08) / rate;
+/** Upper bound of how long a phrase takes, in case its end is never reported. */
+export const phraseSeconds = (text: string): number => 1.5 + text.length * 0.1;
 
 /**
  * Decides what is said and when. Driven by `update(dt)` from the game loop.
@@ -54,7 +53,6 @@ export const phraseSeconds = (text: string, rate: number): number => 1.2 + (text
  */
 export class Narrator {
   enabled = true;
-  rate = SPEECH_RATE.normal;
   volume = 0.8;
   private clock = 0;
   private pending: Request | null = null;
@@ -68,7 +66,7 @@ export class Narrator {
 
   constructor(private readonly out: SpeechOut) {}
 
-  /** Words can be heard now (switched on, not muted, a voice is ready). */
+  /** Words can be heard now (switched on, not muted, sound unlocked). */
   get canSpeak(): boolean {
     return this.enabled && this.volume > 0 && this.out.ready;
   }
@@ -89,7 +87,8 @@ export class Narrator {
   }
 
   say(text: string | null, opts: SayOptions = {}): void {
-    if (!text || !this.enabled || this.volume <= 0) return;
+    // No recording, no word: never a robot voice instead.
+    if (!text || !this.enabled || this.volume <= 0 || !this.out.has(text)) return;
     const polite = !!opts.polite;
     const due = this.clock + Math.max(opts.delay ?? 0, polite ? 0 : DEBOUNCE_S);
     // Never over the station announcement.
@@ -138,10 +137,10 @@ export class Narrator {
 
   private start(text: string): void {
     const id = ++this.seq;
-    this.talking = { id, until: this.clock + phraseSeconds(text, this.rate) };
+    this.talking = { id, until: this.clock + phraseSeconds(text) };
     this.lastText = text;
     this.lastAt = this.clock;
-    this.out.speak(text, this.rate, this.volume, () => this.ended(id));
+    this.out.speak(text, () => this.ended(id));
   }
 
   private ended(id: number): void {
@@ -151,7 +150,7 @@ export class Narrator {
   }
 
   private cutOff(): void {
-    // Cancel even when we think it is quiet: an engine may still be finishing a phrase.
+    // Cancel even when we think it is quiet: a clip may still be loading.
     this.out.cancel();
     if (!this.talking) return;
     this.talking = null;
@@ -179,168 +178,5 @@ export class Occasional<K extends string = string> {
     if (t !== undefined && now - t < this.cooldown) return false;
     this.lastTry.set(key, now);
     return this.random() < this.chance;
-  }
-}
-
-// ---------- choosing a voice ----------
-
-/** The parts of a SpeechSynthesisVoice used to choose one. */
-export interface VoiceLike {
-  name: string;
-  lang: string;
-  voiceURI: string;
-  localService: boolean;
-  default: boolean;
-}
-
-/** Joke and sound-effect voices that macOS and iOS list next to the real ones. */
-const NOVELTY =
-  /\b(albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|kathy|ralph)\b/i;
-/** Older robotic voices (Eloquence) on Apple devices. */
-const ROBOTIC = /eloquence|\b(eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley)\b/i;
-/** Clear, friendly voices known from Apple and other devices. */
-const NICE =
-  /\b(daniel|kate|serena|arthur|martha|stephanie|oliver|samantha|ava|zoe|allison|susan|evan|nathan|joelle|noelle|moira|karen|tessa)\b/i;
-
-/**
- * How good a voice is for the game; `-Infinity` for one it must not use.
- * Only voices on the device count (`localService`), so speaking never needs
- * the network. Premium and enhanced voices first, then British and American English.
- */
-export function voiceScore(v: VoiceLike): number {
-  const lang = v.lang.replace('_', '-').toLowerCase();
-  if (!lang.startsWith('en')) return -Infinity;
-  if (!v.localService) return -Infinity;
-  const id = `${v.name} ${v.voiceURI}`;
-  if (NOVELTY.test(id)) return -Infinity;
-  let s = 0;
-  if (/premium/i.test(id)) s += 40;
-  else if (/enhanced|neural|natural/i.test(id)) s += 30;
-  if (/super-compact/i.test(id)) s -= 10;
-  else if (/compact/i.test(id)) s -= 5;
-  if (ROBOTIC.test(id)) s -= 25;
-  if (lang.startsWith('en-gb')) s += 12;
-  else if (lang.startsWith('en-us')) s += 10;
-  else s += 2;
-  if (NICE.test(v.name)) s += 6;
-  if (v.default) s += 1;
-  return s;
-}
-
-export function pickVoice<T extends VoiceLike>(voices: readonly T[]): T | null {
-  let best: T | null = null;
-  let bestScore = -Infinity;
-  for (const v of voices) {
-    const s = voiceScore(v);
-    if (s > bestScore) {
-      best = v;
-      bestScore = s;
-    }
-  }
-  return best;
-}
-
-// ---------- the browser's speech engine ----------
-
-type UserActivation = { isActive: boolean };
-
-/** Speech through `window.speechSynthesis`; quietly does nothing where it is missing. */
-export class WebSpeech implements SpeechOut {
-  private readonly synth: SpeechSynthesis | null;
-  private voice: SpeechSynthesisVoice | null = null;
-  private unlocked = false;
-  /** Keep the phrase alive until it ends: some engines drop events of collected utterances. */
-  private current: SpeechSynthesisUtterance | null = null;
-
-  constructor() {
-    let synth: SpeechSynthesis | null = null;
-    try {
-      if (typeof SpeechSynthesisUtterance === 'function' && window.speechSynthesis)
-        synth = window.speechSynthesis;
-    } catch {
-      synth = null;
-    }
-    this.synth = synth;
-    if (!synth) return;
-    this.refresh();
-    try {
-      synth.addEventListener('voiceschanged', () => this.refresh());
-    } catch {
-      // Older engines without events: the voice is looked up again on the next tap.
-    }
-  }
-
-  get ready(): boolean {
-    return this.unlocked && !!this.voice;
-  }
-
-  /** The chosen voice for the parent menu, e.g. "Daniel (en-GB)"; null without one. */
-  get voiceName(): string | null {
-    return this.voice ? `${this.voice.name} (${this.voice.lang})` : null;
-  }
-
-  private refresh(): void {
-    try {
-      this.voice = pickVoice(this.synth?.getVoices() ?? []);
-    } catch {
-      this.voice = null;
-    }
-  }
-
-  /**
-   * Call from every tap. iOS speaks only after a phrase was started inside a
-   * tap, so the first call that is a real user gesture says a silent phrase.
-   */
-  unlock(): void {
-    const synth = this.synth;
-    if (!synth) return;
-    if (!this.voice) this.refresh();
-    if (this.unlocked) return;
-    const ua = (navigator as Navigator & { userActivation?: UserActivation }).userActivation;
-    // On touch screens `pointerdown` is not yet a gesture; `touchend` is.
-    if (ua && !ua.isActive) return;
-    try {
-      const u = new SpeechSynthesisUtterance(' ');
-      u.volume = 0;
-      if (this.voice) {
-        u.voice = this.voice;
-        u.lang = this.voice.lang;
-      }
-      synth.speak(u);
-      this.unlocked = true;
-    } catch {
-      // No speech on this device: the game stays quiet.
-    }
-  }
-
-  speak(text: string, rate: number, volume: number, done: () => void): void {
-    const synth = this.synth;
-    const voice = this.voice;
-    if (!synth || !voice) return done();
-    try {
-      const u = new SpeechSynthesisUtterance(text);
-      u.voice = voice;
-      u.lang = voice.lang;
-      u.rate = rate;
-      u.volume = volume;
-      u.onend = u.onerror = () => {
-        if (this.current === u) this.current = null;
-        done();
-      };
-      this.current = u;
-      if (synth.paused) synth.resume();
-      synth.speak(u);
-    } catch {
-      done();
-    }
-  }
-
-  cancel(): void {
-    try {
-      this.current = null;
-      if (this.synth && (this.synth.speaking || this.synth.pending)) this.synth.cancel();
-    } catch {
-      // Nothing to stop.
-    }
   }
 }
