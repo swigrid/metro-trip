@@ -77,6 +77,8 @@ export class AudioEngine {
   private clackAcc = 0;
   /** The horn or whistle that is sounding now (a new one cuts it short). */
   private hornBus: GainNode | null = null;
+  /** End of the longest tone or noise started since it was reset (seconds from now). */
+  private span = 0;
 
   get ready(): boolean {
     return !!this.ctx && this.ctx.state === 'running';
@@ -178,6 +180,7 @@ export class AudioEngine {
     vol = 0.12,
     slide?: number,
   ): void {
+    this.span = Math.max(this.span, start + dur);
     const dest = this.out();
     if (!dest) return;
     const ctx = this.ctx!;
@@ -204,6 +207,7 @@ export class AudioEngine {
     start = 0,
     q = 0.7,
   ): void {
+    this.span = Math.max(this.span, start + dur);
     const dest = this.out();
     if (!dest || !this.noise) return;
     const ctx = this.ctx!;
@@ -389,7 +393,9 @@ export class AudioEngine {
     if (!opening) [880, 880, 880].forEach((f, i) => this.tone(f, i * 0.22, 0.12, 'square', 0.04));
   }
 
-  tap(kind: TapKind): void {
+  /** The sound of a tapped thing; returns how long it sounds (seconds). */
+  tap(kind: TapKind): number {
+    this.span = 0;
     const t = this.tone.bind(this);
     switch (kind) {
       case 'train':
@@ -496,6 +502,7 @@ export class AudioEngine {
       default:
         t(660, 0, 0.2, 'triangle', 0.08);
     }
+    return this.span;
   }
 
   /** Decode a recorded announcement (null when sound is off or decoding fails). */

@@ -13,6 +13,8 @@ import {
   WebGLRenderer,
 } from 'three';
 import { AudioEngine } from '../audio/audio';
+import { phrase, type PhraseGroup, type PhraseItem, type TravelWord } from '../audio/phrases';
+import { Narrator, Occasional, SPEECH_RATE, WebSpeech, type SayOptions } from '../audio/speech';
 import { sectionInsulators } from '../core/catenary';
 import { inRange, type Piece } from '../core/path';
 import { Route, type Branch } from '../core/route';
@@ -55,6 +57,15 @@ const JUNCTION_SHOW = 78;
 /** Horn presses closer together than this are ignored (milliseconds). */
 const HORN_COOLDOWN_MS = 350;
 const GROUND_TILE = 30;
+/** "Station!" when the train starts braking for a platform (metres before it stops). */
+const STATION_CALL_M = 42;
+/** Extra seconds at a station for "All aboard!" after the chime and announcement. */
+const ALL_ABOARD_S = 1.6;
+/** Tunnel, bridge and spark words: each gets a chance at most once per this many seconds... */
+const TRAVEL_COOLDOWN_S = 60;
+const TRAVEL_CHANCE = 0.4;
+/** ...and only after this many seconds without any other word. */
+const TRAVEL_QUIET_S = 12;
 
 const tmpV = new Vector3();
 const rgb = (c: { r: number; g: number; b: number }, out: Color) => out.setRGB(c.r, c.g, c.b, 'srgb');
@@ -81,6 +92,9 @@ interface DebugState {
   /** Smoke and steam puffs in the air. */
   smoke: number;
   horns: number;
+  /** The English phrase said last and the device voice (null when there is none). */
+  said: string;
+  voice: string | null;
   fov: number;
   /** The camera could fit the train, the track ahead and the junction. */
   shotFits: boolean;
@@ -109,6 +123,14 @@ export class Game {
   private junction: { id: number; view: JunctionView } | null = null;
   private doorSide = 0;
   private readonly audio = new AudioEngine();
+  private readonly speech = new WebSpeech();
+  private readonly narrator = new Narrator(this.speech);
+  private readonly travelWords = new Occasional<TravelWord>(TRAVEL_COOLDOWN_S, TRAVEL_CHANCE);
+  /** Station the train last said "Station!" for, and whether it is in a tunnel or on a bridge. */
+  private calledStation = -1;
+  private inTunnel = false;
+  private onBridge = false;
+  private sampleWord = 0;
   private readonly taps = new TapRegistry();
   private readonly hud: Hud;
   private readonly save: SaveStore;
@@ -151,6 +173,7 @@ export class Game {
     this.save = new SaveStore(localStorageOrNull(), START_WORLD, TRAIN_IDS);
     this.session = new PlaySession(this.save.data.settings.playMinutes);
     this.audio.setVolume(this.save.data.settings.volume);
+    this.applyVoice();
 
     this.renderer = new WebGLRenderer({ antialias: !opts.e2e, powerPreference: 'high-performance' });
     const dpr = window.devicePixelRatio || 1;
@@ -206,7 +229,17 @@ export class Game {
       setVolume: (v) => {
         this.save.updateSettings({ volume: v });
         this.audio.setVolume(v);
+        this.applyVoice();
       },
+      setVoice: (on) => {
+        this.save.updateSettings({ voice: on });
+        this.applyVoice();
+      },
+      setVoiceRate: (r) => {
+        this.save.updateSettings({ voiceRate: r });
+        this.applyVoice();
+      },
+      testVoice: () => this.sayVoiceSample(),
       setQuality: (q) => {
         this.save.updateSettings({ quality: q });
         this.applyQuality(q);
@@ -219,12 +252,16 @@ export class Game {
       saveRecording: (w, blob) => this.recordings.put(w, blob),
       playRecording: async (w) => {
         this.unlockAudio();
+        this.narrator.stop();
         const rec = await this.recordings.get(w);
         const buf = rec ? await this.audio.decodeClip(rec.blob) : null;
         if (buf) this.audio.playBuffer(buf);
       },
       deleteRecording: (w) => this.recordings.remove(w),
-      opened: () => (this.paused = true),
+      opened: () => {
+        this.paused = true;
+        this.narrator.stop();
+      },
       closed: () => {
         this.paused = false;
         this.timer.reset();
@@ -241,6 +278,7 @@ export class Game {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         this.audio.suspend();
+        this.narrator.stop();
         this.wakeLock = null;
       } else {
         this.audio.resume();
@@ -264,6 +302,33 @@ export class Game {
     }
   }
 
+  private applyVoice(): void {
+    const st = this.save.data.settings;
+    this.narrator.enabled = st.voice;
+    this.narrator.rate = SPEECH_RATE[st.voiceRate];
+    this.narrator.volume = st.volume;
+    if (!st.voice || st.volume <= 0) this.narrator.stop();
+  }
+
+  /** Say the English phrase for a game event (all phrases live in audio/phrases.ts). */
+  private say<G extends PhraseGroup>(group: G, item: PhraseItem<G>, opts?: SayOptions): void {
+    if (this.paused || this.session.state === 'asleep') return;
+    this.narrator.say(phrase(group, item), opts);
+  }
+
+  /** Tunnel, bridge, spark: only now and then, and only after a quiet while. */
+  private travelWord(word: TravelWord): void {
+    if (this.narrator.quietFor < TRAVEL_QUIET_S) return;
+    if (this.travelWords.allow(word, this.time)) this.say('travel', word, { polite: true });
+  }
+
+  /** The parent menu's sample: the current train, then a few other words in turn. */
+  private sayVoiceSample(): void {
+    this.unlockAudio();
+    const samples = [phrase('train', this.train.set.id), phrase('tap', 'cow'), phrase('control', 'go')];
+    this.narrator.say(samples[this.sampleWord++ % samples.length]!);
+  }
+
   private refreshMaterials(): void {
     this.scene.traverse((o) => {
       const m = (o as Mesh).material as { needsUpdate?: boolean } | undefined;
@@ -277,6 +342,9 @@ export class Game {
       playMinutes: st.playMinutes,
       volume: st.volume,
       quality: st.quality,
+      voice: st.voice,
+      voiceRate: st.voiceRate,
+      voiceName: this.speech.voiceName,
       remaining: this.session.remaining,
       asleep: this.session.state === 'asleep',
       recorded: await this.recordings.list(),
@@ -289,7 +357,8 @@ export class Game {
     this.unlockAudio();
     this.setTrain(id);
     this.lastHorn = -Infinity;
-    this.honk();
+    // First the new train's horn or whistle, then its name.
+    this.say('train', id, { delay: this.honk(false) });
     this.fx.sparkle(this.train.front.position.clone().add(new Vector3(0, 4, 0)));
   }
 
@@ -337,6 +406,7 @@ export class Game {
     this.hud.root.classList.add('asleep');
     this.hud.showJunction(null);
     this.picker.setVisible(false);
+    this.narrator.stop();
     this.rig.setMode('chase');
     this.hud.setCamera('chase');
     this.audio.lullaby();
@@ -372,6 +442,8 @@ export class Game {
     // Everything at the start is built right away (behind the first frame).
     for (const v of this.views.values()) v.finish();
     this.sim.reset(40);
+    this.calledStation = -1;
+    this.inTunnel = this.onBridge = false;
     this.transition.reset(startWorld);
     this.save.visit(startWorld);
     this.hud.setWorlds((w) => this.save.isVisited(w), startWorld);
@@ -413,6 +485,7 @@ export class Game {
   private unlockAudio(): void {
     if (this.session.state !== 'asleep') void this.keepAwake(true);
     this.audio.unlock();
+    this.speech.unlock();
     if (this.audio.ready) this.hud.soundReady();
   }
 
@@ -420,24 +493,31 @@ export class Game {
     this.unlockAudio();
     const held = this.sim.toggleHold();
     this.hud.setStopped(held);
+    this.say('control', held ? 'stop' : 'go');
   }
 
-  /** The train's own horn or whistle (horn button, a tap on the train, a new train). */
-  private honk(): void {
+  /**
+   * The train's own horn or whistle (horn button, a tap on the train, a new
+   * train), then "Toot toot!" once it has sounded. Returns how long it sounds.
+   */
+  private honk(word = true): number {
     this.unlockAudio();
     const now = performance.now();
-    if (now - this.lastHorn < HORN_COOLDOWN_MS) return;
+    if (now - this.lastHorn < HORN_COOLDOWN_MS) return 0;
     this.lastHorn = now;
     this.horns++;
     const len = this.audio.playHorn(this.train.set.horn);
     this.train.flashLights();
     if (this.train instanceof SteamTrain) this.train.blowWhistle(Math.max(0.35, len - 0.25));
+    if (word) this.say('control', 'horn', { delay: len });
+    return len;
   }
 
   private onCamera(mode: CamMode): void {
     this.unlockAudio();
     this.rig.setMode(mode);
     this.hud.setCamera(mode);
+    this.say('camera', mode);
   }
 
   private junctionSides(): Record<JunctionSide, Branch> | null {
@@ -447,14 +527,23 @@ export class Game {
     return turnRight ? { left: 'straight', right: 'turn' } : { left: 'turn', right: 'straight' };
   }
 
+  /** Which way the track goes from the upcoming junction on a branch. */
+  private arrowOf(b: Branch): JunctionChoice['arrow'] {
+    const turn = this.route.candidates?.turn;
+    if (b === 'straight' || !turn) return 'straight';
+    return turn.spec.bias > 0 ? 'right' : 'left';
+  }
+
   private onJunction(side: JunctionSide): void {
     this.unlockAudio();
     const sides = this.junctionSides();
     if (!sides) return;
-    if (this.route.setChoice(sides[side])) {
+    const branch = sides[side];
+    if (this.route.setChoice(branch)) {
       this.audio.clack();
       this.junction?.view.set(this.route.choice === 'turn');
     }
+    if (this.route.choice === branch) this.say('junction', this.arrowOf(branch));
   }
 
   private onPointer(e: PointerEvent): void {
@@ -472,7 +561,11 @@ export class Game {
       this.honk();
       if (this.train instanceof SteamTrain) this.train.puff(true);
       else this.spark(true, Math.floor(Math.random() * 4));
-    } else this.audio.tap(tp.kind);
+    } else {
+      // First the thing's own sound, then its English name.
+      const len = this.audio.tap(tp.kind);
+      this.say('tap', tp.kind, { delay: len });
+    }
   }
 
   // ---------- events ----------
@@ -485,6 +578,8 @@ export class Game {
       const first = this.save.visit(take.spec.world);
       this.hud.popWorld(take.spec.world);
       if (first) setTimeout(() => this.audio.discover(), 1400);
+      // The new world's name (after the discovery tune the first time).
+      this.say('world', take.spec.world, { delay: first ? 2.3 : 0.4, polite: true });
     }
     this.hud.setWorlds((w) => this.save.isVisited(w), take.spec.world);
   }
@@ -499,6 +594,7 @@ export class Game {
         this.doorSide = this.stationView(e.stop.pieceId)?.station?.side ?? 1;
         this.doorTarget = 1;
         this.audio.doors(true);
+        this.say('station', 'doorsOpen', { polite: true });
         break;
       case 'arrive':
         void this.prefetchClip(e.stop.pieceId);
@@ -516,12 +612,18 @@ export class Game {
         const gong = this.audio.gong();
         const clip = this.clips.get(e.stop.pieceId);
         const len = clip ? this.audio.playBuffer(clip, gong - 0.3) : 0;
-        this.sim.extendAnnouncement(gong + (len ? len + 0.4 : 0));
+        const announcement = gong + (len ? len + 0.4 : 0);
+        // No English word over the chime and the parent's announcement; "All aboard!" after them.
+        this.narrator.hold(announcement);
+        const allAboard = this.narrator.canSpeak;
+        if (allAboard) this.say('station', 'allAboard', { delay: announcement + 0.05, polite: true });
+        this.sim.extendAnnouncement(announcement + (allAboard ? ALL_ABOARD_S : 0));
         break;
       }
       case 'doorsClose':
         this.doorTarget = 0;
         this.audio.doors(false);
+        this.say('station', 'doorsClose', { polite: true });
         break;
       case 'depart':
         if (!this.train.electric) this.audio.steamHiss();
@@ -529,6 +631,7 @@ export class Game {
       case 'resume':
         if (!this.train.electric) this.audio.steamHiss();
         this.hud.setStopped(false);
+        this.say('control', 'go', { polite: true });
         break;
       case 'depot':
         this.fallAsleep();
@@ -566,6 +669,25 @@ export class Game {
     this.renderer.setAnimationLoop((t) => this.frame(t));
   }
 
+  /** "Station!" once, when the train starts braking for a platform. */
+  private callStation(stop: ReturnType<Route['nextStop']>): void {
+    if (!stop || stop.kind !== 'station' || stop.pieceId === this.calledStation || this.sim.dwelling) return;
+    const dist = stop.s + this.train.length / 2 - this.sim.s;
+    if (dist <= 0 || dist > STATION_CALL_M) return;
+    this.calledStation = stop.pieceId;
+    this.say('station', 'arrive', { polite: true });
+  }
+
+  /** Rolling into a tunnel or onto a bridge or viaduct. */
+  private noticeTrack(sFront: number, tunnelFront: boolean): void {
+    if (tunnelFront && !this.inTunnel) this.travelWord('tunnel');
+    this.inTunnel = tunnelFront;
+    const { piece, local } = this.route.locate(sFront - 2);
+    const bridge = inRange(piece.bridge, local) || inRange(piece.viaduct, local);
+    if (bridge && !this.onBridge) this.travelWord('bridge');
+    this.onBridge = bridge;
+  }
+
   private inTunnelAt(s: number): boolean {
     const { piece, local } = this.route.locate(s);
     return inRange(piece.tunnel, local, 1);
@@ -574,6 +696,8 @@ export class Game {
   private frame(timestamp: number): void {
     this.timer.update(timestamp);
     const raw = this.timer.getDelta();
+    // Real time, so the parent menu's sample is heard while the game is paused.
+    this.narrator.update(Math.min(0.1, raw));
     const dt = this.paused ? 0 : Math.min(0.1, raw);
     if (this.asleepFor >= 0) {
       this.asleepFor += dt;
@@ -590,6 +714,7 @@ export class Game {
     }
     if (this.session.state === 'homeward') this.route.tryDepotNow(this.sim.s);
     const stop = this.route.nextStop(this.sim.s - this.train.length / 2);
+    this.callStation(stop);
     for (const ev of this.sim.update(dt, stop, this.train.length / 2)) this.onSimEvent(ev);
     this.route.update(this.sim.s);
 
@@ -604,6 +729,7 @@ export class Game {
       if (this.nextSpark <= 0) {
         this.spark(false, Math.floor(Math.random() * 4));
         this.nextSpark = 2.5 + Math.random() * 4.5;
+        this.travelWord('spark');
       }
     }
     this.checkInsulators();
@@ -612,6 +738,7 @@ export class Game {
       Math.sign(this.doorTarget - this.doors) * Math.min(Math.abs(this.doorTarget - this.doors), dt * 1.4);
     const tunnelFront = this.inTunnelAt(sFront - 2);
     const tunnelAny = tunnelFront || this.inTunnelAt(sFront - this.train.length);
+    this.noticeTrack(sFront, tunnelFront);
 
     // Environment.
     const env = this.transition.envAt(sFront);
@@ -710,7 +837,7 @@ export class Game {
     }
     const make = (b: Branch): JunctionChoice => ({
       world: b === 'turn' ? c.turn!.spec.world : c.straight.spec.world,
-      arrow: b === 'turn' ? (c.turn!.spec.bias > 0 ? 'right' : 'left') : 'straight',
+      arrow: this.arrowOf(b),
       selected: this.route.choice === b,
     });
     this.hud.showJunction({ left: make(sides.left), right: make(sides.right) });
@@ -834,6 +961,8 @@ export class Game {
       electric: this.train.electric,
       smoke: this.train instanceof SteamTrain ? this.train.smoke.alive : 0,
       horns: this.horns,
+      said: this.narrator.last,
+      voice: this.speech.voiceName,
       fov: this.camera.fov,
       shotFits: this.rig.last?.fits ?? true,
     });
