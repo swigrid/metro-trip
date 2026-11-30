@@ -127,11 +127,11 @@ describe('Narrator', () => {
 
   it('waits for a delay, e.g. until the horn has sounded', () => {
     const { out, n, run } = setup();
-    n.say('Toot toot!', { delay: 1.3 });
+    n.say('Black steam train', { delay: 1.3 });
     run(1.2);
     expect(out.texts).toEqual([]);
     run(0.2);
-    expect(out.texts).toEqual(['Toot toot!']);
+    expect(out.texts).toEqual(['Black steam train']);
   });
 
   it('automatic words wait for the current one instead of cutting it off', () => {
@@ -149,10 +149,10 @@ describe('Narrator', () => {
 
   it('an automatic word never replaces a word the child tapped for', () => {
     const { out, n, run } = setup();
-    n.say('Toot toot!', { delay: 1 });
+    n.say('Black steam train', { delay: 1 });
     n.say('Tunnel!', { polite: true });
     run(1.5);
-    expect(out.texts).toEqual(['Toot toot!']);
+    expect(out.texts).toEqual(['Black steam train']);
   });
 
   it('an automatic word that waits too long is dropped', () => {
@@ -221,7 +221,7 @@ describe('Narrator', () => {
     const { out, n, run } = setup();
     run(3);
     expect(n.quietFor).toBeGreaterThan(2.9);
-    n.say('Spark!', { polite: true });
+    n.say('Bridge!', { polite: true });
     expect(n.quietFor).toBe(0);
     run(0.1);
     expect(n.quietFor).toBe(0);
@@ -244,9 +244,9 @@ describe('Occasional', () => {
   it('only takes some chances, and a missed chance also waits', () => {
     let r = 0.9;
     const o = new Occasional(60, 0.4, () => r);
-    expect(o.allow('spark', 0)).toBe(false);
+    expect(o.allow('bridge', 0)).toBe(false);
     r = 0;
-    expect(o.allow('spark', 10)).toBe(false);
-    expect(o.allow('spark', 60)).toBe(true);
+    expect(o.allow('bridge', 10)).toBe(false);
+    expect(o.allow('bridge', 60)).toBe(true);
   });
 });

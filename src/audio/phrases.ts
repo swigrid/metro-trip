@@ -31,9 +31,11 @@ const WORLD: Record<WorldId, string> = {
   rainbow: 'Rainbow',
 };
 
-/** Every thing a child can tap. */
-const TAP: Record<TapKind, string> = {
-  train: 'Toot toot!',
+/**
+ * Every thing a child can tap. The train itself answers with its horn only:
+ * effects that speak for themselves (horn, sparks) get no word.
+ */
+const TAP: Record<Exclude<TapKind, 'train'>, string> = {
   cow: 'A cow',
   duck: 'A duck',
   sheep: 'A sheep',
@@ -82,7 +84,6 @@ const JUNCTION: Record<'left' | 'right' | 'straight', string> = {
 const CONTROL = {
   go: "Let's go!",
   stop: 'Stop!',
-  horn: 'Toot toot!',
 } as const;
 
 /**
@@ -100,7 +101,6 @@ const STATION = {
 const TRAVEL = {
   tunnel: 'Tunnel!',
   bridge: 'Bridge!',
-  spark: 'Spark!',
 } as const;
 
 export const PHRASEBOOK = {

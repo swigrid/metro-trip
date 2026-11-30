@@ -368,7 +368,7 @@ export class Game {
     this.setTrain(id);
     this.lastHorn = -Infinity;
     // First the new train's horn or whistle, then its name.
-    this.say('train', id, { delay: this.honk(false) });
+    this.say('train', id, { delay: this.honk() });
     this.fx.sparkle(this.train.front.position.clone().add(new Vector3(0, 4, 0)));
   }
 
@@ -527,9 +527,9 @@ export class Game {
 
   /**
    * The train's own horn or whistle (horn button, a tap on the train, a new
-   * train), then "Toot toot!" once it has sounded. Returns how long it sounds.
+   * train), without a word. Returns how long it sounds.
    */
-  private honk(word = true): number {
+  private honk(): number {
     this.unlockAudio();
     const now = performance.now();
     if (now - this.lastHorn < HORN_COOLDOWN_MS) return 0;
@@ -538,7 +538,6 @@ export class Game {
     const len = this.audio.playHorn(this.train.set.horn);
     this.train.flashLights();
     if (this.train instanceof SteamTrain) this.train.blowWhistle(Math.max(0.35, len - 0.25));
-    if (word) this.say('control', 'horn', { delay: len });
     return len;
   }
 
@@ -803,7 +802,6 @@ export class Game {
       if (this.nextSpark <= 0) {
         this.spark(false, Math.floor(Math.random() * 4));
         this.nextSpark = 2.5 + Math.random() * 4.5;
-        this.travelWord('spark');
       }
     }
     this.checkInsulators();

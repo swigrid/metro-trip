@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { allPhrases } from '../src/audio/phrases';
 
 /** English words: recorded clips played through Web Audio, never the device's speech voice. */
 interface Played {
@@ -37,15 +38,13 @@ test('says in English what the child picked, after the sound and without piling 
   await page.goto('./?e2e&nosw&seed=3');
   await expect.poll(() => speed(page), { timeout: 30_000 }).toBeGreaterThan(4);
 
-  // Horn first, then "Toot toot!".
-  const t0 = await now(page);
+  // The horn speaks for itself: no word after it.
   await page.locator('.horn').tap();
-  await expect.poll(() => texts(page), { timeout: 10_000 }).toContain('Toot toot!');
-  const toot = (await played(page)).find((p) => p.text === 'Toot toot!')!;
-  expect(toot.at - t0).toBeGreaterThan(700);
+  await page.waitForTimeout(2500);
+  expect(await texts(page)).toEqual([]);
 
   await page.locator('[data-cam="side"]').tap();
-  await expect.poll(() => texts(page)).toContain('Side view');
+  await expect.poll(() => texts(page), { timeout: 10_000 }).toEqual(['Side view']);
 
   // Three quick taps: only the last camera is named.
   await page.waitForTimeout(1500);
@@ -106,7 +105,8 @@ test('every clip decodes in WebKit and is precached for offline play', async ({ 
   await page.goto('./?e2e&nosw&seed=3');
   await expect.poll(() => speed(page), { timeout: 30_000 }).toBeGreaterThan(1);
   const urls = await page.evaluate(() => (window as unknown as W).__metro.voiceUrls());
-  expect(urls.length).toBeGreaterThanOrEqual(60);
+  // One clip for every phrase the game can say.
+  expect(urls.length).toBe(allPhrases().length);
   const decoded = await page.evaluate(async (list) => {
     const out: { url: string; seconds: number }[] = [];
     const ctx = new OfflineAudioContext(1, 1, 24000);

@@ -333,12 +333,6 @@
       "speed": 0.9,
       "heard": "Side view."
     },
-    "spark": {
-      "text": "Spark!",
-      "say": "Spark.",
-      "speed": 0.9,
-      "heard": "Spark!"
-    },
     "stop": {
       "text": "Stop!",
       "say": "Stop!",
@@ -350,12 +344,6 @@
       "say": "Straight on,",
       "speed": 0.9,
       "heard": "Straight on."
-    },
-    "toot-toot": {
-      "text": "Toot toot!",
-      "say": "Toot toot!",
-      "speed": 0.95,
-      "heard": "Toot toot."
     },
     "tunnel": {
       "text": "Tunnel!",

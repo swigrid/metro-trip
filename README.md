@@ -36,12 +36,11 @@ svete. V hre nie je ani jedno písmeno.
   maják, čajky, kraby, domy, autá, ohňostroj, kaktusy, ťavy, pyramída, papagáje, opice, žeriav, loď, remorkér,
   žaby, dáždniky, mraky a cestujúci.
 - **Anglické slová:** po ťuknutí hra peknou angličtinou povie, čo dieťa vybralo, aby sa učilo slová. Súpravu
-  („Green train“, „Black steam train“), štart a stop („Let's go!“, „Stop!“), trúbenie („Toot toot!“ až po
-  klaksóne), výhybku („Left!“, „Right!“, „Straight on!“), kameru („Behind the train“, „Side view“, „In the cab“,
+  („Green train“, „Black steam train“, až po klaksóne), štart a stop („Let's go!“, „Stop!“), výhybku („Left!“, „Right!“, „Straight on!“), kameru („Behind the train“, „Side view“, „In the cab“,
   „From above“), nový svet („Meadow and river“, „Mountains and snow“, „Sea and beach“, „City at night“, „Desert“,
   „Jungle“, „Harbour“, „Rainbow“), dvere v stanici („Open the doors!“, „Doors opening“, „Close the doors!“,
-  „Doors closing“) a každú ťukaciu vec („A cow“, „A lighthouse“, „Hello!“ pri cestujúcich…). Občas aj „Tunnel!“,
-  „Bridge!“ či „Spark!“. Rýchle ťukanie sa nehromadí: nové slovo preruší staré a to isté slovo sa hneď
+  „Doors closing“) a každú ťukaciu vec („A cow“, „A lighthouse“, „Hello!“ pri cestujúcich…). Občas aj „Tunnel!“ a
+  „Bridge!“. Pri trúbení ani iskrách hlas nehovorí, tie sú jasné samy o sebe. Rýchle ťukanie sa nehromadí: nové slovo preruší staré a to isté slovo sa hneď
   neopakuje. Hovorí nahratý ženský hlas s britskou angličtinou (vopred nahrané klipy, nie hlas zariadenia),
   takže znie všade rovnako a funguje aj bez internetu. Všetky frázy sú na jednom mieste v
   `src/audio/phrases.ts`.
