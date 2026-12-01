@@ -174,6 +174,58 @@ export class PiecePath {
     return this.controlS[i0]! + (this.controlS[i1]! - this.controlS[i0]!) * (i - i0);
   }
 
+  /**
+   * The point of the path nearest to (x, z): its arc length, the distance,
+   * how far the point lies to the right (negative: left) and whether it lies
+   * beyond either end of the path.
+   */
+  nearest(x: number, z: number): { s: number; d: number; lateral: number; beyond: boolean } {
+    let best = Infinity;
+    let k0 = 0;
+    for (let k = 0; k < this.n; k += 4) {
+      const d = (this.xs[k]! - x) ** 2 + (this.zs[k]! - z) ** 2;
+      if (d < best) {
+        best = d;
+        k0 = k;
+      }
+    }
+    for (let k = Math.max(0, k0 - 4); k <= Math.min(this.n - 1, k0 + 4); k++) {
+      const d = (this.xs[k]! - x) ** 2 + (this.zs[k]! - z) ** 2;
+      if (d < best) {
+        best = d;
+        k0 = k;
+      }
+    }
+    const s = Math.min(this.length, (k0 * this.length) / (this.n - 1));
+    const h = this.headingAt(s);
+    const dx = x - this.xs[k0]!;
+    const dz = z - this.zs[k0]!;
+    const along = dx * Math.cos(h) + dz * Math.sin(h);
+    const step = this.length / (this.n - 1);
+    const beyond = (k0 === 0 && along < -step) || (k0 === this.n - 1 && along > step);
+    return { s, d: Math.sqrt(best), lateral: -dx * Math.sin(h) + dz * Math.cos(h), beyond };
+  }
+
+  private circle: [number, number, number] | null = null;
+
+  /** A circle round the whole path seen from above: (x, z, radius). */
+  get bounds(): readonly [number, number, number] {
+    if (!this.circle) {
+      let x0 = Infinity;
+      let x1 = -Infinity;
+      let z0 = Infinity;
+      let z1 = -Infinity;
+      for (let k = 0; k < this.n; k++) {
+        x0 = Math.min(x0, this.xs[k]!);
+        x1 = Math.max(x1, this.xs[k]!);
+        z0 = Math.min(z0, this.zs[k]!);
+        z1 = Math.max(z1, this.zs[k]!);
+      }
+      this.circle = [(x0 + x1) / 2, (z0 + z1) / 2, Math.hypot(x1 - x0, z1 - z0) / 2];
+    }
+    return this.circle;
+  }
+
   /** Distance from a world point to the closest sample of the path (XZ plane). */
   distanceXZ(x: number, z: number, stride = 4): number {
     let best = Infinity;
@@ -211,7 +263,17 @@ export interface Piece {
 export function makePiece(spec: PieceSpec, s0: number): Piece {
   const path = new PiecePath(spec.points);
   const f = spec.features;
-  const piece: Piece = { spec, path, path2: path.offset(SECOND_LAT), s0 };
+  // The second track is worked out only when it is first needed (a branch planned and then
+  // thrown away again, because it did not fit, never needs it).
+  let second: PiecePath | null = null;
+  const piece: Piece = {
+    spec,
+    path,
+    get path2() {
+      return (second ??= path.offset(SECOND_LAT));
+    },
+    s0,
+  };
   if (f.bridge) piece.bridge = path.range(f.bridge);
   if (f.viaduct) piece.viaduct = path.range(f.viaduct);
   if (f.tunnel) piece.tunnel = path.range(f.tunnel);

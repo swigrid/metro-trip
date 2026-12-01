@@ -33,7 +33,7 @@ export class CarFleet {
   /** Cars drawn last frame (tests and debugging). */
   count = 0;
 
-  constructor(readonly capacity = 48) {
+  constructor(readonly capacity = 96) {
     const body = new GeoBuilder();
     // White where the paint goes: the instance colour paints it.
     body.box(3.2, 0.7, 1.5, 0xffffff, { y: 0.55 });
@@ -74,9 +74,18 @@ export class CarFleet {
 
   /**
    * One car: where it stands, its heading (direction (cos, 0, sin)), nose-up
-   * pitch on a ramp, its size (0..1, growing in and out) and paint.
+   * pitch on a ramp, its size (1; a tapped car's jump may change it), paint,
+   * whether it brakes and how bright its head lamps are (they flash on a tap).
    */
-  add(pos: Vector3, heading: number, pitch: number, size: number, colour: number, braking: boolean): void {
+  add(
+    pos: Vector3,
+    heading: number,
+    pitch: number,
+    size: number,
+    colour: number,
+    braking: boolean,
+    heads = 1,
+  ): void {
     if (this.n >= this.capacity || size <= 0.01) return;
     tmpQ.setFromAxisAngle(UP, -heading);
     tmpQ2.setFromAxisAngle(SIDE, pitch);
@@ -88,6 +97,7 @@ export class CarFleet {
     this.tails.setMatrixAt(i, tmpM);
     this.bodies.setColorAt(i, tmpC.setHex(PAINTS[colour % PAINTS.length]!));
     this.tails.setColorAt(i, tmpC.setScalar(braking ? 1 : TAIL_DIM));
+    this.heads.setColorAt(i, tmpC.setScalar(heads));
   }
 
   end(): void {

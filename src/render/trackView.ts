@@ -203,6 +203,8 @@ export interface CatenaryOptions {
   tunnelCeiling: number;
   /** Is the ground at (x, z) free for a mast (no other track there)? */
   mastFree?: (x: number, z: number) => boolean;
+  /** A mast was put up at (x, z) (it takes the ground there). */
+  onMast?: (x: number, z: number) => void;
 }
 
 /**
@@ -264,6 +266,7 @@ export function buildCatenary(piece: Piece, b: GeoBuilder, opts: CatenaryOptions
     // The boom reaches just past the track furthest from the mast.
     const farLat = (side === SECOND_SIDE ? 0 : SECOND_LAT) - side * 0.9;
     const base = at(piece, s, mastLat, 0, A).clone();
+    opts.onMast?.(base.x, base.z);
     const raisedStructure = isElevatedStructure(piece, s);
     // Mast on its foundation (or on the deck edge of a viaduct), with a cap.
     b.cyl(

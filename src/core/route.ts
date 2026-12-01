@@ -39,6 +39,12 @@ export interface RouteOptions {
   /** How many committed pieces stay alive behind the train. */
   keep?: number;
   listener?: RouteListener;
+  /**
+   * May this candidate be laid here? (The game says no to a tunnel whose
+   * mountain would stand on a road or a river already there.) One that may
+   * not is planned again as plain track.
+   */
+  accept?: (piece: Piece, siblings?: readonly Piece[]) => boolean;
 }
 
 export interface StopPoint {
@@ -63,7 +69,10 @@ export class Route {
   junctionsPassed = 0;
 
   private readonly rng: Rng;
-  private readonly opts: Required<Omit<RouteOptions, 'listener'>> & { listener: RouteListener };
+  private readonly opts: Required<Omit<RouteOptions, 'listener' | 'accept'>> & {
+    listener: RouteListener;
+    accept?: (piece: Piece, siblings?: readonly Piece[]) => boolean;
+  };
   private nextId = 1;
   private depotRequested = false;
   /** Pieces since the last station, as it will be after each candidate is taken. */
@@ -231,8 +240,9 @@ export class Route {
   }
 
   /** Pick the world behind the turning branch, preferring undiscovered worlds. */
-  pickOtherWorld(current: WorldId): WorldId {
-    const others = this.opts.worlds.filter((w) => w !== current);
+  pickOtherWorld(current: WorldId, tried: ReadonlySet<WorldId> = new Set()): WorldId {
+    const all = this.opts.worlds.filter((w) => w !== current);
+    const others = all.some((w) => !tried.has(w)) ? all.filter((w) => !tried.has(w)) : all;
     const unseen = others.filter((w) => !this.opts.isVisited(w));
     return this.rng.pick(unseen.length ? unseen : others);
   }
@@ -257,14 +267,59 @@ export class Route {
       return;
     }
 
-    // Along the sea or the harbour the branch always leaves inland.
-    const sign = WORLDS[world].water ? (-last.spec.side as 1 | -1) : branchSign(last.spec.end.ang, this.rng);
+    // Along the sea or the harbour the branch always leaves inland, in the city away from the avenue.
+    const away = WORLDS[world].water || WORLDS[world].avenue;
+    const sign = away ? (-last.spec.side as 1 | -1) : branchSign(last.spec.end.ang, this.rng);
     const straightKind = this.kindFor(world, since);
-    const straight = this.plan(world, straightKind, 0, s0, last.spec.side);
-    this.sinceStation.set(straight.spec.id, straightKind === 'station' ? 0 : since + 1);
+    let straight = this.plan(world, straightKind, 0, s0, last.spec.side);
+    // One that does not fit among what stands there (a tunnel whose mountain, or a track that
+    // would run through the scenery of a branch left behind): plain track, bending another way.
+    for (let k = 1; k <= 3 && this.opts.accept && !this.opts.accept(straight); k++) {
+      this.nextId--;
+      straight = this.plan(
+        world,
+        k === 1 && straightKind === 'station' ? 'station' : 'plain',
+        0,
+        s0,
+        last.spec.side,
+        k,
+      );
+    }
+    this.sinceStation.set(straight.spec.id, straight.spec.kind === 'station' ? 0 : since + 1);
 
-    const otherWorld = this.pickOtherWorld(world);
-    const turn = this.plan(otherWorld, WORLDS[otherWorld].signature, sign * BRANCH_BIAS, s0, sign);
+    // Into a world whose land, water or mountain fits beside what already stands there.
+    const tried = new Set<WorldId>();
+    let turn: Piece | null = null;
+    // Where the land is free on the branch's side; else, unless water or the avenue holds that
+    // side, off to the other side instead.
+    const sides: (1 | -1)[] = away ? [sign] : [sign, -sign as 1 | -1];
+    let fallback: [WorldId, 1 | -1] | null = null;
+    // ...and turning off less sharply, so it keeps further from the branch left at the last junction.
+    for (const sg of sides)
+      for (const bias of [BRANCH_BIAS, BRANCH_BIAS * 0.6]) {
+        if (turn) break;
+        tried.clear();
+        for (let k = 0; k < 4 && !turn; k++) {
+          const w = this.pickOtherWorld(world, tried);
+          tried.add(w);
+          fallback ??= [w, sg];
+          const id = this.nextId;
+          const t = this.plan(w, WORLDS[w].signature, sg * bias, s0, sg);
+          if (!this.opts.accept || this.opts.accept(t, [straight])) turn = t;
+          else this.nextId = id;
+        }
+      }
+    // Nothing fits as it is: plain track into the first world tried (no mountain, no river), and
+    // the straight on without its mountain either, so neither buries the other's track.
+    if (!turn) {
+      if (straight.tunnel) {
+        const id = this.nextId;
+        this.nextId = straight.spec.id;
+        straight = this.plan(world, 'plain', 0, s0, last.spec.side);
+        this.nextId = id;
+      }
+      turn = this.plan(fallback![0], 'plain', fallback![1] * BRANCH_BIAS, s0, fallback![1]);
+    }
     // Entering a new world: the next piece in it will be a station.
     this.sinceStation.set(turn.spec.id, this.opts.stations ? STATION_EVERY : 0);
 
@@ -274,17 +329,9 @@ export class Route {
     this.opts.listener.added?.(turn, 'candidate');
   }
 
-  private plan(world: WorldId, kind: PieceKind, bias: number, s0: number, side: 1 | -1): Piece {
+  private plan(world: WorldId, kind: PieceKind, bias: number, s0: number, side: 1 | -1, retry = 0): Piece {
     const id = this.nextId++;
-    const spec = planPiece({
-      id,
-      world,
-      kind,
-      start: { ...this.last.spec.end },
-      bias,
-      side,
-      rng: this.rng.fork(id),
-    });
-    return makePiece(spec, s0);
+    const rng = this.rng.fork(id + retry * 7919);
+    return makePiece(planPiece({ id, world, kind, start: { ...this.last.spec.end }, bias, side, rng }), s0);
   }
 }

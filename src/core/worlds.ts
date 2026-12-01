@@ -14,6 +14,11 @@ export interface WorldDef {
   signature: PieceKind;
   /** Water lies along one side of the line; branches always turn inland. */
   water?: boolean;
+  /**
+   * An avenue runs along one side of the line (the city): branches always
+   * leave on the other side, so no track ever runs across it.
+   */
+  avenue?: boolean;
 }
 
 const W = (
@@ -22,12 +27,14 @@ const W = (
   kinds: WorldDef['kinds'],
   env: EnvParams,
   water = false,
+  avenue = false,
 ): WorldDef => ({
   id,
   signature,
   kinds,
   env,
   ...(water ? { water } : {}),
+  ...(avenue ? { avenue } : {}),
 });
 
 export const WORLDS: Record<WorldId, WorldDef> = {
@@ -121,6 +128,8 @@ export const WORLDS: Record<WorldId, WorldDef> = {
       night: 1,
       clouds: 0,
     }),
+    false,
+    true,
   ),
   desert: W(
     'desert',

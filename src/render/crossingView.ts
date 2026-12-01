@@ -31,15 +31,16 @@ import { CAR_LENGTH, RoadTraffic } from '../core/roadTraffic';
 import type { WorldId } from '../core/types';
 import { WORLDS } from '../core/worlds';
 import type { CarFleet } from './cars';
-import { GeoBuilder } from './kit';
+import { GeoBuilder, placementMatrix } from './kit';
+import { ARM_STEP, HORIZON, roadArm, type RoadEnd } from '../core/roads';
+import type { SiteKind } from '../core/site';
+import type { RoadRecord } from './avenue';
 import { QUAY_Y } from './decor';
 import { MAT } from './materials';
 import { glowTexture } from './sparks';
 import { sweep } from './sweep';
 
-/** How far a road reaches from the line on each side, at most (metres)... */
-const REACH = 90;
-/** ...and at least, so the cars have room to queue up. */
+/** A road reaches at least this far from the line on each side, so cars have room to queue (metres). */
 const MIN_REACH = 32;
 /**
  * Along the sea or the harbour, the road turns along the shore this far from
@@ -48,6 +49,10 @@ const MIN_REACH = 32;
 const SHORE_LAT: Partial<Record<WorldId, number>> = { sea: 11, harbor: 9.5 };
 const SHORE_TURN = 4;
 const SHORE_LENGTH = 85;
+/** Lane paint reaches this far from the crossing along the road (metres). */
+const PAINT_REACH = 140;
+/** Radius of the turning loop at a road's dead end, in front of its house (metres). */
+export const LOOP_R = 6.5;
 /** Height of the barrier's pivot and of the signal's lamps above the road (metres). */
 const PIVOT_Y = 0.95;
 const LAMP_Y = 2.9;
@@ -94,14 +99,23 @@ interface RoadPlan {
   aC: number;
   /** Height of the ground it lies on, left and right of the line (on a harbour's quay it is higher). */
   ground: [number, number];
+  /** How each end ends: beyond the horizon, or at a house with a turning loop. */
+  ends: [RoadEnd, RoadEnd];
 }
 
 /**
- * The road over the crossing: straight across the line, as far as it can go
- * before another track; along the sea or the harbour, the arm on the water's
- * side turns to run along the shore instead of into the water.
+ * The road over the crossing: straight across the line and on beyond the
+ * horizon (turning away from the way ahead, see roadArm). An arm that meets
+ * something first (another track, a road, a house) ends at a house with a
+ * turning loop. Along the sea or the harbour, the arm on the water's side
+ * turns to run along the shore instead of into the water, to a house there.
  */
-function planRoad(piece: Piece, free: (x: number, z: number) => boolean): RoadPlan {
+function* planRoad(
+  piece: Piece,
+  free: (x: number, z: number, r?: number) => boolean,
+  far: (x: number, z: number) => boolean,
+  freeNear: (x: number, z: number) => boolean,
+): Generator<void, RoadPlan, void> {
   const c = piece.crossingS!;
   const C = piece.path.pointAt(c);
   const h = piece.path.headingAt(c);
@@ -110,9 +124,12 @@ function planRoad(piece: Piece, free: (x: number, z: number) => boolean): RoadPl
   const nx = -tz;
   const nz = tx;
   const waterSide = WORLDS[piece.spec.world].water ? piece.spec.side : 0;
+  const ends: [RoadEnd, RoadEnd] = ['horizon', 'horizon'];
   const arm = (sign: 1 | -1): Vec3[] => {
     const pts: Vec3[] = [];
+    const k = sign < 0 ? 0 : 1;
     if (sign === waterSide) {
+      ends[k] = 'destination';
       const lat = outward(sign * (SHORE_LAT[piece.spec.world] ?? 11));
       const zb = lat - sign * SHORE_TURN;
       for (let r = 1; r <= Math.abs(zb); r++)
@@ -130,20 +147,40 @@ function planRoad(piece: Piece, free: (x: number, z: number) => boolean): RoadPl
       for (let s = c - SHORE_TURN - 1; s >= end; s -= 1) {
         piece.path.pointAt(s, p);
         const hs = piece.path.headingAt(s);
-        pts.push({ x: p.x - Math.sin(hs) * lat, y: 0, z: p.z + Math.cos(hs) * lat });
+        const x = p.x - Math.sin(hs) * lat;
+        const z = p.z + Math.cos(hs) * lat;
+        if (s < c - 30 && !free(x, z)) break;
+        pts.push({ x, y: 0, z });
       }
       return pts;
     }
-    for (let r = 1; r <= REACH; r++) {
-      const x = C.x + nx * r * sign;
-      const z = C.z + nz * r * sign;
-      if (r > MIN_REACH && !free(x, z)) break;
-      pts.push({ x, y: 0, z });
+    const a = Math.atan2(nz * sign, nx * sign);
+    const got = roadArm(
+      C.x + nx * sign,
+      C.z + nz * sign,
+      a,
+      MIN_REACH,
+      HORIZON + 15,
+      (x, z, along) => (along <= MIN_REACH ? freeNear(x, z) : free(x, z)),
+      far,
+    );
+    if (!got.complete) {
+      ends[k] = 'destination';
+      // Room for the turning loop before whatever is in the way.
+      const keep = Math.ceil(MIN_REACH / 2 / ARM_STEP);
+      while (got.points.length > keep) {
+        const e = got.points[got.points.length - 1]!;
+        if (free(e.x, e.z, LOOP_R + 1)) break;
+        got.points.pop();
+      }
     }
-    return pts;
+    return got.points;
   };
   const left = arm(-1).reverse();
-  const points = [...left, { x: C.x, y: 0, z: C.z }, ...arm(1)];
+  yield;
+  const right = arm(1);
+  yield;
+  const points = [...left, { x: C.x, y: 0, z: C.z }, ...right];
   let aC = 0;
   for (let i = 1; i <= left.length; i++) {
     const a = points[i - 1]!;
@@ -152,13 +189,14 @@ function planRoad(piece: Piece, free: (x: number, z: number) => boolean): RoadPl
   }
   const quay = piece.spec.world === 'harbor' ? QUAY_Y + 0.02 : ROAD_Y;
   const ground: [number, number] = [waterSide < 0 ? quay : ROAD_Y, waterSide > 0 ? quay : ROAD_Y];
-  return { path: new PiecePath(points, { dense: true }), aC, ground };
+  return { path: new PiecePath(points, { dense: true }), aC, ground, ends };
 }
 
 export interface CrossingBuild {
   view: CrossingView;
-  /** Ground the scenery must keep off: the road, and the camera's spot and line of sight. */
-  blockers: [number, number, number][];
+  /** Ground the scenery must keep off: the road (and its loops and houses), the camera's spot and line of sight. */
+  blockers: [number, number, number, SiteKind][];
+  roads: RoadRecord[];
 }
 
 /**
@@ -170,21 +208,46 @@ export interface CrossingBuild {
 export function* buildCrossing(
   piece: Piece,
   b: GeoBuilder,
-  free: (x: number, z: number) => boolean,
+  /** Is the ground free for the road (or for a turning loop `r` metres round)? */
+  free: (x: number, z: number, r?: number) => boolean,
+  /** May a house this big stand here (the scenery's own rule)? */
+  room: (x: number, z: number, r: number) => boolean = () => true,
+  /** Is (x, z) beyond the horizon, far from every track? */
+  far: (x: number, z: number) => boolean = () => true,
+  /** Near the line (its own tracks are crossed there): is the ground otherwise free? */
+  freeNear: (x: number, z: number) => boolean = () => true,
 ): Generator<void, CrossingBuild, void> {
   const road = piece.spec.road ?? 'road';
-  const plan = planRoad(piece, free);
+  const plan = yield* planRoad(piece, free, far, freeNear);
   yield;
   const view = new CrossingView(piece, road, plan);
   yield;
   paveRoad(piece, road, plan, b);
   yield;
-  const blockers: [number, number, number][] = [];
+  const blockers: [number, number, number, SiteKind][] = [];
   const spec = ROADS[road];
   const p = new Vector3();
   for (let a = 0; a <= plan.path.length; a += 3) {
     plan.path.pointAt(a, p);
-    blockers.push([p.x, p.z, spec.halfWidth + 1.2]);
+    blockers.push([p.x, p.z, spec.halfWidth + 1.2, 'road']);
+  }
+  // A dead end: a turning loop, and a house beyond it if there is room (else the loop alone).
+  const surface = road === 'track' ? (TRACK_EARTH[piece.spec.world] ?? SURFACE.track) : SURFACE[road];
+  for (const k of [0, 1] as const) {
+    if (plan.ends[k] !== 'destination') continue;
+    const a = k === 0 ? 0 : plan.path.length;
+    const e = plan.path.pointAt(a, new Vector3());
+    const h = plan.path.headingAt(a) + (k === 0 ? Math.PI : 0);
+    const y = plan.ground[k] + 0.004;
+    b.cyl(LOOP_R, LOOP_R, 0.05, surface, { x: e.x, y: y - 0.025 + 0.03, z: e.z }, 16);
+    blockers.push([e.x, e.z, LOOP_R + 0.8, 'road']);
+    const hx = e.x + Math.cos(h) * (LOOP_R + 6);
+    const hz = e.z + Math.sin(h) * (LOOP_R + 6);
+    if (room(hx, hz, 4.5)) {
+      const [wall, roof] = HOUSE[piece.spec.world];
+      placeHouse(b, hx, hz, -h + Math.PI / 2, wall, roof, plan.ground[k] - ROAD_Y);
+      blockers.push([hx, hz, 4.5, 'big']);
+    }
   }
   // The camera's spot beside the road, the way it may back off, and its view of the crossing (see CameraRig).
   const f = view.focus;
@@ -197,9 +260,49 @@ export function* buildCrossing(
       f.centre.x + Math.cos(f.heading) * X - Math.sin(f.heading) * Z,
       f.centre.z + Math.sin(f.heading) * X + Math.cos(f.heading) * Z,
       4 + Math.max(0, d) * 0.12,
+      'room',
     ]);
   }
-  return { view, blockers };
+  const points: Vec3[] = [];
+  for (let a = 0; a < plan.path.length - 0.5; a += 2) {
+    plan.path.pointAt(a, p);
+    points.push({ x: p.x, y: 0, z: p.z });
+  }
+  plan.path.pointAt(plan.path.length, p);
+  points.push({ x: p.x, y: 0, z: p.z });
+  const roads: RoadRecord[] = [{ name: 'crossing', points, ends: plan.ends, halfWidth: spec.halfWidth }];
+  return { view, blockers, roads };
+}
+
+/** Wall and roof of the house at a road's dead end, by world. */
+const HOUSE: Record<WorldId, [number, number]> = {
+  meadow: [0xf2e6d0, 0xb5442f],
+  mountains: [0x8a5a3a, 0x5b3a2a],
+  sea: [0xf7f1e3, 0x2e86de],
+  city: [0x5b6a85, 0x2b313b],
+  desert: [0xd9b47a, 0xc0703f],
+  jungle: [0x9a7b55, 0x4f7a35],
+  harbor: [0x8f9aa6, 0xb5442f],
+  rainbow: [0xf2e6d0, 0x6b5b73],
+};
+
+/** A house facing the loop in front of it, with its door to the road. */
+function placeHouse(
+  b: GeoBuilder,
+  x: number,
+  z: number,
+  ry: number,
+  wall: number,
+  roof: number,
+  y: number,
+): void {
+  const prev = b.base;
+  b.base = placementMatrix({ x, y, z, ry });
+  b.box(6, 3.2, 4.6, wall, { y: 1.6 });
+  b.cone(4.5, 2.6, roof, { y: 4.5, ry: Math.PI / 4, sz: 0.78 }, 4);
+  b.box(1.1, 2, 0.1, 0x6b4a2a, { y: 1, z: 2.32 });
+  for (const wx of [-1.9, 1.9]) b.box(1, 0.9, 0.1, 0x9fc6e8, { x: wx, y: 1.9, z: 2.32 });
+  b.base = prev;
 }
 
 /** Road surface, deck over the tracks and paint. */
@@ -258,12 +361,14 @@ function paveRoad(piece: Piece, road: RoadKind, plan: RoadPlan, b: GeoBuilder): 
     b.triangles(ruts, 0x7d6244);
     return;
   }
-  if (road !== 'lane')
-    for (let a = 1; a < path.length - 1; a += 3) if (off(a) && off(a + 1.6)) line(a, a + 1.6, 0, 0.14);
+  // Paint near the crossing only: further out the fog has it.
+  const p0 = Math.max(1, aC - PAINT_REACH);
+  const p1 = Math.min(path.length - 1, aC + PAINT_REACH);
+  if (road !== 'lane') for (let a = p0; a < p1; a += 3) if (off(a) && off(a + 1.6)) line(a, a + 1.6, 0, 0.14);
   if (road === 'avenue')
     for (const lat of [-1, 1]) {
-      line(1, d0 - 0.5, lat * (hw - 0.3), 0.14);
-      line(d1 + 0.5, path.length - 1, lat * (hw - 0.3), 0.14);
+      line(p0, d0 - 0.5, lat * (hw - 0.3), 0.14);
+      line(d1 + 0.5, p1, lat * (hw - 0.3), 0.14);
     }
   // Stop lines across the lane coming in on each side.
   const stop0 = aC + ZONE.lo - STOP_OUT;
@@ -438,10 +543,19 @@ export class CrossingView {
    * Advance the crossing and its cars. `warnIn`: seconds until our train sets
    * it off, when it is on its way (a car is called so one waits in the picture).
    */
-  update(dt: number, trains: readonly CrossingTrain[], warnIn: number | null): CrossingEvent[] {
+  update(
+    dt: number,
+    trains: readonly CrossingTrain[],
+    warnIn: number | null,
+    /** Is a car at (x, z) out of sight? Cars come and go only there. */
+    hidden: (x: number, z: number) => boolean = () => true,
+  ): CrossingEvent[] {
     const events = this.state.update(dt, trains);
     this.tapFlash = Math.max(0, this.tapFlash - dt);
-    this.traffic.update(dt, this.state.open, warnIn);
+    this.traffic.update(dt, this.state.open, warnIn, -1, (a) => {
+      this.road.pointAt(a, tmpP);
+      return hidden(tmpP.x, tmpP.z);
+    });
     this.setArms();
     const lit = this.lamp;
     for (let k = 0; k < this.lampMats.length; k++) {
