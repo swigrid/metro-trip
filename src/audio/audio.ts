@@ -86,6 +86,8 @@ export class AudioEngine {
   private readonly hornBus: Record<HornSource, GainNode | null> = { own: null, other: null };
   /** Horns and whistles actually played (sound on), ours and those of trains coming the other way. */
   readonly hornsPlayed: Record<HornSource, number> = { own: 0, other: 0 };
+  /** Strokes of level crossing bells actually played (sound on). */
+  bellsPlayed = 0;
   /** End of the longest tone or noise started since it was reset (seconds from now). */
   private span = 0;
 
@@ -401,6 +403,36 @@ export class AudioEngine {
     return 2.6;
   }
 
+  /**
+   * One stroke of a level crossing's bell: a bright "ding" with a metallic
+   * ring, `near` (0..1) as loud as when the crossing is close by. The master
+   * volume (the parent's setting) applies as to every sound.
+   */
+  crossingBell(near: number, start = 0): void {
+    if (near <= 0.02) return;
+    const v = Math.min(1, near);
+    this.tone(1320, start, 0.42, 'sine', 0.07 * v);
+    this.tone(1320 * 2.43, start, 0.16, 'sine', 0.025 * v);
+    this.tone(1320 * 3.87, start, 0.08, 'triangle', 0.012 * v);
+    this.burst(0.03, 0.05 * v, 5200, 'bandpass', start, 3);
+    if (this.ready) this.bellsPlayed++;
+  }
+
+  /**
+   * A tapped level crossing: a few strokes of its bell, or on a crossing that
+   * has none (a field track) a knock on its wooden post. Returns how long it sounds.
+   */
+  crossingTap(bell: boolean): number {
+    this.span = 0;
+    if (bell) for (let i = 0; i < 4; i++) this.crossingBell(1, i * 0.32);
+    else
+      for (let i = 0; i < 2; i++) {
+        this.tone(420, i * 0.16, 0.09, 'triangle', 0.1, 260);
+        this.burst(0.05, 0.12, 900, 'bandpass', i * 0.16, 2);
+      }
+    return this.span;
+  }
+
   doors(opening: boolean): void {
     this.burst(0.5, 0.08, opening ? 900 : 700, 'bandpass', 0, 1);
     if (!opening) [880, 880, 880].forEach((f, i) => this.tone(f, i * 0.22, 0.12, 'square', 0.04));
@@ -512,6 +544,8 @@ export class AudioEngine {
       case 'cloud':
         this.burst(0.8, 0.08, 1500, 'highpass');
         break;
+      case 'crossing':
+        return this.crossingTap(true);
       default:
         t(660, 0, 0.2, 'triangle', 0.08);
     }

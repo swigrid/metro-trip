@@ -1,4 +1,5 @@
 import type { Rng } from './rng';
+import { pickRoad, type RoadKind } from './crossing';
 import { wrapAngle, type Pose, type Vec3 } from './math';
 import type { PieceKind, WorldId } from './types';
 
@@ -18,6 +19,8 @@ export interface PieceFeatures {
   station?: number;
   /** Control index where the train stops inside the depot hall. */
   depot?: number;
+  /** Control index where a road crosses the line (a level crossing). */
+  crossing?: number;
 }
 
 export interface PieceSpec {
@@ -34,6 +37,8 @@ export interface PieceSpec {
   /** Side kept by the whole run through one world (where the sea or the harbour is). */
   side: 1 | -1;
   features: PieceFeatures;
+  /** The road over the level crossing, on a piece that has one. */
+  road?: RoadKind;
 }
 
 interface KindProfile {
@@ -87,6 +92,15 @@ export const PROFILES: Record<PieceKind, KindProfile> = {
     curvature: 0.2,
     features: { depot: 4.2 },
   },
+  // Long and flat: the camera's view of the crossing ends well before the next junction's
+  // buttons appear, and starts only once the train has left the switch behind.
+  crossing: {
+    steps: 14,
+    heights: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+    straight: [4, 8],
+    curvature: 0.3,
+    features: { crossing: 6 },
+  },
 };
 
 /** Gentle pull of the heading back to +X so the endless track never spirals into itself. */
@@ -121,17 +135,19 @@ export function planPiece({ id, world, kind, start, bias, side = 1, rng }: PlanI
     z += Math.sin(a) * STEP;
     points.push({ x, y: prof.heights[i] ?? 0, z });
   }
+  const seed = Math.floor(rng.next() * 2 ** 31);
   return {
     id,
     world,
     kind,
-    seed: Math.floor(rng.next() * 2 ** 31),
+    seed,
     points,
     start: { ...start },
     end: { x, z, ang: a },
     bias,
     side,
     features: { ...prof.features },
+    ...(prof.features.crossing !== undefined ? { road: pickRoad(world, rng) } : {}),
   };
 }
 

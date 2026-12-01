@@ -33,7 +33,9 @@ export type TapKind =
   | 'tug'
   | 'person'
   | 'tree'
-  | 'cloud';
+  | 'cloud'
+  /** A level crossing: its lamps flash and its bell rings. */
+  | 'crossing';
 
 export type Motion = 'jump' | 'spin' | 'wiggle' | 'pulse' | 'none';
 
@@ -94,6 +96,7 @@ const DEFAULT_MOTION: Partial<Record<TapKind, Motion>> = {
   cloud: 'pulse',
   train: 'none',
   oncoming: 'none',
+  crossing: 'none',
 };
 
 const ray = new Raycaster();
