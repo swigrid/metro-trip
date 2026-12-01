@@ -204,6 +204,8 @@ export interface Piece {
   /** Route-local arc length of the platform centre. */
   stationS?: number;
   depotS?: number;
+  /** Local arc length where the road crosses the line (a level crossing). */
+  crossingS?: number;
 }
 
 export function makePiece(spec: PieceSpec, s0: number): Piece {
@@ -215,6 +217,7 @@ export function makePiece(spec: PieceSpec, s0: number): Piece {
   if (f.tunnel) piece.tunnel = path.range(f.tunnel);
   if (f.station !== undefined) piece.stationS = path.indexToS(f.station);
   if (f.depot !== undefined) piece.depotS = path.indexToS(f.depot);
+  if (f.crossing !== undefined) piece.crossingS = path.indexToS(f.crossing);
   return piece;
 }
 

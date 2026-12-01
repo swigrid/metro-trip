@@ -67,6 +67,8 @@ const TAP: Record<Exclude<TapKind, 'train' | 'oncoming'>, string> = {
   person: 'Hello!',
   tree: 'A tree',
   cloud: 'A cloud',
+  // Only when tapped: a train riding over a crossing says nothing.
+  crossing: 'Level crossing',
 };
 
 const CAMERA: Record<CamMode, string> = {

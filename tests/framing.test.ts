@@ -4,6 +4,10 @@ import { PLATFORM_SIDE, SECOND_LAT } from '../src/core/doubleTrack';
 import { inRange } from '../src/core/path';
 import { Route } from '../src/core/route';
 import { ENABLED_WORLDS } from '../src/core/worlds';
+import { ROADS, SHOT_AFTER_M, SHOT_AHEAD_M } from '../src/core/crossing';
+import { CRUISE_SPEED } from '../src/core/trainSim';
+import type { WorldId } from '../src/core/types';
+import type { CrossingFocus } from '../src/render/crossingView';
 import {
   CAM_MODES,
   CameraRig,
@@ -389,6 +393,49 @@ function stations(seed: number, train: TrainBase, visit: (inp: RigInput, d: Door
   return n;
 }
 
+/**
+ * Run the rig like the game does and return how far the camera is from where
+ * the view wants it. It also checks that the camera never flies through the train.
+ */
+function settle(r: CameraRig, inp: RigInput, seconds: number, move = 0): number {
+  const cam = r.camera;
+  let s = inp.sFront;
+  for (let t = 0; t < seconds; t += DT_CAM) {
+    s += move * DT_CAM;
+    inp.sFront = s;
+    inp.front = inp.route.pointAt(s - 3.1);
+    r.update(DT_CAM, inp);
+    expect(
+      insideTrain(inp, cam.position),
+      `camera inside the train at t=${t.toFixed(2)} ${r.showing} ${JSON.stringify(rel(inp, cam.position))}`,
+    ).toBe(false);
+  }
+  return cam.position.distanceTo(r.last!.eye) + Math.abs(cam.fov - r.last!.fov) * 0.01;
+}
+
+function rel(inp: RigInput, p: Vector3) {
+  const base = inp.route.pointAt(inp.sFront - inp.trainLength / 2);
+  const h = inp.route.headingAt(inp.sFront - inp.trainLength / 2);
+  const dx = p.x - base.x;
+  const dz = p.z - base.z;
+  return [dx * Math.cos(h) + dz * Math.sin(h), -dx * Math.sin(h) + dz * Math.cos(h), p.y - base.y].map(
+    (v) => +v.toFixed(2),
+  );
+}
+
+/** Is `p` inside the train's box (with the camera's near plane as a margin)? */
+function insideTrain(inp: RigInput, p: Vector3): boolean {
+  const { route, sFront, trainLength: L } = inp;
+  const base = route.pointAt(sFront - L / 2);
+  const h = route.headingAt(sFront - L / 2);
+  const dx = p.x - base.x;
+  const dz = p.z - base.z;
+  const along = dx * Math.cos(h) + dz * Math.sin(h);
+  const lat = -dx * Math.sin(h) + dz * Math.cos(h);
+  return Math.abs(along) < L / 2 + 0.3 && Math.abs(lat) < 1.25 + 0.3 && p.y - base.y < 3.9 + 0.3;
+}
+const DT_CAM = 1 / 60;
+
 describe('close-up of the doors at a station', () => {
   const rig = new CameraRig(new PerspectiveCamera());
 
@@ -484,49 +531,6 @@ describe('close-up of the doors at a station', () => {
       }
   });
 
-  /**
-   * Run the rig like the game does and return how far the camera is from where
-   * the view wants it. It also checks that the camera never flies through the train.
-   */
-  function settle(r: CameraRig, inp: RigInput, seconds: number, move = 0): number {
-    const cam = r.camera;
-    let s = inp.sFront;
-    for (let t = 0; t < seconds; t += DT_CAM) {
-      s += move * DT_CAM;
-      inp.sFront = s;
-      inp.front = inp.route.pointAt(s - 3.1);
-      r.update(DT_CAM, inp);
-      expect(
-        insideTrain(inp, cam.position),
-        `camera inside the train at t=${t.toFixed(2)} ${r.showing} ${JSON.stringify(rel(inp, cam.position))}`,
-      ).toBe(false);
-    }
-    return cam.position.distanceTo(r.last!.eye) + Math.abs(cam.fov - r.last!.fov) * 0.01;
-  }
-
-  function rel(inp: RigInput, p: Vector3) {
-    const base = inp.route.pointAt(inp.sFront - inp.trainLength / 2);
-    const h = inp.route.headingAt(inp.sFront - inp.trainLength / 2);
-    const dx = p.x - base.x;
-    const dz = p.z - base.z;
-    return [dx * Math.cos(h) + dz * Math.sin(h), -dx * Math.sin(h) + dz * Math.cos(h), p.y - base.y].map(
-      (v) => +v.toFixed(2),
-    );
-  }
-
-  /** Is `p` inside the train's box (with the camera's near plane as a margin)? */
-  function insideTrain(inp: RigInput, p: Vector3): boolean {
-    const { route, sFront, trainLength: L } = inp;
-    const base = route.pointAt(sFront - L / 2);
-    const h = route.headingAt(sFront - L / 2);
-    const dx = p.x - base.x;
-    const dz = p.z - base.z;
-    const along = dx * Math.cos(h) + dz * Math.sin(h);
-    const lat = -dx * Math.sin(h) + dz * Math.cos(h);
-    return Math.abs(along) < L / 2 + 0.3 && Math.abs(lat) < 1.25 + 0.3 && p.y - base.y < 3.9 + 0.3;
-  }
-  const DT_CAM = 1 / 60;
-
   for (const mode of CAM_MODES) {
     it(`${mode}: turns to the doors after stopping and glides back to ${mode} when leaving`, () => {
       const [w, h] = sizeFor(1194 / 834, 834);
@@ -589,5 +593,184 @@ describe('close-up of the doors at a station', () => {
       expect(r.showing).toBe('cab');
     });
     expect(done).toBe(true);
+  });
+});
+
+/** Every level crossing on a seeded ride, with what the camera needs to frame it and its route distance. */
+function crossings(
+  seed: number,
+  world: WorldId,
+  visit: (route: Route, focus: CrossingFocus, at: number) => void,
+): number {
+  const route = new Route({
+    seed,
+    startWorld: world,
+    worlds: ENABLED_WORLDS,
+    isVisited: () => false,
+    stations: true,
+  });
+  let n = 0;
+  for (let s = 40; s < 6000; s += 5) {
+    const p = route.update(s);
+    if (p?.crossingS === undefined) continue;
+    const road = ROADS[p.spec.road!];
+    const focus: CrossingFocus = {
+      centre: p.path.pointAt(p.crossingS),
+      heading: p.path.headingAt(p.crossingS),
+      halfWidth: road.halfWidth,
+      lane: road.lane,
+    };
+    visit(route, focus, p.s0 + p.crossingS);
+    n++;
+  }
+  return n;
+}
+
+describe('the view of a level crossing', () => {
+  const rig = new CameraRig(new PerspectiveCamera());
+
+  for (const [name, aspect] of ASPECTS) {
+    for (const short of [375, 834]) {
+      it(`${name}, shorter side ${short} px: signals, cars and the line in the picture, none under a button`, () => {
+        const [w, h] = sizeFor(aspect, short);
+        const safe =
+          aspect < 1
+            ? { left: 0, right: 0, top: 59, bottom: 34 }
+            : { left: 59, right: 59, top: 0, bottom: 21 };
+        const screens = [hud(w, h, false), hud(w, h, false, safe)];
+        const failures: string[] = [];
+        let checked = 0;
+        for (const world of ['city', 'meadow', 'harbor'] as const)
+          crossings(11, world, (route, focus, at) => {
+            const inp: RigInput = {
+              route,
+              sFront: at - 40,
+              trainLength: 26,
+              inTunnel: false,
+              front: route.pointAt(at - 43),
+              junction: null,
+              crossing: focus,
+            };
+            for (const screen of screens) {
+              const shot = rig.shot('crossing', inp, screen);
+              checked++;
+              // Both signals (foot and top), a waiting car on each side, both tracks the train comes along.
+              expect(shot.points).toHaveLength(9);
+              const bad = offenders(screen, shot);
+              if (!shot.fits || bad.length)
+                failures.push(`${world} at=${at.toFixed(0)}: fits=${shot.fits} ${bad.join(' ')}`);
+              // Beside the road on our side, away from the second track, never far up.
+              const c = focus.centre;
+              const lateral =
+                (shot.eye.x - c.x) * -Math.sin(focus.heading) + (shot.eye.z - c.z) * Math.cos(focus.heading);
+              expect(Math.sign(lateral)).toBe(-Math.sign(SECOND_LAT));
+              expect(shot.eye.y - c.y).toBeLessThan(30);
+            }
+          });
+        expect(checked).toBeGreaterThan(10);
+        expect(failures.slice(0, 8)).toEqual([]);
+      });
+    }
+  }
+
+  /**
+   * Ride over the first crossing of a seeded ride at the cruising speed, as the
+   * game turns the view: on while the front is from `SHOT_AHEAD_M` before the
+   * crossing to `SHOT_AFTER_M` past the last car. `during` runs every frame.
+   */
+  function rideOver(
+    r: CameraRig,
+    train: TrainBase,
+    during: (inp: RigInput, phase: 'before' | 'shot' | 'after', t: number) => void,
+  ): void {
+    let done = false;
+    crossings(4242, 'city', (route, focus, at) => {
+      if (done) return;
+      done = true;
+      const L = train.length;
+      const inp: RigInput = {
+        route,
+        sFront: at - SHOT_AHEAD_M - 40,
+        trainLength: L,
+        inTunnel: false,
+        front: route.pointAt(at - SHOT_AHEAD_M - 43.1),
+        junction: null,
+        crossing: null,
+      };
+      for (let t = 0; inp.sFront < at + L + SHOT_AFTER_M + 60; t += DT_CAM) {
+        inp.sFront += CRUISE_SPEED * DT_CAM;
+        inp.front = route.pointAt(inp.sFront - 3.1);
+        const on = inp.sFront >= at - SHOT_AHEAD_M && inp.sFront <= at + L + SHOT_AFTER_M;
+        inp.crossing = on ? focus : null;
+        r.update(DT_CAM, inp);
+        during(inp, on ? 'shot' : inp.sFront < at ? 'before' : 'after', t);
+      }
+    });
+    expect(done).toBe(true);
+  }
+
+  for (const mode of CAM_MODES)
+    for (const train of [TRAINS[0]!, TRAINS[4]!])
+      it(`${mode}, ${train.set.id}: flies to the crossing, watches the train come, and returns to ${mode} over the train`, () => {
+        const [w, h] = sizeFor(1194 / 834, 834);
+        const r = new CameraRig(new PerspectiveCamera(56, w / h, 0.3, 1200));
+        r.screen = hud(w, h, false);
+        r.setMode(mode);
+        const prev = new Vector3();
+        let last: 'before' | 'shot' | 'after' = 'before';
+        let stillFrames = 0;
+        let shotFrames = 0;
+        let fastest = 0;
+        let backAt = -1;
+        let settled = Infinity;
+        rideOver(r, train, (inp, phase, t) => {
+          const cam = r.camera.position;
+          if (t > 0.5) {
+            // Never a jump: the flight is quick, but eased and continuous.
+            const speed = cam.distanceTo(prev) / DT_CAM;
+            fastest = Math.max(fastest, speed);
+            expect(speed, `${phase} t=${t.toFixed(2)}`).toBeLessThan(120);
+            expect(insideTrain(inp, cam), `inside the train at t=${t.toFixed(2)} (${phase})`).toBe(false);
+          }
+          if (phase === 'shot') {
+            shotFrames++;
+            expect(r.showing).toBe('crossing');
+            // Once there, the camera stands still beside the road while the train comes.
+            if (cam.distanceTo(prev) < 1e-6) stillFrames++;
+          } else expect(r.showing).toBe(mode);
+          if (last === 'shot' && phase === 'after') backAt = t;
+          if (phase === 'after' && backAt >= 0 && t > backAt + 3.5)
+            settled = Math.min(
+              settled,
+              cam.distanceTo(r.last!.eye) + Math.abs(r.camera.fov - r.last!.fov) * 0.01,
+            );
+          last = phase;
+          prev.copy(cam);
+        });
+        // Most of the shot is a still view; the flight there and back is quick.
+        expect(stillFrames / shotFrames).toBeGreaterThan(0.6);
+        expect(fastest).toBeGreaterThan(15);
+        // Back on the view picked before the crossing.
+        expect(r.mode).toBe(mode);
+        expect(backAt).toBeGreaterThan(0);
+        expect(settled).toBeLessThan(0.5);
+      });
+
+  it('a view picked while the crossing is shown takes over once the train has passed', () => {
+    const [w, h] = sizeFor(9 / 19.5, 393);
+    const r = new CameraRig(new PerspectiveCamera(56, w / h, 0.3, 1200));
+    r.screen = hud(w, h, false);
+    let picked = false;
+    let afterShot = '';
+    rideOver(r, TRAINS[2]!, (_inp, phase) => {
+      if (phase === 'shot' && !picked && r.showing === 'crossing') {
+        picked = true;
+        r.setMode('side');
+      }
+      if (phase === 'shot') expect(r.showing).toBe('crossing');
+      if (phase === 'after') afterShot = r.showing;
+    });
+    expect(picked).toBe(true);
+    expect(afterShot).toBe('side');
   });
 });

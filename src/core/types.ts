@@ -15,6 +15,8 @@ export const isWorldId = (v: unknown): v is WorldId =>
 
 /**
  * Shape of a track piece. Every piece starts and ends at ground level so any
- * piece can follow any other one.
+ * piece can follow any other one. A `crossing` piece is a long flat stretch
+ * with a level crossing in it.
  */
-export type PieceKind = 'plain' | 'hills' | 'bridge' | 'viaduct' | 'tunnel' | 'station' | 'depot';
+export type PieceKind =
+  'plain' | 'hills' | 'bridge' | 'viaduct' | 'tunnel' | 'station' | 'depot' | 'crossing';

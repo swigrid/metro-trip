@@ -22,6 +22,7 @@ import { buttonGroup, phrase, type PhraseGroup, type PhraseItem, type TravelWord
 import { Narrator, Occasional, type SayOptions } from '../audio/speech';
 import { CLIPS, ClipVoice } from '../audio/voice';
 import { sectionInsulators } from '../core/catenary';
+import { APPROACH_M, SHOT_AFTER_M, SHOT_AHEAD_M, type CrossingTrain } from '../core/crossing';
 import { fieldPoints, worldAt, type FieldPoint, type FieldSource } from '../core/groundField';
 import {
   frontS,
@@ -29,11 +30,12 @@ import {
   oncomingLine,
   OncomingPlanner,
   OncomingTraffic,
+  tailS,
   type Oncoming,
   type TrafficEvent,
 } from '../core/oncoming';
 import { inRange, type Piece } from '../core/path';
-import { Route, type Branch, type RemoveReason } from '../core/route';
+import { JUNCTION_SHOW, Route, type Branch, type RemoveReason } from '../core/route';
 import { SaveStore, type Quality } from '../core/save';
 import { PlaySession } from '../core/session';
 import { TrainSim, type SimEvent } from '../core/trainSim';
@@ -41,6 +43,8 @@ import { WorldTransition } from '../core/transition';
 import type { WorldId } from '../core/types';
 import { ENABLED_WORLDS, START_WORLD } from '../core/worlds';
 import { CameraRig, type CamMode, type DoorFocus } from '../render/cameraRig';
+import { CarFleet } from '../render/cars';
+import type { CrossingFocus, CrossingView } from '../render/crossingView';
 import { screenFrame } from '../render/framing';
 import { GroundField } from '../render/groundField';
 import { makeGroundTexture, MAT, MAT_TIME } from '../render/materials';
@@ -79,8 +83,6 @@ export interface GameOptions {
   world?: WorldId;
 }
 
-/** Distance before the junction at which the choice buttons appear (metres). */
-const JUNCTION_SHOW = 78;
 const GROUND_TILE = 30;
 /** The ground plane: its size and grid (cells of 15 m, so a 30 m step lands vertices on vertices). */
 const GROUND_SIZE = 900;
@@ -118,6 +120,9 @@ const ONCOMING_POOL = TRAIN_SETS.length;
 const ONCOMING_PREPARE_S = 12;
 /** Sparks of a train coming the other way are heard only this close (metres). */
 const ONCOMING_SPARK_HEARD_M = 35;
+/** A crossing's bell is heard in full up to this far from the camera, and fades out by `BELL_FAR` (metres). */
+const BELL_NEAR = 30;
+const BELL_FAR = 120;
 
 const tmpV = new Vector3();
 const rgb = (c: { r: number; g: number; b: number }, out: Color) => out.setRGB(c.r, c.g, c.b, 'srgb');
@@ -195,6 +200,34 @@ interface DebugState {
   answers: number;
   /** Seconds until the next train coming the other way is due. */
   oncomingDue: number;
+  /** Level crossings in the scene: their state, and the cars on their road. */
+  crossings: {
+    piece: number;
+    kind: string;
+    road: string;
+    /** Route distance of the crossing. */
+    s: number;
+    phase: string;
+    /** How far the barriers are down (0..1) and which lamp is lit (0, 1 or null). */
+    barrier: number;
+    lamp: number | null;
+    /** Trains holding the crossing, times it has warned. */
+    trains: number;
+    warnings: number;
+    cars: number;
+    /** Cars standing at the stop line or queueing behind it, and cars on the tracks. */
+    waiting: number;
+    onTracks: number;
+    /** Cars that drove over the tracks so far. */
+    crossed: number;
+  }[];
+  /** Strokes of crossing bells rung near the camera, and actually played (sound on). */
+  bells: number;
+  bellsPlayed: number;
+  /** Times the camera turned to a level crossing. */
+  crossingShots: number;
+  /** Cars drawn at crossings. */
+  cars: number;
 }
 
 /** A switch or a piece the train has left, waiting until it is out of sight. */
@@ -277,6 +310,12 @@ export class Game {
   private readonly shown = new Set<Piece>();
   private readonly oncomingBox = new Box3();
   private otherHorns = 0;
+  /** Every car at every level crossing (instanced). */
+  private readonly fleet = new CarFleet();
+  private bells = 0;
+  private crossingShots = 0;
+  /** The crossing the camera shows now, if any. */
+  private crossingShown: CrossingView | null = null;
   private trainTap: Tappable | null = null;
   private readonly timer = new Timer();
   private doors = 0;
@@ -347,6 +386,7 @@ export class Game {
 
     this.sky = new Sky(this.scene);
     this.weather = new Weather(this.scene);
+    this.scene.add(this.fleet.group);
     this.sparks = new Sparks(this.scene);
     this.fx = new Fx(this.scene);
     this.rig = new CameraRig(this.camera);
@@ -843,6 +883,8 @@ export class Game {
     this.fx.sparkle(over.add(new Vector3(0, tp.radius + 0.5, 0)));
     if (tp.kind === 'oncoming') {
       if (other) this.tapOncoming(other);
+    } else if (tp.kind === 'crossing') {
+      this.tappedCrossing(this.crossingOf(tp));
     } else if (tp.kind === 'train') {
       this.honk();
       if (this.train instanceof SteamTrain) this.train.puff(true);
@@ -852,6 +894,22 @@ export class Game {
       const len = this.audio.tap(tp.kind);
       this.say('tap', tp.kind, { delay: len });
     }
+  }
+
+  /** The level crossing a tappable belongs to. */
+  private crossingOf(tp: Tappable): CrossingView | null {
+    for (const v of [...this.views.values(), ...this.leftViews])
+      if (v.crossing?.group === tp.obj) return v.crossing;
+    return null;
+  }
+
+  /**
+   * The child tapped a level crossing: its lamps flash (see CrossingView.tapped),
+   * its bell rings (a knock on a field track's cross), then its English name.
+   */
+  private tappedCrossing(x: CrossingView | null): void {
+    const len = this.audio.crossingTap(x?.state.equipment.bell ?? true);
+    this.say('tap', 'crossing', { delay: len });
   }
 
   // ---------- events ----------
@@ -1133,12 +1191,14 @@ export class Game {
       front,
       junction: showJunction && j !== null && c?.turn ? { s: j, branches: [c.straight, c.turn] } : null,
       doors: this.doorFocus(sFront),
+      crossing: this.crossingFocus(sFront),
     });
     if (this.lookBack) this.aimBack(sFront);
     this.trackCamera(front, dt);
     this.sky.update(env, this.camera.position, front, dt);
     this.weather.update(env, this.camera.position, front, this.route.headingAt(sFront), dt);
     this.updateOncoming(dt, sFront, dim < 1 ? 0 : env.night, fog.far);
+    this.updateCrossings(dt, sFront);
     this.sparks.update(
       dt,
       this.train.contactPoint(0, this.ownTrack, sFront, tmpV),
@@ -1271,6 +1331,63 @@ export class Game {
     box.max.z += 3;
     box.max.y += 6;
     return box;
+  }
+
+  /**
+   * Level crossings: every train on a crossing's piece, ours and those coming
+   * the other way, sets it off; its bell rings with each change of the lamps,
+   * as loud as the crossing is near the camera; its cars drive and wait.
+   */
+  private updateCrossings(dt: number, sFront: number): void {
+    this.fleet.begin();
+    for (const v of this.views.values()) this.updateCrossing(v, dt, sFront);
+    for (const v of this.leftViews) this.updateCrossing(v, dt, sFront);
+    this.fleet.end();
+  }
+
+  private updateCrossing(v: PieceView, dt: number, sFront: number): void {
+    const x = v.crossing;
+    if (!x || !v.ready) return;
+    const ours = this.onOurLine(v.piece);
+    const trains: CrossingTrain[] = [];
+    if (ours) trains.push({ front: sFront, tail: sFront - this.train.length, dir: 1 });
+    for (const o of this.oncoming.values())
+      if (o.train.line.has(v.piece)) trains.push({ front: frontS(o.train), tail: tailS(o.train), dir: -1 });
+    // Our train on its way: a car is called so one waits in the picture when the camera turns there.
+    const toWarn = x.at - APPROACH_M - sFront;
+    const warnIn = ours && toWarn > 0 && !this.sim.held ? toWarn / Math.max(1, this.sim.speed) : null;
+    for (const ev of x.update(dt, trains, warnIn)) {
+      if (ev !== 'blink' || !x.state.equipment.bell) continue;
+      const d = this.camera.position.distanceTo(x.focus.centre);
+      const near = Math.min(1, Math.max(0, (BELL_FAR - d) / (BELL_FAR - BELL_NEAR)));
+      if (near <= 0.02) continue;
+      this.bells++;
+      this.audio.crossingBell(near);
+    }
+    x.drawCars(this.fleet);
+  }
+
+  /** Does our train run over this piece (the route ahead, or track it has passed but not a branch it left)? */
+  private onOurLine(p: Piece): boolean {
+    return this.route.chain.includes(p) || this.behind.includes(p) || this.route.chosenCandidate() === p;
+  }
+
+  /**
+   * The crossing the camera turns to: our train is coming up to it or riding
+   * over it (from `SHOT_AHEAD_M` before it until `SHOT_AFTER_M` past its last car).
+   * Not at a station stop, in the depot or in the debugging view.
+   */
+  private crossingFocus(sFront: number): CrossingFocus | null {
+    let shown: CrossingView | null = null;
+    if (!this.sim.dwelling && !this.lookBack && this.session.state !== 'asleep')
+      for (const p of this.route.chain) {
+        const x = this.views.get(p.spec.id)?.crossing;
+        if (x && sFront >= x.at - SHOT_AHEAD_M && sFront <= x.at + this.train.length + SHOT_AFTER_M)
+          shown = x;
+      }
+    if (shown && shown !== this.crossingShown) this.crossingShots++;
+    this.crossingShown = shown;
+    return shown?.focus ?? null;
   }
 
   /**
@@ -1522,6 +1639,30 @@ export class Game {
       greetings: this.traffic.greetings,
       answers: this.traffic.answers,
       oncomingDue: this.traffic.due,
+      crossings: [...this.views.values(), ...this.leftViews]
+        .filter((v) => v.crossing && v.ready)
+        .map((v) => {
+          const x = v.crossing!;
+          return {
+            piece: v.piece.spec.id,
+            kind: x.kind,
+            road: x.roadKind,
+            s: x.at,
+            phase: x.state.phase,
+            barrier: x.state.barrier,
+            lamp: x.lamp,
+            trains: x.state.trains,
+            warnings: x.state.warnings,
+            cars: x.traffic.cars.length,
+            waiting: x.traffic.waiting,
+            onTracks: x.onTracks,
+            crossed: x.traffic.crossed,
+          };
+        }),
+      bells: this.bells,
+      bellsPlayed: this.audio.bellsPlayed,
+      crossingShots: this.crossingShots,
+      cars: this.fleet.count,
     });
     (window as unknown as { __metro: unknown }).__metro = {
       get state() {
@@ -1546,6 +1687,22 @@ export class Game {
         this.unlockAudio();
         this.taps.trigger(v.tap);
         this.tapOncoming(v);
+        return true;
+      },
+      /** Tap the level crossing nearest the camera, as a finger would. */
+      tapCrossing: () => {
+        const v = [...this.views.values(), ...this.leftViews]
+          .filter((pv) => pv.crossing && pv.ready)
+          .sort(
+            (a, b) =>
+              a.crossing!.focus.centre.distanceTo(this.camera.position) -
+              b.crossing!.focus.centre.distanceTo(this.camera.position),
+          )[0];
+        const tp = v && this.taps.list.find((t) => t.obj === v.crossing!.group);
+        if (!tp) return false;
+        this.unlockAudio();
+        this.taps.trigger(tp);
+        this.tappedCrossing(v.crossing);
         return true;
       },
       /** English clips that were played (text and time). */

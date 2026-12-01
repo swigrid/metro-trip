@@ -4,7 +4,11 @@ import type { PieceKind, WorldId } from './types';
 export interface WorldDef {
   id: WorldId;
   env: EnvParams;
-  /** Relative weights of piece kinds generated while the train stays in this world. */
+  /**
+   * Relative weights of piece kinds generated while the train stays in this
+   * world. Level crossings come about once every one or two minutes, more
+   * often in the city than in the tunnel-riddled mountains or the desert.
+   */
   kinds: Partial<Record<PieceKind, number>>;
   /** Kind of the first piece of the world, the one visible from the junction. */
   signature: PieceKind;
@@ -30,7 +34,7 @@ export const WORLDS: Record<WorldId, WorldDef> = {
   meadow: W(
     'meadow',
     'bridge',
-    { plain: 2, hills: 2, bridge: 3 },
+    { plain: 2, hills: 2, bridge: 3, crossing: 3.5 },
     makeEnv({
       skyTop: 0x4f9de6,
       skyHorizon: 0xc4e6f7,
@@ -52,7 +56,7 @@ export const WORLDS: Record<WorldId, WorldDef> = {
   mountains: W(
     'mountains',
     'tunnel',
-    { plain: 1, hills: 1, tunnel: 3, viaduct: 1 },
+    { plain: 1, hills: 1, tunnel: 3, viaduct: 1, crossing: 1.5 },
     makeEnv({
       skyTop: 0x88a2bf,
       skyHorizon: 0xdbe4ee,
@@ -75,7 +79,7 @@ export const WORLDS: Record<WorldId, WorldDef> = {
   sea: W(
     'sea',
     'plain',
-    { plain: 3, hills: 1, viaduct: 1 },
+    { plain: 3, hills: 1, viaduct: 1, crossing: 2.5 },
     makeEnv({
       skyTop: 0x5468ad,
       skyHorizon: 0xffb27a,
@@ -98,7 +102,7 @@ export const WORLDS: Record<WorldId, WorldDef> = {
   city: W(
     'city',
     'viaduct',
-    { plain: 2, viaduct: 2, tunnel: 1 },
+    { plain: 2, viaduct: 2, tunnel: 1, crossing: 3.5 },
     makeEnv({
       skyTop: 0x060a1e,
       skyHorizon: 0x1f2c5a,
@@ -121,7 +125,7 @@ export const WORLDS: Record<WorldId, WorldDef> = {
   desert: W(
     'desert',
     'viaduct',
-    { plain: 2, hills: 1, viaduct: 2 },
+    { plain: 2, hills: 1, viaduct: 2, crossing: 1.5 },
     makeEnv({
       skyTop: 0x3a8ad6,
       skyHorizon: 0xf6dfb4,
@@ -144,7 +148,7 @@ export const WORLDS: Record<WorldId, WorldDef> = {
   jungle: W(
     'jungle',
     'bridge',
-    { plain: 2, bridge: 2, tunnel: 1, hills: 1 },
+    { plain: 2, bridge: 2, tunnel: 1, hills: 1, crossing: 2 },
     makeEnv({
       skyTop: 0x5fa9c2,
       skyHorizon: 0xcbe8d1,
@@ -168,7 +172,7 @@ export const WORLDS: Record<WorldId, WorldDef> = {
   harbor: W(
     'harbor',
     'viaduct',
-    { plain: 2, viaduct: 2 },
+    { plain: 2, viaduct: 2, crossing: 2 },
     makeEnv({
       skyTop: 0x5d9ed6,
       skyHorizon: 0xd6e7f1,
@@ -191,7 +195,7 @@ export const WORLDS: Record<WorldId, WorldDef> = {
   rainbow: W(
     'rainbow',
     'hills',
-    { plain: 2, hills: 2, bridge: 2 },
+    { plain: 2, hills: 2, bridge: 2, crossing: 3 },
     makeEnv({
       skyTop: 0x76869a,
       skyHorizon: 0xc9d1d9,

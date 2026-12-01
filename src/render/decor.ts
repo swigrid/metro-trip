@@ -138,6 +138,9 @@ function ownGlow(ctx: DecorCtx, obj: Group): MeshBasicMaterial | null {
 
 // ---------- shared pieces ----------
 
+/** Height of the harbour's quay, which reaches from the line to the water (a road over it runs on top). */
+export const QUAY_Y = 0.35;
+
 /** Water strip on one side of the track (sea, harbour) with an optional beach or quay. */
 function waterSide(
   ctx: DecorCtx,
@@ -644,7 +647,7 @@ function* harbor(ctx: DecorCtx): Steps {
   const { rng, b, piece, side } = ctx;
   const L = piece.path.length;
   yield;
-  waterSide(ctx, 14, { color: 0x9aa1a8, width: 1, y: 0.35 });
+  waterSide(ctx, 14, { color: 0x9aa1a8, width: 1, y: QUAY_Y });
   yield;
   // Quay edge with bollards.
   for (let s = 6; s < L - 4; s += 12) {

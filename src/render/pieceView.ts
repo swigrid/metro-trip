@@ -24,6 +24,8 @@ import { WORLD_STYLE } from './worldStyles';
 import { WORLD_ICON } from '../ui/icons';
 import type { TapRegistry, Tappable } from './tappables';
 import { buildBallast, buildCatenary, buildRails, buildWires } from './trackView';
+import { buildCrossing, TAP_FLASH_S, type CrossingView } from './crossingView';
+import { ROADS } from '../core/crossing';
 
 const rgbHex = (c: { r: number; g: number; b: number }) =>
   (Math.round(c.r * 255) << 16) | (Math.round(c.g * 255) << 8) | Math.round(c.b * 255);
@@ -62,6 +64,8 @@ export class PieceView {
   private readonly materials: { dispose(): void }[] = [];
   private readonly taps: TapRegistry;
   station: StationInfo | null = null;
+  /** The level crossing on this piece, if it has one. */
+  crossing: CrossingView | null = null;
   private crowd: Crowd | null = null;
   private readonly steps: Generator<void, void, void>;
   /** True once every part is built and shown. */
@@ -117,14 +121,38 @@ export class PieceView {
     yield;
     this.group.add(buildWires(piece));
     yield;
-    // Masts keep off every other track in sight (the other branch at a junction).
+    const blockers: [number, number, number][] = [];
+    if (piece.crossingS !== undefined) {
+      // The road goes as far as it can before another track; the scenery keeps off it.
+      const hw = ROADS[piece.spec.road ?? 'road'].halfWidth;
+      const built = yield* buildCrossing(
+        piece,
+        b,
+        (x, z) => !deps.livePieces().some((p) => nearTracks(p, x, z, hw + 3.5)),
+      );
+      const view = built.view;
+      this.crossing = view;
+      blockers.push(...built.blockers);
+      this.group.add(view.group);
+      this.owned.push(
+        deps.taps.add(view.group, 'crossing', {
+          radius: 4,
+          motion: 'none',
+          duration: TAP_FLASH_S,
+          onTap: () => view.tapped(),
+        }),
+      );
+      yield;
+    }
+    // Masts keep off every other track in sight (the other branch at a junction) and off the road.
     buildCatenary(piece, b, {
       tunnelCeiling: TUNNEL_CEILING,
-      mastFree: (x, z) => !deps.livePieces().some((p) => p !== piece && nearTracks(p, x, z, 2.6)),
+      mastFree: (x, z) =>
+        !deps.livePieces().some((p) => p !== piece && nearTracks(p, x, z, 2.6)) &&
+        !this.crossing?.covers(x, z),
     });
     yield;
 
-    const blockers: [number, number, number][] = [];
     const others = () => deps.livePieces();
     const ctx: DecorCtx = {
       piece,
@@ -258,5 +286,6 @@ export class PieceView {
       if (mesh.isMesh && !mesh.geometry.userData.shared) mesh.geometry.dispose();
     });
     for (const m of this.materials) m.dispose();
+    this.crossing?.dispose();
   }
 }

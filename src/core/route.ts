@@ -49,6 +49,8 @@ export interface StopPoint {
 }
 
 const STATION_EVERY = 3;
+/** The junction's buttons appear this far before it (metres). */
+export const JUNCTION_SHOW = 78;
 
 /**
  * The endless track: a short chain of committed pieces followed by the two

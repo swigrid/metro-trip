@@ -40,6 +40,7 @@ const TAP_KINDS = [
   'person',
   'tree',
   'cloud',
+  'crossing',
 ] as const satisfies readonly TapKind[];
 // Fails to compile when a new TapKind is not listed above.
 type Missing = Exclude<TapKind, 'train' | 'oncoming' | (typeof TAP_KINDS)[number]>;
