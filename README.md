@@ -40,6 +40,15 @@ svete. V hre nie je ani jedno písmeno.
   Ťuknutie naň: zatrúbi, zabliká a hlas povie jeho meno („Blue steam train“). Stanicou prejde pomaly a nezastaví;
   nástupište je vždy na strane dverí nášho vlaku, takže vlak oproti prejde za ním a nezakryje dvere. Na výhybke je
   dvojkoľajná aj odbočka do iného sveta a vlak oproti prichádza vždy z tej vetvy, ktorej koľaj nekrižuje našu.
+- **Železničné priecestia:** asi raz za minútu či dve prechádza trať cez cestu, v každom svete inak. Mestská
+  ulica má plné závory cez celú cestu, cesta polovičné závory, úzka cesta len svetlá a zvonček a poľná cesta na
+  vidieku len výstražný kríž. Keď sa blíži ktorýkoľvek vlak (náš aj oproti), striedavo blikajú červené svetlá,
+  cinká zvonček a potom sa plynulo spustia závory. Autá zastavia pred priecestím a čakajú v malom rade; žiadne
+  nevojde na koľaje, kým sa signalizácia nezastaví a závory nezdvihnú (aj keď sa na priecestí míňajú dva vlaky).
+  Pri mori a v prístave sa cesta za priecestím stáča pozdĺž pobrežia. Keď ide priecestím náš vlak, kamera
+  zaletí k ceste pred priecestím, ukáže blikanie, závory, čakajúce autá a príchod vlaku a potom sa vráti nad
+  vlak na zvolený pohľad. Ťuknutie na priecestie: zacinká (poľný kríž zaklope), zabliká a hlas povie „Level
+  crossing“. Pri prejazde vlaku hlas nehovorí.
 - **Kamery** (dole vpravo): za vlakom, zboku, z kabíny a z výšky. Záber sa sám prispôsobí tvaru obrazovky
   (iPhone na šírku či na výšku, iPad, monitor), aby bol vždy vidieť celý vlak, trať a výhybka pred ním a nič
   z toho nebolo pod tlačidlami.
@@ -47,7 +56,7 @@ svete. V hre nie je ani jedno písmeno.
   (zelený, červený, modrý a čierny). Parné vlaky dymia z komína, čuchcú a nemajú zberač, takže neiskria.
 - **Ťukanie:** vlak (klaksón alebo píšťala, iskra či obláčik), kravy, ovce, kačky, veterný mlyn, balóny, snehuliak, chata, srnky, loďky,
   maják, čajky, kraby, domy, autá, ohňostroj, kaktusy, ťavy, pyramída, papagáje, opice, žeriav, loď, remorkér,
-  žaby, dáždniky, mraky a cestujúci.
+  žaby, dáždniky, mraky, cestujúci a železničné priecestia.
 - **Anglické slová:** po ťuknutí hra peknou angličtinou povie, čo dieťa vybralo, aby sa učilo slová. Súpravu
   („Green train“, „Black steam train“, až po klaksóne), štart a stop („Let's go!“, „Stop!“), výhybku („Left!“, „Right!“, „Straight on!“), kameru („Behind the train“, „Side view“, „In the cab“,
   „From above“), nový svet („Meadow and river“, „Mountains and snow“, „Sea and beach“, „City at night“, „Desert“,
@@ -107,7 +116,7 @@ npm run dev          # vývojový server
 npm run build        # produkčný build do dist/
 npm run preview      # náhľad buildu (aj s offline service workerom)
 npm run lint         # ESLint + Prettier
-npm test             # vitest: trať, výhybky, svety, prechody, stanice a dvere, záber kamery, depo, ukladanie
+npm test             # vitest: trať, výhybky, svety, prechody, stanice a dvere, priecestia, záber kamery, depo, ukladanie
 npm run test:e2e     # Playwright vo WebKite s iPad a iPhone rozlíšením (po npm run build)
 npm run icons        # vygeneruje PNG ikony zo scripts/icon.svg
 npm run voice        # nahrá anglické frázy, ktoré ešte nemajú klip (pozri Anglický hlas)
@@ -146,14 +155,16 @@ Ladenie: `?seed=123` zopakuje rovnakú trať, `?world=desert` začne v inom svet
 `__metro.choose('turn')`, `__metro.camera('side')`, `__metro.endDay()`, `__metro.framing()` (záber kamery),
 `__metro.trainOnScreen()` (kde je vlak na obrazovke), `__metro.shotOnScreen()` (kde sú body, ktoré musí mať
 kamera v zábere, napríklad dvere v stanici), `__metro.scene()` (kusy trate a výhybky v scéne aj s ich svetom),
-`__metro.lookBack(true)` (pohľad späť na snímky), `__metro.resetStats()` a `__metro.programs()` (počet shaderov).
+`__metro.lookBack(true)` (pohľad späť na snímky), `__metro.tapCrossing()` (ťuknutie na najbližšie priecestie),
+`__metro.resetStats()` a `__metro.programs()` (počet shaderov).
 E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný cez `E2E_PORT=4291 npm run test:e2e`.
 
 ### Štruktúra
 
 - `src/core`: čistá logika bez grafiky. Generovanie trate (`trackPlan`, `path`, `route`), pohyb vlaku a stanice
   (`trainSim`: v stanici stavový automat príchod → čaká na otvorenie → nástup → čaká na zatvorenie → odchod),
-  trolejové vedenie (`catenary`), svety a prechody (`worlds`, `env`, `transition`: obloha a počasie podľa
+  trolejové vedenie (`catenary`), priecestia (`crossing`: druh podľa cesty a stavový automat pokoj → výstraha →
+  závory dole → vlak prešiel → závory hore; `roadTraffic`: autá na ceste, rad pred priecestím), svety a prechody (`worlds`, `env`, `transition`: obloha a počasie podľa
   polohy vlaku; `groundField`: ktorému svetu patrí ktoré miesto zeme), časovač (`session`) a ukladanie
   (`save`). Všetko je pokryté testami v `tests/`.
 - `src/render`: Three.js grafika. Kusy trate sa stavajú po malých kúskoch (najviac 3 ms za snímku, aj krajina
@@ -163,7 +174,9 @@ E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný ce
   Statické veci každého kusa sú spojené do jednej geometrie s farbami vo vrcholoch. Kamera
   (`cameraRig`, `framing`) pre každý pohľad vymenuje body, ktoré musia byť v zábere, a z pomeru strán
   obrazovky a polohy tlačidiel dopočíta zorný uhol a odstup. V stanici rovnako počíta záber na dvere (na úzkej
-  obrazovke jedny, inak dvoje) a plynulo k nim a späť preletí bez prechodu cez vlak. Parné vlaky sú v
+  obrazovke jedny, inak dvoje) a plynulo k nim a späť preletí bez prechodu cez vlak; k priecestiu zaletí oblúkom
+  ponad vlak a stojí, kým vlak neprejde. Priecestia (`crossingView`) blikajú cez materiál bez nových svetiel a
+  všetky autá sú v jednej inštancovanej flotile (`cars`). Parné vlaky sú v
   `steamTrain`, dym a para v `smoke` (jedna inštancovaná geometria s recyklovanými obláčikmi).
 - `src/audio`: zvuky syntetizované cez Web Audio (aj klaksóny a píšťaly každej súpravy), nahrávky hlásení a
   anglické slová: frázy (`phrases`), kedy čo povedať (`speech`: debounce, rušenie predchádzajúceho slova, ticho
