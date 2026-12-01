@@ -49,6 +49,20 @@ svete. V hre nie je ani jedno písmeno.
   zaletí k ceste pred priecestím, ukáže blikanie, závory, čakajúce autá a príchod vlaku a potom sa vráti nad
   vlak na zvolený pohľad. Ťuknutie na priecestie: zacinká (poľný kríž zaklope), zabliká a hlas povie „Level
   crossing“. Pri prejazde vlaku hlas nehovorí.
+- **Cesty a autá dávajú zmysel:** žiadna cesta nekončí len tak v tráve. Cesta cez priecestie vedie na oboch
+  stranách až za horizont (do hmly) a stáča sa nabok od smeru, kam trať pokračuje, takže ju žiadna neskoršia trať
+  nepretne; keď jej niečo stojí v ceste, končí pri dome s otočkou. V meste vedie popri trati ulica stále na tej
+  istej strane a pokračuje z úseku na úsek; bočné ulice z nej vedú do diaľky, pred tunelom a za ním do nej
+  ulica odbočí a pri priecestí sa napojí na priečnu ulicu. Odbočky z mesta (aj od mora a prístavu) vedú vždy na
+  druhú stranu, takže žiadna trať neprechádza cez ulicu ani more. Autá prichádzajú a odchádzajú len mimo záberu
+  (mimo kamery alebo hlboko v hmle): v meste prídu bočnou ulicou, prejdú kus po hlavnej a odbočia inou; auto,
+  ktoré dôjde na koniec cesty pred kamerou, tam zaparkuje a zmizne, až keď ho kamera nevidí. Ťuknutie na auto
+  v meste: poskočí a zabliká.
+- **Všetko stojí na svojom mieste:** stromy, domy, zvieratá, kontajnery či kopce sa merajú podľa skutočného tvaru
+  a nikdy nestoja na trati, pri stožiari, na ceste, v rieke ani v mori a stoja na zemi svojho sveta. Rieka pod
+  mostom tečie až za horizont alebo končí v jazierku, pobrežie mora a prístavu ustúpi okolo toho, čo už stojí.
+  Nová vetva trate sa naplánuje len tam, kde jej trať, tunel a more nič nezakryjú; inak vedie do iného sveta,
+  odbočí miernejšie alebo na druhú stranu. Nové úseky v diaľke sa vynoria z hmly, neobjavia sa naraz.
 - **Kamery** (dole vpravo): za vlakom, zboku, z kabíny a z výšky. Záber sa sám prispôsobí tvaru obrazovky
   (iPhone na šírku či na výšku, iPad, monitor), aby bol vždy vidieť celý vlak, trať a výhybka pred ním a nič
   z toho nebolo pod tlačidlami.
@@ -116,7 +130,8 @@ npm run dev          # vývojový server
 npm run build        # produkčný build do dist/
 npm run preview      # náhľad buildu (aj s offline service workerom)
 npm run lint         # ESLint + Prettier
-npm test             # vitest: trať, výhybky, svety, prechody, stanice a dvere, priecestia, záber kamery, depo, ukladanie
+npm test             # vitest: trať, výhybky, svety, prechody, stanice a dvere, priecestia, záber kamery, depo, ukladanie,
+                     # audit prostredia (nič na trati, ceste ani vo vode, cesty a rieky niekam vedú, autá len mimo záberu)
 npm run test:e2e     # Playwright vo WebKite s iPad a iPhone rozlíšením (po npm run build)
 npm run icons        # vygeneruje PNG ikony zo scripts/icon.svg
 npm run voice        # nahrá anglické frázy, ktoré ešte nemajú klip (pozri Anglický hlas)
