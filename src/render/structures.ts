@@ -13,6 +13,7 @@ import { SYSTEM_HEIGHT } from '../core/catenary';
 import { outward, PLATFORM_HALF, PLATFORM_SIDE, SECOND_LAT, TRACK_GAP } from '../core/doubleTrack';
 import { inRange, type Piece } from '../core/path';
 import type { Rng } from '../core/rng';
+import { ARM_STEP, HORIZON, roadArm } from '../core/roads';
 import type { GeoBuilder } from './kit';
 import { MAT, paintWater } from './materials';
 import { rectProfile, sweep, type ProfilePoint } from './sweep';
@@ -105,46 +106,85 @@ export function buildTrussBridge(piece: Piece, b: GeoBuilder, style: BridgeStyle
 
 export interface RiverResult {
   water: Mesh;
+  /** The ground the river and its banks take, as discs (x, z, radius). */
+  discs: [number, number, number][];
+  /** How each end of the river ends: beyond the horizon, in a pond, or (no room even for a pond) it stops. */
+  ends: ['horizon' | 'pond' | 'stops', 'horizon' | 'pond' | 'stops'];
+  /** Its middle line (tests). */
+  line: [number, number][];
 }
 
+/** Out to here (metres either side) the river passes under the bridge, beside its own tracks. */
+const UNDER_BRIDGE = 26;
+/** Half the width of the river's water and of its banks; a pond's radius (metres). */
+const RIVER_HALF = 6.5;
+const BANK_HALF = 9.5;
+const POND_R = 11;
+
 /**
- * A meandering river crossing under the middle of the bridge. It stops before
- * reaching any other track (`clear` returns false there).
+ * The river under a truss bridge. It flows away on both sides beyond the
+ * horizon, bending away from the way ahead like a road (see roadArm), so the
+ * bridge always crosses real water. Where something is in its way (another
+ * track, a road, a house) it ends in a pond instead of just stopping.
+ * `free(x, z, r)` says whether water `r` metres round may lie at (x, z).
  */
-export function buildRiver(
+export function* buildRiver(
   piece: Piece,
   b: GeoBuilder,
   rng: Rng,
-  clear: (x: number, z: number) => boolean,
+  free: (x: number, z: number, r: number, underBridge?: boolean) => boolean,
   bankColor: number,
   /** Colour of the water (sRGB components of the piece's world). */
   water: { r: number; g: number; b: number },
-): RiverResult | null {
+  /** Is (x, z) beyond the horizon, far from every track? */
+  far: (x: number, z: number) => boolean = () => true,
+): Generator<void, RiverResult | null, void> {
   const r = piece.bridge;
   if (!r) return null;
   const mid = (r.s0 + r.s1) / 2;
   const c = piece.path.pointAt(mid, new Vector3());
   const h = piece.path.headingAt(mid);
-  const rx = -Math.sin(h);
-  const rz = Math.cos(h);
-  const fx = Math.cos(h);
-  const fz = Math.sin(h);
-  const line: [number, number][] = [];
-  for (const dir of [-1, 1]) {
+  const WOBBLE = 4;
+  const arms: { pts: [number, number][]; end: 'horizon' | 'pond' | 'stops' }[] = [];
+  for (const dir of [-1, 1] as const) {
+    const a = h + (dir * Math.PI) / 2;
+    const arm = roadArm(
+      c.x,
+      c.z,
+      a,
+      20,
+      HORIZON + 15,
+      (x, z, along) => free(x, z, BANK_HALF + WOBBLE, along < UNDER_BRIDGE),
+      far,
+    );
+    // A gentle meander, none under the bridge.
+    let wob = 0;
     const pts: [number, number][] = [];
-    let wobble = 0;
-    for (let d = dir > 0 ? 0 : 4; d <= 120; d += 4) {
-      wobble += rng.range(-0.25, 0.25) * (d / 40);
-      const along = Math.sin(d * 0.045 + rng.next() * 0.1) * 4 * (d / 60) + wobble;
-      const x = c.x + rx * d * dir + fx * along;
-      const z = c.z + rz * d * dir + fz * along;
-      if (d > 14 && !clear(x, z)) break;
-      pts.push([x, z]);
+    for (let i = 0; i < arm.points.length; i += 2) {
+      const p = arm.points[i]!;
+      const q = arm.points[Math.min(arm.points.length - 1, i + 1)]!;
+      const along = i * ARM_STEP;
+      wob = Math.max(-1, Math.min(1, wob + rng.range(-0.15, 0.15)));
+      const k = Math.min(1, Math.max(0, (along - 14) / 40));
+      const off = (Math.sin(along * 0.045) * 0.6 + wob * 0.4) * WOBBLE * k;
+      const dx = q.x - p.x || Math.cos(a);
+      const dz = q.z - p.z || Math.sin(a);
+      const l = Math.hypot(dx, dz) || 1;
+      pts.push([p.x - (dz / l) * off, p.z + (dx / l) * off]);
     }
-    if (dir < 0) line.push(...pts.reverse());
-    else line.push(...pts);
+    let end: 'horizon' | 'pond' | 'stops' = arm.complete ? 'horizon' : 'pond';
+    if (!pts.length) pts.push([c.x, c.z]);
+    if (end === 'pond') {
+      // Back off until a pond fits at the end (it may lie right beside the bridge).
+      while (pts.length > 1 && !free(pts[pts.length - 1]![0], pts[pts.length - 1]![1], POND_R + 3, true))
+        pts.pop();
+      if (!free(pts[pts.length - 1]![0], pts[pts.length - 1]![1], POND_R + 3, true)) end = 'stops';
+    }
+    arms.push({ pts, end });
+    yield;
   }
-  if (line.length < 3) return null;
+  const line: [number, number][] = [...arms[0]!.pts.slice(1).reverse(), ...arms[1]!.pts];
+  if (line.length < 2) return null;
   const ribbon = (halfW: number, y: number): number[] => {
     const out: number[] = [];
     for (let i = 0; i < line.length - 1; i++) {
@@ -165,15 +205,46 @@ export function buildRiver(
     }
     return out;
   };
-  b.triangles(ribbon(9.5, 0.025), bankColor);
+  b.triangles(ribbon(BANK_HALF, 0.025), bankColor);
+  const waterPos = ribbon(RIVER_HALF, 0.06);
+  const discs: [number, number, number][] = [];
+  for (let i = 0; i < line.length; i += 2) discs.push([line[i]![0], line[i]![1], BANK_HALF]);
+  // Ponds where the river cannot flow on (a disc of water in a disc of bank).
+  const ends: RiverResult['ends'] = [arms[0]!.end, arms[1]!.end];
+  arms.forEach((arm) => {
+    if (arm.end !== 'pond') return;
+    const [x, z] = arm.pts[arm.pts.length - 1]!;
+    b.cyl(POND_R + 2.5, POND_R + 2.5, 0.03, bankColor, { x, y: 0.012, z }, 14);
+    const disc = (rad: number, y: number) => {
+      const n = 16;
+      for (let i = 0; i < n; i++) {
+        const a0 = (i / n) * Math.PI * 2;
+        const a1 = ((i + 1) / n) * Math.PI * 2;
+        waterPos.push(
+          x,
+          y,
+          z,
+          x + Math.cos(a1) * rad,
+          y,
+          z + Math.sin(a1) * rad,
+          x + Math.cos(a0) * rad,
+          y,
+          z + Math.sin(a0) * rad,
+        );
+      }
+    };
+    disc(POND_R, 0.061);
+    discs.push([x, z, POND_R + 2.5]);
+  });
   const g = new BufferGeometry();
-  g.setAttribute('position', new Float32BufferAttribute(ribbon(6.5, 0.06), 3));
+  g.setAttribute('position', new Float32BufferAttribute(waterPos, 3));
   paintWater(g, water);
   g.computeVertexNormals();
   g.computeBoundingSphere();
-  // Reeds and stones along the banks.
+  // Reeds and stones along the banks, near the bridge (further out the fog has them).
   for (let i = 1; i < line.length - 1; i += 2) {
     const [x, z] = line[i]!;
+    if (Math.hypot(x - c.x, z - c.z) > 110) continue;
     for (const s of [-1, 1]) {
       const [x1, z1] = line[i + 1]!;
       const dx = x1 - x;
@@ -185,7 +256,19 @@ export function buildRiver(
       else b.dodeca(0.4, 0x9a958c, { x: px, y: 0.15, z: pz, sy: 0.6 });
     }
   }
-  return { water: new Mesh(g, MAT.water) };
+  return { water: new Mesh(g, MAT.water), discs, ends, line };
+}
+
+/** The ground the mountain over a tunnel takes, as discs (x, z, radius) along the line. */
+export function tunnelShell(piece: Piece): [number, number, number][] {
+  const r = piece.tunnel;
+  if (!r) return [];
+  const out: [number, number, number][] = [];
+  for (let s = r.s0 - 2; s <= r.s1 + 2; s += 5) {
+    const p = at(piece, s, MID, 0);
+    out.push([p.x, p.z, 15]);
+  }
+  return out;
 }
 
 export interface TunnelStyle {
@@ -203,6 +286,8 @@ export function buildTunnel(
   glow: GeoBuilder,
   rng: Rng,
   style: TunnelStyle,
+  /** May a peak this big stand here beside the tunnel? (It takes the ground if so.) */
+  peak: (x: number, z: number, r: number) => boolean = () => true,
 ): void {
   const r = piece.tunnel;
   if (!r) return;
@@ -255,6 +340,7 @@ export function buildTunnel(
     const p = at(piece, s, outward(side * rng.range(13, 20)), 0);
     const hgt = rng.range(14, 24);
     const rad = rng.range(9, 13);
+    if (!peak(p.x, p.z, rad)) continue;
     b.cone(
       rad,
       hgt,

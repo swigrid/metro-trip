@@ -1,5 +1,7 @@
 import {
   AdditiveBlending,
+  Box3,
+  Vector3,
   BufferGeometry,
   ConeGeometry,
   DoubleSide,
@@ -12,6 +14,8 @@ import {
 import { outward } from '../core/doubleTrack';
 import { inRange, type Piece } from '../core/path';
 import type { Rng } from '../core/rng';
+import { EDGE_STEP, SHORE_SLOPE, type SiteKind, type SiteMap } from '../core/site';
+import { buildAvenue, AVENUE, type AvenueBuild } from './avenue';
 import type { WorldId } from '../core/types';
 import type { Fx } from './fx';
 import type { GeoBuilder } from './kit';
@@ -31,9 +35,21 @@ export interface DecorCtx {
   owned: Tappable[];
   /** Materials created for this piece only (disposed with it). */
   materials: { dispose(): void }[];
-  /** True when (x, z) keeps `r` metres from every live track and blocker. */
+  /**
+   * True when a thing `r` metres round can stand at (x, z): clear of every
+   * track in the scene, of roads, water and everything already standing,
+   * and on the land of its own world (not across the border in the next one).
+   */
   clear(x: number, z: number, r: number): boolean;
-  block(x: number, z: number, r: number): void;
+  /** Take the ground at (x, z) (`prop` unless said otherwise). */
+  block(x: number, z: number, r: number, kind?: SiteKind): void;
+  /** Is (x, z) more than `r` metres from every track in the scene? */
+  offTracks(x: number, z: number, r: number): boolean;
+  /** The ground plan shared by every piece in the scene, and this piece's name in it. */
+  site: SiteMap;
+  owner: number;
+  /** The city's avenue, once built (its cars drive on it). */
+  avenue: AvenueBuild | null;
   /** Persistent side of the current world run (where the sea or harbour is). */
   side: 1 | -1;
   fx: Fx;
@@ -87,28 +103,57 @@ export function findSpot(
   return null;
 }
 
-/** Up to `n` things on free spots beside the track, a few per step. */
+/**
+ * Up to `n` things on free spots beside the track, a few per step. `fn`
+ * builds one and says whether it fitted (its real outline, see `put` and
+ * `addTap`); one that does not gets another spot or two.
+ */
 function* scatter(
   ctx: DecorCtx,
   n: number,
   minD: number,
   maxD: number,
   clearance: number,
-  fn: (s: Spot) => void,
+  fn: (s: Spot) => unknown,
 ): Steps {
   for (let i = 0; i < n; i++) {
-    const s = findSpot(ctx, minD, maxD, clearance);
-    if (s) {
-      fn(s);
-      ctx.block(s.x, s.z, clearance * 0.6);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const s = findSpot(ctx, minD, maxD, clearance);
+      if (!s || fn(s)) break;
     }
     if (i % SCATTER_SLICE === SCATTER_SLICE - 1) yield;
   }
 }
 
+/**
+ * Build a thing into the piece's scenery at `at`. It stays only where its
+ * real outline (measured from what was built) stands on free ground of its
+ * own world, which it then takes; otherwise it is taken away again.
+ */
+function put(ctx: DecorCtx, at: P.At, fn: (bb: GeoBuilder) => void, kind: SiteKind = 'prop'): boolean {
+  const m = ctx.b.mark();
+  const g = ctx.glow.mark();
+  P.placed(ctx.b, at, fn);
+  const f = ctx.b.footprint(m);
+  if (f && !ctx.clear(f.x, f.z, f.r)) {
+    ctx.b.rollback(m);
+    ctx.glow.rollback(g);
+    return false;
+  }
+  if (f) ctx.block(f.x, f.z, f.r, kind);
+  return true;
+}
+
+const tmpBox = new Box3();
+
 /** Things placed by `scatter` in one step. */
 const SCATTER_SLICE = 2;
 
+/**
+ * A thing the child can tap, at `at`. Unless it flies, swims or is set down
+ * on purpose (`free`), it is measured like everything else and stays only
+ * where its outline finds free ground of its own world; returns null then.
+ */
 function addTap(
   ctx: DecorCtx,
   obj: Object3D,
@@ -116,13 +161,25 @@ function addTap(
   kind: TapKind,
   opts: TapOptions = {},
   ry?: number,
-): Tappable {
+  free = false,
+): Tappable | null {
   obj.position.set(at.x, 'y' in at && at.y !== undefined ? at.y : 0, at.z);
   obj.rotation.y = ry ?? ('face' in at ? at.face : (at.ry ?? 0));
+  if (!free) {
+    obj.updateMatrixWorld(true);
+    tmpBox.setFromObject(obj);
+    const x = (tmpBox.min.x + tmpBox.max.x) / 2;
+    const z = (tmpBox.min.z + tmpBox.max.z) / 2;
+    const r = Math.max(tmpBox.max.x - tmpBox.min.x, tmpBox.max.z - tmpBox.min.z) / 2;
+    if (!ctx.clear(x, z, r)) {
+      obj.traverse((o) => (o as Mesh).isMesh && (o as Mesh).geometry.dispose());
+      return null;
+    }
+    ctx.block(x, z, r, 'prop');
+  }
   ctx.group.add(obj);
   const tp = ctx.taps.add(obj, kind, opts);
   ctx.owned.push(tp);
-  ctx.block(at.x, at.z, (opts.radius ?? 1.5) + 1);
   return tp;
 }
 
@@ -148,25 +205,69 @@ function waterSide(
   shore: { color: number; width: number; y: number } | null,
 ): void {
   const { piece, side, b } = ctx;
-  const strip = (a: number, c: number, y: number): [number, number][] =>
-    side > 0
-      ? [
-          [outward(c), y],
-          [outward(a), y],
-        ]
-      : [
-          [outward(-a), y],
-          [outward(-c), y],
-        ];
+  // The first piece of a run along the water starts at a junction: its shore comes in at an
+  // angle there, so the water stays off the land of the world the train comes from.
+  const bay = piece.spec.bias !== 0 ? BAY : 0;
+  // The shore keeps out round whatever already stands there (another piece's scenery or roads).
+  const from = Math.abs(outward(side * near));
+  const L = piece.path.length;
+  const n = Math.ceil(L / EDGE_STEP) + 1;
+  const edge = new Float32Array(n);
+  for (let i = 0; i < n; i++) edge[i] = from + Math.max(0, bay - i * EDGE_STEP) * SHORE_SLOPE;
+  const c = piece.path.pointAt(L / 2);
+  for (const d of ctx.site.near(c.x, c.z, L / 2 + 420)) {
+    if (d.owner === ctx.owner || d.kind === 'room' || d.kind === 'mast') continue;
+    const q = piece.path.nearest(d.x, d.z);
+    if (q.beyond || q.lateral * side < 0) continue;
+    const out = q.lateral * side + d.r + 4;
+    const i0 = Math.max(0, Math.floor((q.s - d.r - 12) / EDGE_STEP));
+    const i1 = Math.min(n - 1, Math.ceil((q.s + d.r + 12) / EDGE_STEP));
+    for (let i = i0; i <= i1; i++) edge[i] = Math.max(edge[i]!, out);
+  }
+  const shoreAt = (s: number) => {
+    const f = Math.max(0, Math.min(n - 1, s / EDGE_STEP));
+    const i = Math.min(n - 2, Math.floor(f));
+    return edge[i]! + (edge[i + 1]! - edge[i]!) * (f - i);
+  };
+  // In profile terms (measured as scenery is, before `outward`), how far the shore has moved out.
+  const recede = (s: number) => shoreAt(s) - from;
+  const strip =
+    (a: number, c: number, y: number) =>
+    (s: number): [number, number][] => {
+      const k = recede(s);
+      return side > 0
+        ? [
+            [outward(c + k), y],
+            [outward(a + k), y],
+          ]
+        : [
+            [outward(-a - k), y],
+            [outward(-c - k), y],
+          ];
+    };
   ctx.group.add(
-    waterMesh(sweep(piece.path, strip(near, 320, 0.07), { step: 4, flat: true }), piece.spec.world),
+    waterMesh(
+      sweep(piece.path, [], { step: 4, flat: true, profileAt: strip(near, 320, 0.07) }),
+      piece.spec.world,
+    ),
   );
+  // Nothing may stand in it (only what floats is put there on purpose).
+  ctx.site.addStrip({
+    path: piece.path,
+    side,
+    from,
+    owner: ctx.owner,
+    edge,
+  });
   if (shore)
     b.triangles(
-      sweep(piece.path, strip(3.2, near + shore.width, shore.y), { step: 4, flat: true }),
+      sweep(piece.path, [], { step: 4, flat: true, profileAt: strip(3.2, near + shore.width, shore.y) }),
       shore.color,
     );
 }
+
+/** Where the water begins at a junction, the shore reaches the line this far along (metres). */
+const BAY = 45;
 
 function birdsCircling(ctx: DecorCtx, n: number, height: number, kind: 'seagull' | 'parrot'): void {
   const { rng, piece } = ctx;
@@ -178,29 +279,37 @@ function birdsCircling(ctx: DecorCtx, n: number, height: number, kind: 'seagull'
     const y0 = height + rng.range(-2, 3);
     const obj = P.makeObject((bb) => (kind === 'seagull' ? P.seagull(bb) : P.parrot(bb)), false);
     obj.scale.setScalar(kind === 'seagull' ? 1.6 : 1.3);
-    addTap(ctx, obj, { x: s.x, z: s.z, y: y0 }, kind, {
-      radius: 1.4,
-      motion: 'none',
-      duration: 1.5,
-      animate: (tp, _dt, t) => {
-        const boost = tp.t > 0 ? 3 : 1;
-        const a = t * speed * boost + phase;
-        tp.obj.position.set(
-          s.x + Math.cos(a) * r,
-          y0 + Math.sin(t * 2 + phase) * 0.5 + (tp.t > 0 ? Math.sin((1 - tp.t / 1.5) * Math.PI) * 3 : 0),
-          s.z + Math.sin(a) * r,
-        );
-        tp.obj.rotation.y = -a - Math.PI;
-        tp.obj.rotation.z = Math.sin(t * 8 + phase) * 0.15;
+    addTap(
+      ctx,
+      obj,
+      { x: s.x, z: s.z, y: y0 },
+      kind,
+      {
+        radius: 1.4,
+        motion: 'none',
+        duration: 1.5,
+        animate: (tp, _dt, t) => {
+          const boost = tp.t > 0 ? 3 : 1;
+          const a = t * speed * boost + phase;
+          tp.obj.position.set(
+            s.x + Math.cos(a) * r,
+            y0 + Math.sin(t * 2 + phase) * 0.5 + (tp.t > 0 ? Math.sin((1 - tp.t / 1.5) * Math.PI) * 3 : 0),
+            s.z + Math.sin(a) * r,
+          );
+          tp.obj.rotation.y = -a - Math.PI;
+          tp.obj.rotation.z = Math.sin(t * 8 + phase) * 0.15;
+        },
       },
-    });
+      undefined,
+      true,
+    );
   }
 }
 
 // ---------- worlds ----------
 
 function* meadow(ctx: DecorCtx): Steps {
-  const { rng, b, piece } = ctx;
+  const { rng, piece } = ctx;
   const greens = [0x3f9a4a, 0x2f8a3e, 0x55b25c, 0x4a9e3f];
   yield;
   yield* scatter(ctx, 2, 9, 30, 2.5, (s) =>
@@ -226,18 +335,18 @@ function* meadow(ctx: DecorCtx): Steps {
   );
   yield;
   yield* scatter(ctx, 24, 7, 48, 2, (s) =>
-    P.placed(b, { x: s.x, z: s.z, s: rng.range(0.8, 1.4) }, (bb) => P.broadTree(bb, rng, rng.pick(greens))),
+    put(ctx, { x: s.x, z: s.z, s: rng.range(0.8, 1.4) }, (bb) => P.broadTree(bb, rng, rng.pick(greens))),
   );
   yield;
-  yield* scatter(ctx, 10, 5, 25, 1.2, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.flowers(bb, rng)));
+  yield* scatter(ctx, 10, 5, 25, 1.2, (s) => put(ctx, { x: s.x, z: s.z }, (bb) => P.flowers(bb, rng)));
   yield;
-  yield* scatter(ctx, 6, 6, 30, 1, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.bush(bb, rng, 0x4f9a3f)));
+  yield* scatter(ctx, 6, 6, 30, 1, (s) => put(ctx, { x: s.x, z: s.z }, (bb) => P.bush(bb, rng, 0x4f9a3f)));
   yield;
   if (rng.chance(0.55)) {
-    const s = findSpot(ctx, 22, 40, 6);
-    if (s) {
-      P.placed(b, { x: s.x, z: s.z, ry: s.face }, (bb) => P.farmhouse(bb, 0xf2e6d0, 0xb5442f));
-      ctx.block(s.x, s.z, 6);
+    for (let k = 0; k < 3; k++) {
+      const s = findSpot(ctx, 22, 40, 6);
+      if (!s || put(ctx, { x: s.x, z: s.z, ry: s.face }, (bb) => P.farmhouse(bb, 0xf2e6d0, 0xb5442f), 'big'))
+        break;
     }
   }
   yield;
@@ -265,17 +374,25 @@ function* meadow(ctx: DecorCtx): Steps {
       const phase = rng.next() * 6;
       const obj = P.makeObject((bb) => P.balloon(bb, rng), false);
       let lift = 0;
-      addTap(ctx, obj, { x: s.x, z: s.z, y: y0 }, 'balloon', {
-        radius: 4,
-        motion: 'none',
-        duration: 2,
-        onTap: () => (lift = Math.min(lift + 4, 12)),
-        animate: (tp, dt, t) => {
-          lift = Math.max(0, lift - dt * 0.6);
-          tp.obj.position.y = y0 + Math.sin(t * 0.4 + phase) * 1.2 + lift;
-          tp.obj.rotation.y += dt * 0.1;
+      addTap(
+        ctx,
+        obj,
+        { x: s.x, z: s.z, y: y0 },
+        'balloon',
+        {
+          radius: 4,
+          motion: 'none',
+          duration: 2,
+          onTap: () => (lift = Math.min(lift + 4, 12)),
+          animate: (tp, dt, t) => {
+            lift = Math.max(0, lift - dt * 0.6);
+            tp.obj.position.y = y0 + Math.sin(t * 0.4 + phase) * 1.2 + lift;
+            tp.obj.rotation.y += dt * 0.1;
+          },
         },
-      });
+        undefined,
+        true,
+      );
     }
   }
   yield;
@@ -285,8 +402,7 @@ function* meadow(ctx: DecorCtx): Steps {
   yield;
   for (let k = 0; k < 4; k++) {
     const sp = spotAt(piece, fs + k * 6, side * 7.5);
-    if (!ctx.clear(sp.x, sp.z, 3)) continue;
-    P.placed(b, { x: sp.x, z: sp.z, ry: -piece.path.headingAt(fs + k * 6) }, (bb) => P.fence(bb, 6));
+    put(ctx, { x: sp.x, z: sp.z, ry: -piece.path.headingAt(fs + k * 6) }, (bb) => P.fence(bb, 6));
   }
 }
 
@@ -300,34 +416,40 @@ function riverDucks(ctx: DecorCtx, x: number, z: number, heading: number): void 
     const lat = outward(k ? r0 : -r0);
     const cx = x - Math.sin(heading) * lat;
     const cz = z + Math.cos(heading) * lat;
-    addTap(ctx, obj, { x: cx, z: cz, y: 0.05 }, 'duck', {
-      radius: 1.2,
-      animate: (tp, _dt, t) => {
-        const a = t * 0.25 + phase;
-        tp.obj.position.x = cx + Math.cos(a) * 1.6;
-        tp.obj.position.z = cz + Math.sin(a) * 1.6;
-        tp.obj.rotation.y = -a - Math.PI / 2;
-        if (tp.t === 0) tp.obj.rotation.z = Math.sin(t * 2 + phase) * 0.06;
+    addTap(
+      ctx,
+      obj,
+      { x: cx, z: cz, y: 0.05 },
+      'duck',
+      {
+        radius: 1.2,
+        animate: (tp, _dt, t) => {
+          const a = t * 0.25 + phase;
+          tp.obj.position.x = cx + Math.cos(a) * 1.6;
+          tp.obj.position.z = cz + Math.sin(a) * 1.6;
+          tp.obj.rotation.y = -a - Math.PI / 2;
+          if (tp.t === 0) tp.obj.rotation.z = Math.sin(t * 2 + phase) * 0.06;
+        },
       },
-    });
+      undefined,
+      true,
+    );
   }
 }
 
 function* mountains(ctx: DecorCtx): Steps {
-  const { rng, b, piece } = ctx;
+  const { rng, piece } = ctx;
   yield* scatter(ctx, 28, 6.5, 45, 2, (s) =>
-    P.placed(b, { x: s.x, z: s.z, s: rng.range(0.8, 1.5) }, (bb) =>
+    put(ctx, { x: s.x, z: s.z, s: rng.range(0.8, 1.5) }, (bb) =>
       P.firTree(bb, rng, rng.pick([0x2f7a3e, 0x2a6b3a, 0x357f45]), true),
     ),
   );
   yield;
   yield* scatter(ctx, 4, 55, 95, 12, (s) =>
-    P.placed(b, { x: s.x, z: s.z }, (bb) => P.mountain(bb, rng, 0x8a9aa8, 0xf7fafc)),
+    put(ctx, { x: s.x, z: s.z }, (bb) => P.mountain(bb, rng, 0x8a9aa8, 0xf7fafc), 'big'),
   );
   yield;
-  yield* scatter(ctx, 8, 6, 30, 1.5, (s) =>
-    P.placed(b, { x: s.x, z: s.z }, (bb) => P.rock(bb, rng, 0x9aa3ad)),
-  );
+  yield* scatter(ctx, 8, 6, 30, 1.5, (s) => put(ctx, { x: s.x, z: s.z }, (bb) => P.rock(bb, rng, 0x9aa3ad)));
   yield;
   const sm = findSpot(ctx, 7, 12, 2, undefined, [10, Math.min(60, piece.path.length * 0.3)]);
   yield;
@@ -366,20 +488,19 @@ function* mountains(ctx: DecorCtx): Steps {
 }
 
 function* sea(ctx: DecorCtx): Steps {
-  const { rng, b, piece, side } = ctx;
+  const { rng, piece, side } = ctx;
   const L = piece.path.length;
   yield;
   waterSide(ctx, 15, { color: 0xf0dcaa, width: 2, y: 0.04 });
   yield;
   for (let i = 0; i < 14; i++) {
     const s = findSpot(ctx, 6, 30, 2.4, -side as 1 | -1);
-    if (s)
-      P.placed(b, { x: s.x, z: s.z, ry: rng.next() * 6, s: rng.range(0.9, 1.25) }, (bb) => P.palm(bb, rng));
+    if (s) put(ctx, { x: s.x, z: s.z, ry: rng.next() * 6, s: rng.range(0.9, 1.25) }, (bb) => P.palm(bb, rng));
   }
   yield;
   for (let i = 0; i < 4; i++) {
     const s = findSpot(ctx, 6, 12, 1.5, side);
-    if (s) P.placed(b, { x: s.x, z: s.z, ry: rng.next() * 6 }, (bb) => P.beachUmbrella(bb, rng));
+    if (s) put(ctx, { x: s.x, z: s.z, ry: rng.next() * 6 }, (bb) => P.beachUmbrella(bb, rng));
   }
   yield;
   for (let i = 0; i < 2; i++) {
@@ -412,6 +533,7 @@ function* sea(ctx: DecorCtx): Steps {
         },
       },
       rng.next() * 6,
+      true,
     );
   }
   yield;
@@ -424,81 +546,53 @@ function* sea(ctx: DecorCtx): Steps {
     const beam = new Mesh(lighthouseBeamGeo(), lighthouseBeamMat(ctx));
     beam.position.y = 11;
     lh.add(beam);
-    addTap(ctx, lh, lhSpot, 'lighthouse', {
-      radius: 3,
-      duration: 3,
-      animate: (tp, dt) => {
-        const fast = tp.t > 0 ? 5 : 1;
-        beam.rotation.y += dt * 1.2 * fast;
-        (beam.material as MeshBasicMaterial).opacity = tp.t > 0 ? 0.6 : 0.22;
+    addTap(
+      ctx,
+      lh,
+      lhSpot,
+      'lighthouse',
+      {
+        radius: 3,
+        duration: 3,
+        animate: (tp, dt) => {
+          const fast = tp.t > 0 ? 5 : 1;
+          beam.rotation.y += dt * 1.2 * fast;
+          (beam.material as MeshBasicMaterial).opacity = tp.t > 0 ? 0.6 : 0.22;
+        },
       },
-    });
+      undefined,
+      true,
+    );
+    ctx.block(lhSpot.x, lhSpot.z, 3, 'big');
   }
 }
 
 function* city(ctx: DecorCtx): Steps {
-  const { rng, b, glow, piece } = ctx;
-  const L = piece.path.length;
+  const { rng, glow, piece } = ctx;
   yield;
-  const roadSide = rng.sign();
+  // The avenue along the line, its side streets and the cars on them (see avenue.ts).
+  const avenue = yield* buildAvenue({
+    piece,
+    rng,
+    b: ctx.b,
+    site: ctx.site,
+    owner: ctx.owner,
+    offTracks: ctx.offTracks,
+  });
+  ctx.avenue = avenue;
   yield;
-  const road: [number, number][] =
-    roadSide > 0
-      ? [
-          [outward(16), 0.03],
-          [outward(9), 0.03],
-        ]
-      : [
-          [outward(-9), 0.03],
-          [outward(-16), 0.03],
-        ];
-  b.triangles(sweep(piece.path, road, { step: 3, flat: true }), 0x23262d);
-  yield;
-  for (let s = 4; s < L - 4; s += 9) {
-    const sp = spotAt(piece, s, roadSide * 12.5);
-    if (ctx.clear(sp.x, sp.z, 3))
-      b.box(3, 0.02, 0.25, 0xf2f0dc, { x: sp.x, y: 0.05, z: sp.z, ry: -piece.path.headingAt(s) });
-  }
-  yield;
-  for (let s = 6; s < L - 4; s += 18) {
-    const sp = spotAt(piece, s, roadSide * 8.2);
-    if (ctx.clear(sp.x, sp.z, 2.5))
-      P.placed(b, { x: sp.x, z: sp.z, ry: sp.face + Math.PI / 2 }, (bb) => P.streetLamp(bb, glow));
-  }
-  yield;
-  const carCols = [0xd8342b, 0x2e86de, 0xffd23f, 0xf7f9fb, 0x2ea84f];
-  yield;
-  for (let k = 0; k < 3; k++) {
-    const s0 = rng.range(15, L - 15);
-    const lane = k % 2 ? 11 : 14;
-    const sp = spotAt(piece, s0, roadSide * lane);
-    if (!ctx.clear(sp.x, sp.z, 2.5)) continue;
-    const obj = P.makeObject((bb, gl) => P.car(bb, gl, rng.pick(carCols)));
-    const mat = ownGlow(ctx, obj);
-    const dir = k % 2 ? -1 : 1;
-    let s = s0;
-    addTap(
-      ctx,
-      obj,
-      sp,
-      'car',
-      {
-        radius: 1.8,
-        animate: (tp, dt, t) => {
-          if (mat) mat.color.setScalar(tp.t > 0 ? (Math.floor(t * 10) % 2 ? 1.6 : 0.4) : 1);
-          // Drive slowly along the avenue, wrapping within the piece.
-          s += dir * dt * 4;
-          if (s > L - 8) s = 8;
-          if (s < 8) s = L - 8;
-          const p = spotAt(piece, s, roadSide * lane);
-          tp.obj.position.x = p.x;
-          tp.obj.position.z = p.z;
-          tp.obj.rotation.y = -piece.path.headingAt(s) + (dir < 0 ? Math.PI : 0);
-        },
-      },
-      -piece.path.headingAt(s0) + (dir < 0 ? Math.PI : 0),
-    );
-  }
+  // Street lamps on the line's side of the avenue, facing it.
+  const p = new Vector3();
+  const n = new Vector3();
+  for (const [s0, s1] of avenue.stretches)
+    for (let s = s0 + 6; s < s1 - 4; s += 18) {
+      const u = (s / piece.path.length) * avenue.path.length;
+      avenue.path.pointAt(u, p);
+      avenue.path.rightAt(u, n).multiplyScalar(-piece.spec.side);
+      const d = AVENUE.half + 1.1;
+      const face = -avenue.path.headingAt(u) + (piece.spec.side > 0 ? Math.PI : 0);
+      put(ctx, { x: p.x + n.x * d, z: p.z + n.z * d, ry: face }, (bb) => P.streetLamp(bb, glow));
+    }
   yield;
   yield* scatter(ctx, 20, 18, 50, 5, (s) => {
     const w = rng.range(5, 9);
@@ -506,7 +600,7 @@ function* city(ctx: DecorCtx): Steps {
     const h = rng.range(8, 26);
     const obj = P.makeObject((bb, gl) => P.building(bb, gl, rng, w, d, h));
     const mat = ownGlow(ctx, obj);
-    addTap(ctx, obj, s, 'house', {
+    return addTap(ctx, obj, s, 'house', {
       radius: Math.max(w, h) * 0.5,
       duration: 1.4,
       animate: (tp, _dt, t) => {
@@ -532,14 +626,14 @@ function* city(ctx: DecorCtx): Steps {
 }
 
 function* desert(ctx: DecorCtx): Steps {
-  const { rng, b, piece } = ctx;
+  const { rng, piece } = ctx;
   const sands = [0xe6c07f, 0xd9b06a, 0xedc98c];
   yield;
   yield* scatter(ctx, 10, 14, 70, 8, (s) =>
-    P.placed(b, { x: s.x, z: s.z }, (bb) => P.dune(bb, rng, rng.pick(sands))),
+    put(ctx, { x: s.x, z: s.z }, (bb) => P.dune(bb, rng, rng.pick(sands)), 'big'),
   );
   yield;
-  yield* scatter(ctx, 3, 45, 90, 10, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.mesa(bb, rng)));
+  yield* scatter(ctx, 3, 45, 90, 10, (s) => put(ctx, { x: s.x, z: s.z }, (bb) => P.mesa(bb, rng), 'big'));
   yield;
   yield* scatter(ctx, 7, 6, 30, 1.6, (s) =>
     addTap(
@@ -552,20 +646,31 @@ function* desert(ctx: DecorCtx): Steps {
     ),
   );
   yield;
-  yield* scatter(ctx, 8, 6, 35, 1.2, (s) =>
-    P.placed(b, { x: s.x, z: s.z }, (bb) => P.rock(bb, rng, 0xc0703f)),
-  );
+  yield* scatter(ctx, 8, 6, 35, 1.2, (s) => put(ctx, { x: s.x, z: s.z }, (bb) => P.rock(bb, rng, 0xc0703f)));
   yield;
-  // A caravan of camels walking slowly beside the line.
-  const cs = findSpot(ctx, 12, 20, 6);
+  // A caravan of camels walking slowly beside the line, to and fro over free ground.
+  const cs = findSpot(ctx, 12, 20, 6, undefined, [8, Math.max(9, piece.path.length - 40)]);
   yield;
-  if (cs) {
+  const WALK = 22;
+  const walkFree = (c: Spot) => {
+    for (let k = 0; k <= WALK + 10; k += 3) {
+      const p = spotAt(piece, c.s + k, c.lateral);
+      if (!ctx.clear(p.x, p.z, 2)) return false;
+    }
+    return true;
+  };
+  if (cs && walkFree(cs)) {
+    for (let k = 0; k <= WALK + 10; k += 3) {
+      const p = spotAt(piece, cs.s + k, cs.lateral);
+      ctx.block(p.x, p.z, 2, 'room');
+    }
     const n = rng.int(2, 3);
     for (let i = 0; i < n; i++) {
-      let s = cs.s + i * 4.5;
       const lateral = cs.lateral;
       const phase = i * 0.7;
-      const at = spotAt(piece, s, lateral);
+      const base = cs.s + i * 4.5;
+      let yaw = -piece.path.headingAt(base);
+      const at = spotAt(piece, base, lateral);
       addTap(
         ctx,
         P.makeObject((bb) => P.camel(bb)),
@@ -574,15 +679,21 @@ function* desert(ctx: DecorCtx): Steps {
         {
           radius: 2,
           animate: (tp, dt, t) => {
-            s += dt * 0.8;
-            if (s > piece.path.length - 5) s = 5;
+            // Slowly along the stretch and back (it stops and turns round at each end).
+            const w = t * 0.05;
+            const s = base + WALK * 0.5 * (1 - Math.cos(w));
+            const going = Math.sin(w) >= 0 ? 0 : Math.PI;
             const p = spotAt(piece, s, lateral);
             tp.obj.position.x = p.x;
             tp.obj.position.z = p.z;
             tp.obj.position.y = Math.abs(Math.sin(t * 2.2 + phase)) * 0.08;
-            tp.obj.rotation.y = -piece.path.headingAt(s);
+            const want = -piece.path.headingAt(s) + going;
+            yaw += Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw)) * Math.min(1, dt * 1.5);
+            tp.obj.rotation.y = yaw;
           },
         },
+        undefined,
+        true,
       );
     }
   }
@@ -601,31 +712,37 @@ function* desert(ctx: DecorCtx): Steps {
   }
   yield;
   if (rng.chance(0.5)) {
+    // An oasis: a pool with palms round it, measured as one thing.
     const s = findSpot(ctx, 18, 30, 7);
-    if (s) {
-      b.cyl(4.5, 4.5, 0.04, 0x3aa6c9, { x: s.x, y: 0.06, z: s.z, sz: 0.7 }, 12);
-      for (let i = 0; i < 4; i++) {
-        const a = (i / 4) * Math.PI * 2 + rng.next();
-        P.placed(b, { x: s.x + Math.cos(a) * 5.5, z: s.z + Math.sin(a) * 4, ry: rng.next() * 6 }, (bb) =>
-          P.palm(bb, rng),
-        );
-      }
-      ctx.block(s.x, s.z, 8);
-    }
+    if (s)
+      put(
+        ctx,
+        { x: s.x, z: s.z },
+        (bb) => {
+          bb.cyl(4.5, 4.5, 0.04, 0x3aa6c9, { y: 0.06, sz: 0.7 }, 12);
+          for (let i = 0; i < 4; i++) {
+            const a = (i / 4) * Math.PI * 2 + rng.next();
+            P.placed(bb, { x: Math.cos(a) * 5.5, z: Math.sin(a) * 4, ry: rng.next() * 6 }, (pb) =>
+              P.palm(pb, rng),
+            );
+          }
+        },
+        'big',
+      );
   }
 }
 
 function* jungle(ctx: DecorCtx): Steps {
-  const { rng, b } = ctx;
+  const { rng } = ctx;
   yield* scatter(ctx, 30, 7, 48, 2.5, (s) =>
-    P.placed(b, { x: s.x, z: s.z, s: rng.range(0.8, 1.3) }, (bb) => P.jungleTree(bb, rng)),
+    put(ctx, { x: s.x, z: s.z, s: rng.range(0.8, 1.3) }, (bb) => P.jungleTree(bb, rng)),
   );
   yield;
   yield* scatter(ctx, 18, 5, 26, 1, (s) =>
-    P.placed(b, { x: s.x, z: s.z, s: rng.range(0.8, 1.5) }, (bb) => P.fern(bb, rng)),
+    put(ctx, { x: s.x, z: s.z, s: rng.range(0.8, 1.5) }, (bb) => P.fern(bb, rng)),
   );
   yield;
-  yield* scatter(ctx, 8, 5, 22, 1, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.bush(bb, rng, 0x2f7a35)));
+  yield* scatter(ctx, 8, 5, 22, 1, (s) => put(ctx, { x: s.x, z: s.z }, (bb) => P.bush(bb, rng, 0x2f7a35)));
   yield;
   yield* scatter(ctx, 3, 7, 20, 1.5, (s) =>
     addTap(
@@ -638,42 +755,49 @@ function* jungle(ctx: DecorCtx): Steps {
     ),
   );
   yield;
-  birdsCircling(ctx, 3, 9, 'parrot');
+  // Above the wires (they hang up to about 7 m high).
+  birdsCircling(ctx, 3, 11, 'parrot');
   yield;
-  yield* scatter(ctx, 4, 6, 20, 1, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.mushroom(bb, rng)));
+  yield* scatter(ctx, 4, 6, 20, 1, (s) => put(ctx, { x: s.x, z: s.z }, (bb) => P.mushroom(bb, rng)));
 }
 
 function* harbor(ctx: DecorCtx): Steps {
-  const { rng, b, piece, side } = ctx;
+  const { rng, piece, side } = ctx;
   const L = piece.path.length;
   yield;
   waterSide(ctx, 14, { color: 0x9aa1a8, width: 1, y: QUAY_Y });
   yield;
+  // The gantry crane's place on the quay first, then bollards along the rest of its edge.
+  const cs = spotAt(piece, L * 0.45, side * 10.5);
+  const crane = ctx.clear(cs.x, cs.z, 3.4);
+  if (crane) ctx.block(cs.x, cs.z, 3.4, 'big');
   // Quay edge with bollards.
   for (let s = 6; s < L - 4; s += 12) {
     const sp = spotAt(piece, s, side * 13.6);
-    if (ctx.clear(sp.x, sp.z, 0.5)) P.placed(b, { x: sp.x, z: sp.z, y: 0.35 }, (bb) => P.bollard(bb));
+    put(ctx, { x: sp.x, z: sp.z, y: 0.35 }, (bb) => P.bollard(bb));
   }
   yield;
   const cols = [0xd8342b, 0x2e86de, 0xffd23f, 0x2ea84f, 0xf39c12, 0x8e44ad, 0x16a085];
   yield;
   yield* scatter(ctx, 10, 9, 34, 4.5, (s) => {
     const n = rng.int(1, 3);
-    P.placed(b, { x: s.x, z: s.z, ry: -piece.path.headingAt(s.s) }, (bb) => {
+    return put(ctx, { x: s.x, z: s.z, ry: -piece.path.headingAt(s.s) }, (bb) => {
       for (let i = 0; i < n; i++) P.container(bb, rng.pick(cols), { y: i * 2.55 });
     });
   });
   yield;
   yield* scatter(ctx, 2, 22, 40, 10, (s) =>
-    P.placed(b, { x: s.x, z: s.z, ry: s.face }, (bb) =>
-      P.warehouse(bb, rng.pick([0x8f9aa6, 0xb5442f, 0x5b6a85])),
+    put(
+      ctx,
+      { x: s.x, z: s.z, ry: s.face },
+      (bb) => P.warehouse(bb, rng.pick([0x8f9aa6, 0xb5442f, 0x5b6a85])),
+      'big',
     ),
   );
   yield;
   // Gantry crane at the quay: tap and the spreader runs out over the water.
-  const cs = spotAt(piece, L * 0.45, side * 10.5);
   yield;
-  if (ctx.clear(cs.x, cs.z, 3)) {
+  if (crane) {
     const crane = P.makeObject((bb) => P.gantryCrane(bb));
     const spreader = P.makeObject((bb) => {
       bb.box(2.6, 1, 3, 0x3a3f46, { y: 0 });
@@ -697,6 +821,7 @@ function* harbor(ctx: DecorCtx): Steps {
         },
       },
       -piece.path.headingAt(L * 0.45) + (side > 0 ? 0 : Math.PI),
+      true,
     );
   }
   yield;
@@ -710,6 +835,7 @@ function* harbor(ctx: DecorCtx): Steps {
     'ship',
     { radius: 14, duration: 2 },
     -piece.path.headingAt(L * 0.7),
+    true,
   );
   yield;
   const tg = spotAt(piece, L * 0.25, side * 24);
@@ -730,28 +856,30 @@ function* harbor(ctx: DecorCtx): Steps {
         tp.obj.rotation.y = -a - Math.PI / 2;
       },
     },
+    undefined,
+    true,
   );
   yield;
   birdsCircling(ctx, 3, 14, 'seagull');
 }
 
 function* rainbow(ctx: DecorCtx): Steps {
-  const { rng, b, piece } = ctx;
+  const { rng, piece } = ctx;
   const greens = [0x5f9e45, 0x6aa84f, 0x4f8f3f];
   yield;
   yield* scatter(ctx, 8, 30, 80, 10, (s) =>
-    P.placed(b, { x: s.x, z: s.z }, (bb) => P.hillMound(bb, rng, rng.pick(greens))),
+    put(ctx, { x: s.x, z: s.z }, (bb) => P.hillMound(bb, rng, rng.pick(greens)), 'big'),
   );
   yield;
   yield* scatter(ctx, 18, 7, 45, 2, (s) =>
-    P.placed(b, { x: s.x, z: s.z, s: rng.range(0.8, 1.3) }, (bb) =>
+    put(ctx, { x: s.x, z: s.z, s: rng.range(0.8, 1.3) }, (bb) =>
       P.broadTree(bb, rng, rng.pick([0x3f8f45, 0x2f7a3e])),
     ),
   );
   yield;
-  yield* scatter(ctx, 10, 5, 28, 1.5, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.puddle(bb, rng)));
+  yield* scatter(ctx, 10, 5, 28, 1.5, (s) => put(ctx, { x: s.x, z: s.z }, (bb) => P.puddle(bb, rng)));
   yield;
-  yield* scatter(ctx, 8, 5, 25, 1, (s) => P.placed(b, { x: s.x, z: s.z }, (bb) => P.mushroom(bb, rng)));
+  yield* scatter(ctx, 8, 5, 25, 1, (s) => put(ctx, { x: s.x, z: s.z }, (bb) => P.mushroom(bb, rng)));
   yield;
   yield* scatter(ctx, 3, 6, 18, 1, (s) =>
     addTap(
@@ -788,10 +916,18 @@ function* rainbow(ctx: DecorCtx): Steps {
           1,
         );
     }, false);
-    addTap(ctx, cloud, { x: s.x, z: s.z, y }, 'cloud', {
-      radius: 5,
-      onTap: (tp) => ctx.fx.sparkle(tp.obj.position.clone()),
-    });
+    addTap(
+      ctx,
+      cloud,
+      { x: s.x, z: s.z, y },
+      'cloud',
+      {
+        radius: 5,
+        onTap: (tp) => ctx.fx.sparkle(tp.obj.position.clone()),
+      },
+      undefined,
+      true,
+    );
   }
 }
 

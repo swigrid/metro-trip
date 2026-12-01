@@ -133,6 +133,45 @@ export class GeoBuilder {
     return this.add(g, color);
   }
 
+  /** A point to measure from or go back to (see `footprint`, `rollback`). */
+  mark(): number {
+    return this.parts.length;
+  }
+
+  /**
+   * The ground a thing built since `mark` stands on: the middle of its
+   * outline seen from above and the radius that covers it (its longer half),
+   * or null when nothing was built. Only what is above the ground counts (a
+   * dune is a sphere mostly sunk into the sand).
+   */
+  footprint(mark: number): { x: number; z: number; r: number; top: number } | null {
+    let x0 = Infinity;
+    let x1 = -Infinity;
+    let z0 = Infinity;
+    let z1 = -Infinity;
+    let top = -Infinity;
+    for (let i = mark; i < this.parts.length; i++) {
+      const pos = this.parts[i]!.attributes.position!;
+      for (let k = 0; k < pos.count; k++) {
+        if (pos.getY(k) <= 0) continue;
+        const x = pos.getX(k);
+        const z = pos.getZ(k);
+        if (x < x0) x0 = x;
+        if (x > x1) x1 = x;
+        if (z < z0) z0 = z;
+        if (z > z1) z1 = z;
+        if (pos.getY(k) > top) top = pos.getY(k);
+      }
+    }
+    if (x0 > x1) return null;
+    return { x: (x0 + x1) / 2, z: (z0 + z1) / 2, r: Math.max(x1 - x0, z1 - z0) / 2, top };
+  }
+
+  /** Throw away everything built since `mark` (it did not fit where it was put). */
+  rollback(mark: number): void {
+    for (const p of this.parts.splice(mark)) p.dispose();
+  }
+
   /** Merge everything added so far; returns null when empty. */
   build(): BufferGeometry | null {
     if (!this.parts.length) return null;

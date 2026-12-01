@@ -6,13 +6,17 @@ import {
   DirectionalLight,
   Float32BufferAttribute,
   Fog,
+  Frustum,
   Group,
   HemisphereLight,
+  InstancedMesh,
+  Matrix4,
   Mesh,
   PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
   Scene,
+  Sphere,
   Timer,
   Vector3,
   WebGLRenderer,
@@ -49,7 +53,9 @@ import { screenFrame } from '../render/framing';
 import { GroundField } from '../render/groundField';
 import { makeGroundTexture, MAT, MAT_TIME } from '../render/materials';
 import { lighthouseBeamMaterial } from '../render/decor';
-import { PieceView } from '../render/pieceView';
+import { PieceView, pieceFits } from '../render/pieceView';
+import { fadeTemplates } from '../render/fade';
+import { SiteMap } from '../core/site';
 import { boundsOf, outOfSight, Recycler, type Leftover } from '../render/recycler';
 import { Sky } from '../render/sky';
 import { Sparks } from '../render/sparks';
@@ -125,6 +131,7 @@ const BELL_NEAR = 30;
 const BELL_FAR = 120;
 
 const tmpV = new Vector3();
+const tmpM = new Matrix4();
 const rgb = (c: { r: number; g: number; b: number }, out: Color) => out.setRGB(c.r, c.g, c.b, 'srgb');
 
 interface DebugState {
@@ -180,6 +187,7 @@ interface DebugState {
   /** Slowest frame (JavaScript time, ms) and slowest slice of building track (ms) since the last reset. */
   maxFrameMs: number;
   maxStepMs: number;
+  maxCommitMs: number;
   /** Trains coming the other way: where they are, how far from ours, whether they greeted and flash now. */
   oncoming: {
     id: number;
@@ -278,6 +286,8 @@ export class Game {
   /** Fastest the camera moved relative to the train since the last reset (m/s). */
   private camRate = 0;
   private maxFrameMs = 0;
+  /** The longest the route took to plan the next junction's branches (ms; performance checks). */
+  private maxCommitMs = 0;
   private lookBack = false;
   private doorSide = 0;
   private readonly audio = new AudioEngine();
@@ -312,6 +322,12 @@ export class Game {
   private otherHorns = 0;
   /** Every car at every level crossing (instanced). */
   private readonly fleet = new CarFleet();
+  /** What stands where on the ground around the line, shared by every piece (see core/site.ts). */
+  private readonly site = new SiteMap();
+  /** The camera's view this frame: a car comes and goes only outside it (or deep in the fog). */
+  private readonly view = new Frustum();
+  private readonly viewSphere = new Sphere();
+  private fogFar = 300;
   private bells = 0;
   private crossingShots = 0;
   /** The crossing the camera shows now, if any. */
@@ -490,6 +506,9 @@ export class Game {
     beamBack.side = BackSide;
     const samples = new Group();
     for (const m of [MAT.water, beam, beamBack, MAT.sceneryDouble]) samples.add(new Mesh(tri, m));
+    // New pieces come out of the haze with dithered twins of the shared materials (see fade.ts).
+    for (const { base, fade } of fadeTemplates())
+      samples.add(base === MAT.sleeper ? new InstancedMesh(tri, fade, 1) : new Mesh(tri, fade));
     samples.visible = false;
     // Every train that may come the other way is built now, so none has to be built during
     // the ride (that would cost a frame), and their materials (halos, smoke) are ready too.
@@ -589,6 +608,7 @@ export class Game {
     this.junction?.view.dispose(this.scene);
     this.junction = null;
     this.recycler.clear();
+    this.site.clear();
     this.fieldCache.clear();
     this.fieldSig = 0;
     this.clips.clear();
@@ -667,6 +687,7 @@ export class Game {
       worlds: ENABLED_WORLDS,
       isVisited: (w) => this.save.isVisited(w),
       stations: true,
+      accept: (p, sib) => pieceFits(p, this.site, sib),
       listener: {
         added: (p) => (ready ? this.addView(p) : pending.push(p)),
         removed: (p, why) => this.removeView(p, why),
@@ -700,6 +721,7 @@ export class Game {
         (this.tracks ??= [...this.route.allPieces(), ...[...this.leftViews].map((v) => v.piece)]),
       side,
       fx: this.fx,
+      site: this.site,
     });
     this.views.set(piece.spec.id, view);
     this.shown.add(piece);
@@ -1117,7 +1139,9 @@ export class Game {
     for (const ev of this.sim.update(dt, stop, this.train.length / 2)) this.onSimEvent(ev);
     this.checkBoarded();
     this.hud.showDoor(this.sim.doorPrompt, this.sim.reminders > 0);
+    const tc = performance.now();
     this.route.update(this.sim.s);
+    this.maxCommitMs = Math.max(this.maxCommitMs, performance.now() - tc);
 
     const sFront = this.sim.s;
     const j = this.route.junctionS;
@@ -1198,7 +1222,7 @@ export class Game {
     this.sky.update(env, this.camera.position, front, dt);
     this.weather.update(env, this.camera.position, front, this.route.headingAt(sFront), dt);
     this.updateOncoming(dt, sFront, dim < 1 ? 0 : env.night, fog.far);
-    this.updateCrossings(dt, sFront);
+    this.updateCrossings(dt, sFront, fog.far);
     this.sparks.update(
       dt,
       this.train.contactPoint(0, this.ownTrack, sFront, tmpV),
@@ -1338,12 +1362,31 @@ export class Game {
    * the other way, sets it off; its bell rings with each change of the lamps,
    * as loud as the crossing is near the camera; its cars drive and wait.
    */
-  private updateCrossings(dt: number, sFront: number): void {
+  private updateCrossings(dt: number, sFront: number, fogFar: number): void {
+    this.camera.updateMatrixWorld();
+    this.view.setFromProjectionMatrix(
+      tmpM.multiplyMatrices(this.camera.projectionMatrix, this.camera.matrixWorldInverse),
+    );
+    this.fogFar = fogFar;
     this.fleet.begin();
-    for (const v of this.views.values()) this.updateCrossing(v, dt, sFront);
-    for (const v of this.leftViews) this.updateCrossing(v, dt, sFront);
+    for (const v of [...this.views.values(), ...this.leftViews]) {
+      this.updateCrossing(v, dt, sFront);
+      v.updateStreet(dt, this.hidden);
+      v.streetCars?.drawCars(this.fleet, this.time);
+    }
     this.fleet.end();
   }
+
+  /**
+   * Can nobody see a car at (x, z)? It is outside the camera's view, or so
+   * deep in the fog that it is the fog's colour. Cars come and go only there.
+   */
+  private readonly hidden = (x: number, z: number): boolean => {
+    this.viewSphere.center.set(x, 1, z);
+    this.viewSphere.radius = 3;
+    if (!this.view.intersectsSphere(this.viewSphere)) return true;
+    return this.camera.position.distanceTo(this.viewSphere.center) - 3 > this.fogFar;
+  };
 
   private updateCrossing(v: PieceView, dt: number, sFront: number): void {
     const x = v.crossing;
@@ -1356,7 +1399,7 @@ export class Game {
     // Our train on its way: a car is called so one waits in the picture when the camera turns there.
     const toWarn = x.at - APPROACH_M - sFront;
     const warnIn = ours && toWarn > 0 && !this.sim.held ? toWarn / Math.max(1, this.sim.speed) : null;
-    for (const ev of x.update(dt, trains, warnIn)) {
+    for (const ev of x.update(dt, trains, warnIn, this.hidden)) {
       if (ev !== 'blink' || !x.state.equipment.bell) continue;
       const d = this.camera.position.distanceTo(x.focus.centre);
       const near = Math.min(1, Math.max(0, (BELL_FAR - d) / (BELL_FAR - BELL_NEAR)));
@@ -1623,6 +1666,7 @@ export class Game {
       camRate: this.camRate,
       maxFrameMs: this.maxFrameMs,
       maxStepMs: PieceView.slowestStep,
+      maxCommitMs: this.maxCommitMs,
       oncoming: [...this.oncoming.values()].map(({ train: t, model }) => ({
         id: t.id,
         set: t.setId,
@@ -1761,6 +1805,7 @@ export class Game {
       resetStats: () => {
         this.camRate = 0;
         this.maxFrameMs = 0;
+        this.maxCommitMs = 0;
         PieceView.slowestStep = 0;
       },
       /** Screenshots: look back along the track from ahead of the train. */

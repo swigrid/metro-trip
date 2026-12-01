@@ -3,8 +3,13 @@
  * then, keep to their lane, slow down over the tracks and wait at the stop
  * line while the crossing warns: a car that has not reached the line when
  * the lights come on never drives onto the tracks, and one already on them
- * drives off. A few cars queue up on each side, never more. Positions are
- * distances along the road (`a`, from its start); the game draws the cars.
+ * drives off. A few cars queue up on each side, never more. A car comes
+ * onto the road only where nobody sees it (outside the camera's view or lost
+ * in the fog), as near the crossing as that is, so it drives into the
+ * picture; it leaves the road the same way, once it is out of sight again.
+ * One that gets to the road's end in plain view (a house at a dead end)
+ * parks there until then. Positions are distances along the road (`a`, from
+ * its start); the game draws the cars.
  */
 import { approach } from './math';
 import { Rng } from './rng';
@@ -20,10 +25,13 @@ const STOP_BRAKE = 6;
 /** Over the tracks cars go carefully (m/s), slowing down this far before them (metres). */
 export const OVER_TRACKS_SPEED = 4.5;
 const SLOW_BEFORE = 14;
-/** Seconds a car takes to appear at the road's end and to vanish at the other. */
-const GROW_S = 0.5;
-/** A car is not added while the last one from that end is still this close to the end (metres). */
+/** A new car keeps this far from the cars already in its lane (metres). */
 const SPAWN_ROOM = CAR_LENGTH + 5;
+/** A new car comes no nearer the stop line than this (metres), and is looked for at this step. */
+const SPAWN_MIN = 25;
+const SPAWN_STEP = 5;
+/** A car that has crossed goes once it is out of sight and this far past the tracks (metres). */
+const GONE_PAST = 8;
 const RETRY_S = 0.7;
 /** Distinct car colours (indices into the game's palette). */
 export const CAR_COLOURS = 6;
@@ -51,10 +59,14 @@ export interface RoadCar {
   entered: boolean;
   /** It stands at the stop line or in the queue behind it. */
   waiting: boolean;
-  /** How far it has grown in at the road's end or shrunk out at the other (0..1). */
+  /** Its size: always whole (a car never grows in or shrinks away in sight). */
   size: number;
+  /** It reached the road's end and stands there till nobody sees it. */
   leaving: boolean;
 }
+
+/** Is a car at road distance `a` out of sight now? Without a camera, nothing is seen. */
+export type HiddenAt = (a: number) => boolean;
 
 export interface RoadLayout {
   /** Length of the road (metres). */
@@ -71,8 +83,9 @@ const rear = (c: RoadCar): number => c.a - (c.dir * CAR_LENGTH) / 2;
 
 export class RoadTraffic {
   readonly cars: RoadCar[] = [];
-  /** Cars that drove over the tracks (tests and debugging). */
+  /** Cars that drove over the tracks (tests and debugging), and where those that went this update were. */
   crossed = 0;
+  readonly gone: { id: number; a: number }[] = [];
   private nextId = 1;
   private readonly rng: Rng;
   /** Seconds until the next car from each end (by direction). */
@@ -121,65 +134,97 @@ export class RoadTraffic {
    * its way. Then a car is called on the side of `callDir`, so that one
    * waits in the picture when the camera turns to the crossing.
    */
-  update(dt: number, open: boolean, warnIn: number | null = null, callDir: 1 | -1 = -1): void {
+  update(
+    dt: number,
+    open: boolean,
+    warnIn: number | null = null,
+    callDir: 1 | -1 = -1,
+    hidden: HiddenAt = () => true,
+  ): void {
+    this.gone.length = 0;
     if (open && warnIn === null) this.called = false;
-    if (warnIn !== null && !this.called && warnIn <= CALL_S && open) {
-      this.called = true;
-      this.call(callDir, warnIn);
-    }
+    if (warnIn !== null && !this.called && open) this.call(callDir, warnIn, hidden);
     for (const dir of [1, -1] as const) {
       const left = (this.due.get(dir) ?? 0) - dt;
       this.due.set(dir, left);
-      if (left <= 0) this.due.set(dir, this.spawn(dir) ? this.rng.range(...this.layout.spec.every) : RETRY_S);
+      if (left <= 0)
+        this.due.set(dir, this.spawn(dir, hidden) ? this.rng.range(...this.layout.spec.every) : RETRY_S);
       this.drive(dir, dt, open);
     }
+    const [z0, z1] = this.layout.zone;
     for (let i = this.cars.length - 1; i >= 0; i--) {
       const c = this.cars[i]!;
-      if (c.leaving) {
-        c.size = Math.max(0, c.size - dt / GROW_S);
-        if (c.size <= 0) this.cars.splice(i, 1);
-      } else c.size = Math.min(1, c.size + dt / GROW_S);
+      const past = c.dir > 0 ? rear(c) - z1 : z0 - rear(c);
+      if ((c.leaving || (c.entered && past > GONE_PAST)) && hidden(c.a)) {
+        this.gone.push({ id: c.id, a: c.a });
+        this.cars.splice(i, 1);
+      }
     }
+  }
+
+  /** Where a new car going `dir` may come in unseen: as near the crossing as that is, or null. */
+  private entry(dir: 1 | -1, hidden: HiddenAt, from = 0): number | null {
+    const end = dir > 0 ? CAR_LENGTH / 2 : this.layout.length - CAR_LENGTH / 2;
+    const stop = this.stopLine(dir);
+    let at: number | null = null;
+    let prev: number | null = null;
+    // A step short of where the road comes into view: still unseen after it has moved on a little.
+    for (let a = end; (stop - a) * dir >= SPAWN_MIN + from; a += dir * SPAWN_STEP) {
+      if (!hidden(a)) return at;
+      at = prev;
+      prev = a;
+    }
+    return prev;
   }
 
   /**
    * Make sure a car going `dir` will be at the stop line when the crossing
-   * warns in `warnIn` seconds: unless one already will, a new one appears on
-   * the road, far enough back to drive up to the line just after the lights
-   * come on (and behind any car still on its way there).
+   * warns in `warnIn` seconds: unless one already will, a new one comes onto
+   * the road far enough back to drive up to the line just after the lights
+   * come on (and behind any car still on its way there). It comes only where
+   * nobody sees it: as soon as that spot is out of sight while the train is on
+   * its way, or else, `CALL_S` before the warning, at the nearest unseen spot
+   * further back.
    */
-  private call(dir: 1 | -1, warnIn: number): void {
+  private call(dir: 1 | -1, warnIn: number, hidden: HiddenAt): void {
     const stop = this.stopLine(dir);
     const before = this.cars.filter((c) => c.dir === dir && !c.entered && !c.leaving);
     // A car that reaches the stop line after the lights come on, but well before the train, waits anyway.
     const toStop = (c: RoadCar) => (stop - front(c)) * dir;
-    if (
-      before.some((c) => toStop(c) > c.cruise * warnIn + 2 && toStop(c) < c.cruise * (warnIn + CALL_LATE_S))
-    )
-      return;
-    if (before.length >= this.layout.spec.queue) return;
-    const cruise = this.rng.range(...this.layout.spec.speed);
-    // Where it appears: free road, the cars already there keep their order.
-    for (
-      let back = Math.max(CALL_MIN_M, cruise * (warnIn + CALL_AFTER_S));
-      back < CALL_MIN_M + 30;
-      back += 3
-    ) {
-      const a = stop - dir * (back + CAR_LENGTH / 2);
-      if (a < CAR_LENGTH / 2 || a > this.layout.length - CAR_LENGTH / 2) return;
-      if (this.cars.some((c) => c.dir === dir && Math.abs(c.a - a) < CAR_LENGTH + CAR_GAP + 2)) continue;
-      this.add(dir, a, 0, cruise);
+    const will = before.some(
+      (c) => toStop(c) > c.cruise * warnIn + 2 && toStop(c) < c.cruise * (warnIn + CALL_LATE_S),
+    );
+    const last = warnIn <= CALL_S;
+    if (will || before.length >= this.layout.spec.queue) {
+      // Decided only shortly before the warning (a car on its way may still turn up).
+      if (last) this.called = true;
       return;
     }
+    const cruise = this.rng.range(...this.layout.spec.speed);
+    const room = dir > 0 ? stop - CAR_LENGTH / 2 : this.layout.length - CAR_LENGTH / 2 - stop;
+    const back = Math.max(CALL_MIN_M, cruise * (warnIn + CALL_AFTER_S));
+    if (back > room && !last) return;
+    let a: number | null = stop - dir * (Math.min(back, room) + CAR_LENGTH / 2);
+    if (!hidden(a)) {
+      if (!last) return;
+      a = this.entry(dir, hidden, Math.min(back, room));
+    }
+    this.called = true;
+    if (a === null) return;
+    const at = a;
+    if (this.cars.some((c) => c.dir === dir && Math.abs(c.a - at) < CAR_LENGTH + CAR_GAP + 2)) return;
+    this.add(dir, at, 1, cruise);
   }
 
-  /** Add a car at the end of `dir` if there is room and the queue is not full. */
-  private spawn(dir: 1 | -1): boolean {
+  /** Add a car going `dir` where nobody sees it, if there is room and the queue is not full. */
+  private spawn(dir: 1 | -1, hidden: HiddenAt): boolean {
     const same = this.cars.filter((c) => c.dir === dir);
     if (same.filter((c) => !c.entered).length >= this.layout.spec.queue) return false;
-    const start = dir > 0 ? CAR_LENGTH / 2 : this.layout.length - CAR_LENGTH / 2;
-    if (same.some((c) => Math.abs(rear(c) - (start - (dir * CAR_LENGTH) / 2)) < SPAWN_ROOM)) return false;
-    this.add(dir, start, 0);
+    const at = this.entry(dir, hidden);
+    if (at === null) return false;
+    // Behind every car still on its way to the crossing, with room to spare.
+    if (same.some((c) => !c.entered && (c.a - at) * dir < SPAWN_ROOM)) return false;
+    this.add(dir, at, 1);
     return true;
   }
 
@@ -246,8 +291,13 @@ export class RoadTraffic {
         this.crossed++;
       }
       c.waiting = !c.entered && c.v < 0.3 && (held || (!!lead && lead.waiting));
-      // Off the far end of the road: it shrinks away.
-      if (!c.leaving && (front(c) - (dir > 0 ? this.layout.length : 0)) * dir >= 0) c.leaving = true;
+      // At the far end of the road it stops and waits to be out of sight.
+      const end = dir > 0 ? this.layout.length - CAR_LENGTH / 2 : CAR_LENGTH / 2;
+      if ((c.a - end) * dir >= 0) {
+        c.a = end;
+        c.v = 0;
+        c.leaving = true;
+      }
     }
   }
 }
