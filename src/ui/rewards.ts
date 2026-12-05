@@ -62,6 +62,8 @@ export class RewardsUi {
   private readonly badges = new Map<number, HTMLButtonElement>();
   /** The bubble over the traveller waiting on the platform. */
   private readonly bubble: HTMLDivElement;
+  /** The seek-and-find: a thought cloud at the top with what is coming along the line. */
+  private readonly seek: HTMLDivElement;
   private bubbleWorld: WorldId | null = null;
   private readonly layer: HTMLDivElement;
 
@@ -76,6 +78,42 @@ export class RewardsUi {
     this.layer = el('div', 'fly-layer', parent);
     this.bubble = el('div', 'bubble', this.layer);
     this.bubble.hidden = true;
+    this.seek = el('div', 'seek', parent);
+    this.seek.hidden = true;
+    this.seek.setAttribute('role', 'img');
+    this.seek.setAttribute('aria-label', 'Hľadaj');
+  }
+
+  /** Something is coming along the line: its picture in a thought cloud at the top. */
+  showSeek(art: string): void {
+    this.seek.innerHTML = `<span class="dots"><i></i><i></i></span><span class="cloud">${art}</span>`;
+    this.seek.className = 'seek';
+    this.seek.hidden = false;
+    restart(this.seek, 'appear');
+  }
+
+  /** It is in sight now: the cloud wiggles, so the child looks for it. */
+  seekInSight(on: boolean): void {
+    this.seek.classList.toggle('look', on);
+  }
+
+  /** Found (it pops) or gone by (it fades away). */
+  hideSeek(found: boolean): void {
+    if (this.seek.hidden) return;
+    this.seek.classList.add(found ? 'found' : 'gone');
+    setTimeout(
+      () => {
+        this.seek.hidden = true;
+        this.seek.className = 'seek';
+      },
+      found ? 600 : 1200,
+    );
+  }
+
+  get seekShown(): boolean {
+    return (
+      !this.seek.hidden && !this.seek.classList.contains('gone') && !this.seek.classList.contains('found')
+    );
   }
 
   /** Show the riders' badges (added ones pop in, gone ones are removed). */

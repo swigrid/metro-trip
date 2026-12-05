@@ -46,7 +46,7 @@ describe('save data', () => {
       playMinutes: 15,
       quality: 'auto',
       voice: true,
-      features: { passengers: true },
+      features: { passengers: true, seek: true, unlockWorlds: true },
       mode: 'trip',
     });
   });
@@ -117,9 +117,10 @@ describe('save data', () => {
     expect(a.addSticker('cow')).toEqual({ fresh: false, full: false, unlocked: null });
     a.addSticker('sheep');
     a.addSticker('duck');
+    expect(a.addSticker('windmill')).toEqual({ fresh: true, full: false, unlocked: null });
     // The last sticker of the page unlocks its special train, once.
-    expect(a.addSticker('windmill')).toEqual({ fresh: true, full: true, unlocked: 'tram' });
-    expect(a.addSticker('windmill').unlocked).toBeNull();
+    expect(a.addSticker('tractor')).toEqual({ fresh: true, full: true, unlocked: 'tram' });
+    expect(a.addSticker('tractor').unlocked).toBeNull();
     expect(a.hasTrain('tram')).toBe(true);
     expect(a.hasTrain('plough')).toBe(false);
     a.setTrain('plough');
@@ -127,7 +128,7 @@ describe('save data', () => {
     a.setTrain('tram');
     a.setFeature('passengers', false);
     const b = new SaveStore(mem, 'meadow', TRAINS);
-    expect(b.data.stickers.sort()).toEqual(['cow', 'duck', 'sheep', 'windmill']);
+    expect(b.data.stickers.sort()).toEqual(['cow', 'duck', 'sheep', 'tractor', 'windmill']);
     expect(b.data.trains).toEqual(['tram']);
     expect(b.data.newTrains).toEqual(['tram']);
     expect(b.data.trainId).toBe('tram');
@@ -178,7 +179,7 @@ describe('save data', () => {
 
   it('starts over: no stickers, no special trains, only the worlds of now; settings stay', () => {
     const s = new SaveStore(memory(), 'meadow', TRAINS);
-    for (const id of ['cow', 'sheep', 'duck', 'windmill'] as const) s.addSticker(id);
+    for (const id of ['cow', 'sheep', 'duck', 'windmill', 'tractor'] as const) s.addSticker(id);
     s.setTrain('tram');
     s.visit('sea');
     s.visit('city');

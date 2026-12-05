@@ -119,9 +119,14 @@ test('the whole game with a controller only', async ({ page }) => {
   await press(page, PAD.north);
   await expect.poll(async () => (await state(page)).albumOpen).toBe(true);
   await waitFrames(page);
-  await press(page, PAD.right);
+  // The focus starts on the page's tab; one tab along (left from the last one).
+  const first = await focused(page);
+  expect(first?.cls).toContain('album-tab');
+  const last = first?.data.world === 'rainbow';
+  await press(page, last ? PAD.left : PAD.right);
   const tab = await focused(page);
   expect(tab?.cls).toContain('album-tab');
+  expect(tab?.data.world).not.toBe(first?.data.world);
   await press(page, PAD.south);
   await expect.poll(async () => (await state(page)).albumPage).toBe(tab!.data.world);
   await press(page, PAD.down);

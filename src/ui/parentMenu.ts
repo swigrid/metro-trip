@@ -60,6 +60,16 @@ const FEATURES: [keyof Features, string, string][] = [
     'Cestujúci a nálepky',
     'Na stanici nastúpi cestujúci s bublinou sveta, kam chce ísť. Keď dieťa na výhybke vyberie jeho svet, na najbližšej stanici tam vystúpi, zamáva a dá nálepku do albumu. Plná strana albumu odomkne v depe novú súpravu.',
   ],
+  [
+    'seek',
+    'Hľadačka',
+    'Občas sa hore ukáže bublina s obrázkom niečoho, čo príde popri trati (traktor, orol, delfín, vrtuľník…). Keď to dieťa uvidí a ťukne naň, dostane nálepku a hlas povie slovo. Keď to prejde bez ťuknutia, nič sa nestane. Vypnuté: túto nálepku dajú aj cestujúci.',
+  ],
+  [
+    'unlockWorlds',
+    'Odomykanie svetov',
+    'Nová hra začína s tromi svetmi (lúka, hory, more) a každé štyri stanice sa rozsvieti ďalší. Je to odmena za jazdenie, odomknuté svety ostanú. Vypnuté: všetky svety hneď.',
+  ],
 ];
 
 const QUALITY: [Quality, string][] = [

@@ -104,4 +104,29 @@ export const STICKER_ART: Record<StickerId, string> = {
   balloon: svg(
     '<path d="M24 4 Q38 4 38 18 Q38 27 28 32 H20 Q10 27 10 18 Q10 4 24 4Z" fill="#e8453c"/><path d="M24 4 Q30 10 29 32 H19 Q18 10 24 4Z" fill="#ffd23f"/><path d="M24 4 Q26 12 25.5 32 H22.5 Q22 12 24 4Z" fill="#2e86de"/><path d="M20 32 L21 37 M28 32 L27 37" stroke="#6b4a2a" stroke-width="1.2"/><rect x="19.5" y="37" width="9" height="6" rx="1" fill="#a0673b"/>',
   ),
+  // The seek-and-find things.
+  tractor: svg(
+    '<path d="M2 43 H46 V46 H2Z" fill="#6b4a2a"/><rect x="6" y="22" width="24" height="10" rx="2" fill="#2ea84f"/><path d="M22 22 V10 H34 L36 22Z" fill="#2ea84f"/><path d="M24 12 H32 L33.5 20 H24Z" fill="#9fd3ff"/><rect x="9" y="14" width="2.5" height="9" fill="#3a3f46"/><circle cx="32" cy="34" r="9" fill="#2b2f36"/><circle cx="32" cy="34" r="4" fill="#ffd23f"/><circle cx="11" cy="37" r="6" fill="#2b2f36"/><circle cx="11" cy="37" r="2.5" fill="#ffd23f"/><rect x="36" y="22" width="6" height="5" rx="1" fill="#2ea84f"/>',
+  ),
+  eagle: svg(
+    '<path d="M24 20 Q12 6 2 12 Q10 14 12 20 Q16 18 24 24Z M24 20 Q36 6 46 12 Q38 14 36 20 Q32 18 24 24Z" fill="#7a4a28"/><path d="M6 13 Q10 15 12 20 M42 13 Q38 15 36 20" stroke="#5b3a1f" stroke-width="1.4" fill="none"/><ellipse cx="24" cy="27" rx="5.5" ry="9" fill="#6b3f22"/><circle cx="24" cy="17" r="4.6" fill="#fff"/><path d="M24.5 18 L29 19.5 L25 21Z" fill="#ffb21f"/><circle cx="25" cy="16.5" r="1" fill="#222"/><path d="M20 35 L24 41 L28 35Z" fill="#fff"/>',
+  ),
+  dolphin: svg(
+    '<path d="M2 38 q6 -3 11 0 t11 0 t11 0 t11 0 V46 H2Z" fill="#2f8fd4"/><path d="M8 36 Q12 14 32 12 Q40 12 44 16 Q40 18 38 18 Q36 26 26 30 Q18 33 14 40 Q12 34 8 36Z" fill="#5a9fd6"/><path d="M14 38 Q20 30 30 26" stroke="#d6ecff" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M24 14 L22 6 L30 12Z" fill="#4a8fc6"/><circle cx="36" cy="16" r="1.3" fill="#222"/><path d="M6 40 L2 34 M8 40 L10 33" stroke="#4a8fc6" stroke-width="3" stroke-linecap="round"/><g fill="#bfe6ff"><circle cx="40" cy="30" r="1.6"/><circle cx="44" cy="26" r="1.2"/><circle cx="42" cy="34" r="1"/></g>',
+  ),
+  helicopter: svg(
+    '<path d="M6 8 H42" stroke="#3a3f46" stroke-width="2.6" stroke-linecap="round"/><path d="M24 8 V13" stroke="#3a3f46" stroke-width="2.6"/><path d="M12 22 Q12 13 22 13 H28 Q36 13 36 22 Q36 30 26 30 H18 Q12 30 12 22Z" fill="#e8453c"/><path d="M27 15 Q34 15 34 22 H27Z" fill="#9fd3ff"/><path d="M12 21 L2 18 V24 L12 24Z" fill="#e8453c"/><path d="M2 15 V27" stroke="#3a3f46" stroke-width="2"/><path d="M16 30 L14 36 M30 30 L32 36 M10 37 H36" stroke="#3a3f46" stroke-width="2.4" stroke-linecap="round"/><circle cx="20" cy="20" r="2" fill="#fff"/>',
+  ),
+  jeep: svg(
+    '<path d="M2 43 Q24 37 46 43 V46 H2Z" fill="#e1b874"/><path d="M5 34 V25 H14 L18 16 H32 V25 H42 Q44 25 44 28 V34Z" fill="#c8945a"/><path d="M19.5 18 H30 V24 H17Z" fill="#9fd3ff"/><rect x="34" y="20" width="6" height="5" rx="1" fill="#3a3f46"/><path d="M14 16 V12 H32" stroke="#3a3f46" stroke-width="2" fill="none"/><circle cx="13" cy="35" r="5.5" fill="#2b2f36"/><circle cx="35" cy="35" r="5.5" fill="#2b2f36"/><circle cx="13" cy="35" r="2" fill="#c9ced6"/><circle cx="35" cy="35" r="2" fill="#c9ced6"/><rect x="2" y="24" width="4" height="9" rx="1.5" fill="#3a3f46"/>',
+  ),
+  elephant: svg(
+    '<ellipse cx="22" cy="26" rx="15" ry="11" fill="#9aa3ad"/><rect x="10" y="30" width="6" height="12" rx="2.5" fill="#8a929c"/><rect x="26" y="30" width="6" height="12" rx="2.5" fill="#8a929c"/><circle cx="36" cy="20" r="9" fill="#9aa3ad"/><path d="M28 14 Q20 12 22 24 Q26 28 30 24Z" fill="#b5bec8"/><path d="M42 24 Q46 34 40 40 Q38 41 38 38 Q42 33 38 26Z" fill="#9aa3ad"/><circle cx="38" cy="18" r="1.3" fill="#222"/><path d="M40 24 L44 26" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M7 24 Q3 28 5 33" stroke="#8a929c" stroke-width="2" fill="none" stroke-linecap="round"/>',
+  ),
+  seaplane: svg(
+    '<path d="M2 42 q6 -3 11 0 t11 0 t11 0 t11 0 V46 H2Z" fill="#2b6c9c"/><path d="M6 22 Q6 18 12 18 H36 Q42 18 44 22 Q42 26 36 26 H12 Q6 26 6 22Z" fill="#fff"/><path d="M34 19 Q39 19 41 22 H34Z" fill="#9fd3ff"/><path d="M18 21 H30 L28 9 H22Z" fill="#ffd23f"/><path d="M18 23 H30 L28 33 H22Z" fill="#f0b800"/><path d="M6 20 L3 12 H8 L11 19Z" fill="#ffd23f"/><path d="M14 26 V32 M32 26 V32" stroke="#3a3f46" stroke-width="2"/><path d="M8 33 H38 Q38 36 34 36 H11Q8 36 8 33Z" fill="#e8453c"/><path d="M44 19 V25" stroke="#3a3f46" stroke-width="2.4"/>',
+  ),
+  butterfly: svg(
+    '<path d="M24 22 Q14 4 6 10 Q2 18 12 22 Q4 28 10 36 Q18 38 24 26Z" fill="#ff5aa8"/><path d="M24 22 Q34 4 42 10 Q46 18 36 22 Q44 28 38 36 Q30 38 24 26Z" fill="#ffd23f"/><g fill="#fff"><circle cx="12" cy="14" r="2.4"/><circle cx="36" cy="14" r="2.4"/><circle cx="13" cy="30" r="1.8"/><circle cx="35" cy="30" r="1.8"/></g><ellipse cx="24" cy="24" rx="2.2" ry="9" fill="#3a3f46"/><path d="M23 16 Q20 9 17 8 M25 16 Q28 9 31 8" stroke="#3a3f46" stroke-width="1.5" fill="none" stroke-linecap="round"/>',
+  ),
 };

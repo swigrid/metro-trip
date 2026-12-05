@@ -1,5 +1,5 @@
 import { isStickerId, PAGE_TRAIN, pageFull, stickerWorld, trainPage, type StickerId } from './album';
-import { isWorldId, type WorldId } from './types';
+import { ALL_WORLDS, isWorldId, type WorldId } from './types';
 
 export const SAVE_KEY = 'metro-na-vylete:v1';
 /**
@@ -25,9 +25,18 @@ export type Quality = 'auto' | 'high' | 'low';
 export interface Features {
   /** Travellers with a destination, who give stickers for the album. */
   passengers: boolean;
+  /** Now and then something comes along the line to spot and tap (a sticker). */
+  seek: boolean;
+  /** A new game starts with three worlds and riding opens the others one by one (off: all at once). */
+  unlockWorlds: boolean;
 }
 
-export const DEFAULT_FEATURES: Features = { passengers: true };
+export const DEFAULT_FEATURES: Features = { passengers: true, seek: true, unlockWorlds: true };
+
+/** The worlds a new game starts with, and the order the others open in. */
+export const FIRST_WORLDS: readonly WorldId[] = ['meadow', 'mountains', 'sea'];
+/** A further world opens after every this many stations (riding, not skill). */
+export const UNLOCK_EVERY_STATIONS = 4;
 
 /**
  * How the train goes: the trip ("Výlet"), where everything goes by itself,
@@ -62,6 +71,9 @@ export interface SaveData {
   trains: string[];
   /** Unlocked trains the child has not seen in the depot yet (the depot button glows). */
   newTrains: string[];
+  /** Worlds open to ride to (they stay open), and stations served towards the next one. */
+  unlocked: WorldId[];
+  stations: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -82,6 +94,8 @@ export const defaultSave = (startWorld: WorldId): SaveData => ({
   stickers: [],
   trains: [],
   newTrains: [],
+  unlocked: [...FIRST_WORLDS],
+  stations: 0,
 });
 
 /** Minimal storage interface so tests can use an in-memory map. */
@@ -132,9 +146,16 @@ export function parseSave(raw: string | null, startWorld: WorldId, trainIds: rea
     : DEFAULT_SETTINGS.playMinutes;
   const quality: Quality = s.quality === 'high' || s.quality === 'low' ? s.quality : 'auto';
   const f = (s.features && typeof s.features === 'object' ? s.features : {}) as Record<string, unknown>;
+  const flag = (k: keyof Features) => (typeof f[k] === 'boolean' ? (f[k] as boolean) : DEFAULT_FEATURES[k]);
   const features: Features = {
-    passengers: typeof f.passengers === 'boolean' ? f.passengers : DEFAULT_FEATURES.passengers,
+    passengers: flag('passengers'),
+    seek: flag('seek'),
+    unlockWorlds: flag('unlockWorlds'),
   };
+  // Worlds open: those saved, and always the first three and every world already discovered
+  // (a save from before 0.13 keeps everything it had).
+  const open = new Set<WorldId>([...FIRST_WORLDS, ...visited, ...list(d.unlocked).filter(isWorldId)]);
+  const unlocked = ALL_WORLDS.filter((w) => open.has(w));
   // An "off" from the days of the device's speech voice does not silence the recorded one.
   const current = typeof d.version === 'number' && d.version >= SAVE_VERSION;
   return {
@@ -152,6 +173,8 @@ export function parseSave(raw: string | null, startWorld: WorldId, trainIds: rea
     stickers,
     trains,
     newTrains,
+    unlocked,
+    stations: num(d.stations, 0, 1e6, 0),
   };
 }
 
@@ -252,6 +275,28 @@ export class SaveStore {
     this.updateSettings({ features: { ...this.data.settings.features, [key]: on } });
   }
 
+  /** The worlds the train may ride to now: the unlocked ones, or all when the parent switched unlocking off. */
+  openWorlds(all: readonly WorldId[]): WorldId[] {
+    if (!this.data.settings.features.unlockWorlds) return [...all];
+    return all.filter((w) => this.data.unlocked.includes(w));
+  }
+
+  /**
+   * A station served: every few stations the next world opens (in the order
+   * of `all`). Returns the world that opened, or null.
+   */
+  stationServed(all: readonly WorldId[]): WorldId | null {
+    this.data.stations++;
+    let opened: WorldId | null = null;
+    if (this.data.stations % UNLOCK_EVERY_STATIONS === 0) {
+      opened = all.find((w) => !this.data.unlocked.includes(w)) ?? null;
+      if (opened)
+        this.data.unlocked = ALL_WORLDS.filter((w) => w === opened || this.data.unlocked.includes(w));
+    }
+    this.persist();
+    return opened;
+  }
+
   /** Forget discovered worlds (keeps settings and the chosen train). */
   clearDiscoveries(current: WorldId): void {
     this.data.visited = [...new Set([this.startWorld, current])];
@@ -266,6 +311,10 @@ export class SaveStore {
     this.data.stickers = [];
     this.data.trains = [];
     this.data.newTrains = [];
+    this.data.stations = 0;
+    this.data.unlocked = ALL_WORLDS.filter(
+      (w) => FIRST_WORLDS.includes(w) || w === current || w === this.startWorld,
+    );
     if (trainPage(this.data.trainId)) this.data.trainId = DEFAULT_TRAIN;
     this.clearDiscoveries(current);
   }

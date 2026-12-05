@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 /*
  * A pretend game controller for the WebKit tests: `navigator.getGamepads()`
@@ -71,13 +71,20 @@ export async function setButtons(page: Page, buttons: number[], down: boolean): 
   );
 }
 
-const frames = (page: Page) =>
-  page.evaluate(() => (window as unknown as { __metro: { state: { frames: number } } }).__metro.state.frames);
+type Frames = { __metro: { state: { frames: number } } };
+const frames = (page: Page) => page.evaluate(() => (window as unknown as Frames).__metro.state.frames);
 
-/** Wait until the game has drawn `n` more frames (a slow test machine draws only a few a second). */
+/**
+ * Wait until the game has drawn `n` more frames (a slow test machine draws
+ * only a few a second), checked in the page every frame, so a button is not
+ * held so long that it starts repeating.
+ */
 export async function waitFrames(page: Page, n = 2): Promise<void> {
   const f0 = await frames(page);
-  await expect.poll(() => frames(page), { timeout: 10_000 }).toBeGreaterThanOrEqual(f0 + n);
+  await page.waitForFunction((f) => (window as unknown as Frames).__metro.state.frames >= f, f0 + n, {
+    timeout: 10_000,
+    polling: 'raf',
+  });
 }
 
 /** A press of a button: down until the game has seen it, then up again. */

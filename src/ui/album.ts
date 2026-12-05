@@ -21,6 +21,8 @@ export interface AlbumHandlers {
 
 export interface AlbumState {
   have: ReadonlySet<string>;
+  /** Worlds open to ride to (the others' tabs are dark). */
+  open(world: WorldId): boolean;
   /** The special train's pictogram for each page, and whether it is unlocked. */
   train(world: WorldId): { icon: string; unlocked: boolean };
 }
@@ -177,6 +179,7 @@ export class Album {
         'full',
         STICKERS[w].every((s) => st.have.has(s)),
       );
+      t.classList.toggle('locked', !st.open(w));
     }
     this.page.innerHTML = '';
     this.page.dataset.world = this.current;

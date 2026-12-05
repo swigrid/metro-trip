@@ -196,6 +196,17 @@ export function nextInDirection(boxes: readonly Box[], from: number, dir: Dir): 
     const dx = cx(b) - cx(a);
     const dy = cy(b) - cy(a);
     const along = dir === 'left' ? -dx : dir === 'right' ? dx : dir === 'up' ? -dy : dy;
+    // Only buttons wholly beyond this one's middle: not one that sits half under it (a wide
+    // slot below a small tab is down from it, not to its right).
+    const beyond =
+      dir === 'right'
+        ? b.left >= cx(a) - 2
+        : dir === 'left'
+          ? b.right <= cx(a) + 2
+          : dir === 'down'
+            ? b.top >= cy(a) - 2
+            : b.bottom <= cy(a) + 2;
+    if (!beyond) return;
     // Off to the side by the gap between the two (none when they overlap, as under a wide button).
     const across =
       dir === 'left' || dir === 'right'

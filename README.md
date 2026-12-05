@@ -99,8 +99,20 @@ rodič v rodičovskom menu.
   nič, nič zlé sa nestane: cestujúci ostane vo vlaku a počká na ďalšiu výhybku. Výhybka do jeho sveta príde
   často, najneskôr na každej druhej. Naraz jazdia nanajvýš dvaja. Ťuknutie na odznak povie, kam cestujúci chce
   ísť („Mountains and snow“).
-- **Album nálepiek** (hore vpravo, kniha): strana pre každý svet so štyrmi nálepkami vecí z toho sveta.
-  Chýbajúce sú tmavé siluety. Ťuknutie na nálepku povie jej anglické slovo („A snowman“). Dole na strane čaká
+- **Hľadačka:** občas (asi raz za minútu či dve jazdy) sa hore pri odznakoch cestujúcich ukáže obláčik s
+  obrázkom niečoho, čo príde popri trati: na lúke traktor, v horách orol, pri mori delfín, v meste vrtuľník,
+  v púšti džíp, v džungli slon, v prístave hydroplán, v dúhe motýľ (vlastný dizajn, väčšie ako v skutočnosti,
+  aby ich malé oči videli). Keď to príde do záberu, obláčik sa zatrasie a kamera to drží v obraze. Keď dieťa
+  ťukne na tú vec, nálepka z nej odletí do albumu a hlas povie slovo („A tractor“). Keď prejde bez ťuknutia,
+  obláčik zmizne a nič sa nestane. Pozemné veci jazdia či chodia pomaly po voľnom pruhu vedľa trate, lietajúce
+  krúžia nad zemou bez budov a kopcov, delfín skáče vo vode; nikde nestoja na ceste, koľajach ani v rieke. S
+  ovládačom na vec skočí žltý krúžok a spodné tlačidlo ju ťukne.
+- **Svety sa odomykajú:** nová hra začína s tromi svetmi (lúka, hory, more); ostatné sú v rade svetov hore
+  vľavo tmavé. Každé štyri stanice (keď dieťa otvorí dvere) sa rozsvieti ďalší svet: jeho ikona v rade
+  zažiari, zaznie znelka a hlas povie jeho meno, a najbližšie výhybky doň čoskoro povedú. Je to odmena za
+  jazdenie, nie za zručnosť, a odomknuté svety ostanú. Cestujúci chcú ísť len do odomknutých svetov.
+- **Album nálepiek** (hore vpravo, kniha): strana pre každý svet s piatimi nálepkami vecí z toho sveta: štyri
+  dávajú cestujúci, piatu len hľadačka. Chýbajúce sú tmavé siluety. Ťuknutie na nálepku povie jej anglické slovo („A snowman“). Dole na strane čaká
   súprava, ktorú plná strana odomkne. Keď sa strana zaplní, príde slávnostná animácia bez textu (lúče,
   konfety, fanfára, súprava a jej meno) a súprava odíde do depa, ktorého tlačidlo potom svieti, kým ho dieťa
   neotvorí. Album aj depo sa zatvoria ťuknutím vedľa, krížikom alebo samy po chvíli. Jazda sa pri nich
@@ -134,9 +146,10 @@ nastavíš:
   podľa hlasitosti hry,
 - **hlásenia staníc** nahraté tvojím hlasom, pre každý svet jedno, najviac 8 sekúnd. Nahrávky ostávajú len v
   iPade (IndexedDB), nikam sa neposielajú,
-- **novinky v hre**: každú sa dá zapnúť a vypnúť (zatiaľ **Cestujúci a nálepky**; vypnuté = nikto nový
-  nenastúpi a tí, čo jazdia, vystúpia),
-- **vymazanie postupu**: album, odomknuté súpravy a objavené svety (nastavenia ostanú).
+- **novinky v hre**: každú sa dá zapnúť a vypnúť: **Cestujúci a nálepky** (vypnuté = nikto nový nenastúpi a tí,
+  čo jazdia, vystúpia), **Hľadačka** (vypnuté = nič nepríde a nálepku hľadačky dajú aj cestujúci) a
+  **Odomykanie svetov** (vypnuté = všetky svety hneď; po zapnutí platia znova odomknuté svety),
+- **vymazanie postupu**: album, odomknuté súpravy, odomknuté a objavené svety (nastavenia ostanú).
 
 Hra si pamätá album, odomknuté súpravy, objavené svety, vybranú súpravu a nastavenia (localStorage v
 zariadení). Postup prežije reštart aj aktualizáciu hry a funguje bez internetu. Nepoužíva sieť, analytiku ani
@@ -244,7 +257,9 @@ kamera v zábere, napríklad dvere v stanici), `__metro.scene()` (kusy trate a v
 `__metro.resetStats()` a `__metro.programs()` (počet shaderov), `__metro.addStickers(['cow'])` (nálepky
 rovno do albumu), `__metro.rideTo('sea')` (nastúpi cestujúci do daného sveta, bez argumentu do sveta za
 najbližšou výhybkou), `__metro.turnWorld()`, `__metro.setFeature('passengers', false)`, `__metro.setMode('driver')` a
-`__metro.tapSignal()` (ťuknutie na návestidlo, pri ktorom vlak čaká). `?mode=trip` alebo `?mode=driver` spustí
+`__metro.tapSignal()` (ťuknutie na návestidlo, pri ktorom vlak čaká), `__metro.seekSoon()` (vec hľadačky
+príde hneď, ako je pre ňu miesto), `__metro.tapSeek()` a `__metro.setStations(3)` (počet staníc k ďalšiemu
+svetu). `?mode=trip` alebo `?mode=driver` spustí
 hru rovno v danom režime, bez obrazovky výberu (tak bežia e2e testy). E2E testy ovládača podstrčia hre
 falošný ovládač (`e2e/fakePad.ts`).
 E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný cez `E2E_PORT=4291 npm run test:e2e`.
@@ -256,7 +271,8 @@ E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný ce
   v režime Strojvodca „brány“ štart, návestidlo a výhybka: plynulé zastavenie → čaká na dieťa → nápoveda →
   pokračuje),
   trolejové vedenie (`catenary`), priecestia (`crossing`: druh podľa cesty a stavový automat pokoj → výstraha →
-  závory dole → vlak prešiel → závory hore; `roadTraffic`: autá na ceste, rad pred priecestím), album a súpravy, ktoré odomyká (`album`), cestujúci s cieľom (`passengers`; trať
+  závory dole → vlak prešiel → závory hore; `roadTraffic`: autá na ceste, rad pred priecestím), album a súpravy, ktoré odomyká (`album`), hľadačka (`seek`: kedy príde ďalšia vec), cestujúci s cieľom
+  (`passengers`; trať
   podľa nich častejšie ponúka výhybku do ich sveta, `route`), svety a prechody (`worlds`, `env`, `transition`: obloha a počasie podľa
   polohy vlaku; `groundField`: ktorému svetu patrí ktoré miesto zeme), časovač (`session`) a ukladanie
   (`save`). Všetko je pokryté testami v `tests/`.

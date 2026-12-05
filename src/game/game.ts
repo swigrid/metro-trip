@@ -44,13 +44,17 @@ import { SaveStore, type Features, type Quality, type RideMode } from '../core/s
 import {
   ALL_STICKERS,
   isStickerId,
-  pageFull,
   PAGE_TRAIN,
+  SEEK,
   stickerFor,
   stickerWorld,
   trainPage,
+  travellerStickers,
+  type SeekKind,
   type StickerId,
 } from '../core/album';
+import { SeekPlanner } from '../core/seek';
+import { LANE_M, SEEK_MOTION, SEEK_ROOM, SeekView } from '../render/seekThings';
 import { Passengers, travellerLook, type Rider } from '../core/passengers';
 import { Rng } from '../core/rng';
 import { PlaySession } from '../core/session';
@@ -302,6 +306,12 @@ interface DebugState {
   /** Light signals in the scene and what they show. */
   signals: { piece: number; s: number; aspect: string }[];
   prompt: string | null;
+  /** The seek-and-find thing coming now (and if found), things found, worlds open and stations served. */
+  seek: { kind: string; found: boolean; ahead: number; onScreen: boolean } | null;
+  seeksFound: number;
+  openWorlds: WorldId[];
+  stationsServed: number;
+  worldsOpened: number;
   /** The game controller in use (its kind), the thing its focus is on, presses so far, things tapped. */
   pad: PadKind | null;
   thingFocus: string | null;
@@ -445,6 +455,15 @@ export class Game {
   private readonly modePicker: ModePicker;
   private startGate: Gate | null = null;
   private gateId = 0;
+  /** Worlds the route may lead into now (the Route keeps this very array), and those just opened. */
+  private readonly openWorlds: WorldId[] = [];
+  private readonly freshWorlds: WorldId[] = [];
+  /** The seek-and-find: when the next thing comes, and the one coming now. */
+  private readonly seekPlanner: SeekPlanner;
+  private seekThing: { view: SeekView; tp: Tappable; s: number; world: WorldId; found: boolean } | null =
+    null;
+  private seeksFound = 0;
+  private worldsOpened = 0;
   private thingFocusLeft = 0;
   private padActions = 0;
   private tapped = 0;
@@ -473,6 +492,8 @@ export class Game {
     this.rewardRng = new Rng(rewardSeed);
     this.passengers = new Passengers(new Rng(rewardSeed ^ 0x3a7));
     this.passengers.enabled = this.save.data.settings.features.passengers;
+    this.seekPlanner = new SeekPlanner(new Rng(rewardSeed ^ 0x5eec));
+    this.refreshOpenWorlds();
     this.audio.setVolume(this.save.data.settings.volume);
     this.applyVoice();
 
@@ -551,6 +572,7 @@ export class Game {
       ENABLED_WORLDS,
       () => ({
         have: this.save.stickers,
+        open: (w) => this.openWorlds.includes(w),
         train: (w) => {
           const id = PAGE_TRAIN[w];
           return { icon: iconFor(trainSet(id)), unlocked: this.save.hasTrain(id) };
@@ -598,7 +620,8 @@ export class Game {
       resetProgress: () => {
         const train = this.save.data.trainId;
         this.save.resetProgress(this.transition.world);
-        this.hud.setWorlds((w) => this.save.isVisited(w), this.transition.world);
+        this.refreshOpenWorlds();
+        this.showWorlds(this.transition.world);
         if (this.save.data.trainId !== train) this.setTrain(this.save.data.trainId);
         this.picker.select(this.save.data.trainId);
         this.album.refresh();
@@ -824,6 +847,7 @@ export class Game {
     this.picker.setVisible(true);
     this.album.setVisible(true);
     this.dropRiders();
+    this.dropSeek();
     this.buildRoute(Math.floor(Math.random() * 1e9), this.transition.world);
     this.hud.setStopped(false);
     void this.keepAwake(true);
@@ -892,11 +916,11 @@ export class Game {
     this.route = new Route({
       seed,
       startWorld,
-      worlds: ENABLED_WORLDS,
+      worlds: this.openWorlds,
       isVisited: (w) => this.save.isVisited(w),
       stations: true,
       accept: (p, sib) => pieceFits(p, this.site, sib),
-      wanted: () => this.passengers.destinations,
+      wanted: () => [...this.passengers.destinations, ...this.freshWorlds],
       listener: {
         added: (p) => (ready ? this.addView(p) : pending.push(p)),
         removed: (p, why) => this.removeView(p, why),
@@ -920,7 +944,7 @@ export class Game {
     this.inTunnel = this.onBridge = false;
     this.transition.reset(startWorld);
     this.save.visit(startWorld);
-    this.hud.setWorlds((w) => this.save.isVisited(w), startWorld);
+    this.showWorlds(startWorld);
     this.album.show(startWorld);
   }
 
@@ -1127,6 +1151,7 @@ export class Game {
   private tapThing(tp: Tappable): void {
     this.tapped++;
     this.taps.trigger(tp);
+    if (this.seekThing?.tp === tp) this.foundSeek();
     const other = tp.kind === 'oncoming' ? [...this.oncoming.values()].find((o) => o.tap === tp) : null;
     // A train's group stays at the origin: the sparkle goes over its first car.
     const over =
@@ -1447,6 +1472,15 @@ export class Game {
     }
   }
 
+  /** What the camera keeps in the picture besides the usual: a red signal, a seek-and-find thing coming by. */
+  private extraInShot(sFront: number): Vector3[] | undefined {
+    const sig = this.signalInShot(sFront);
+    const t = this.seekThing;
+    const ahead = t ? t.s - sFront : Infinity;
+    if (!t || t.found || ahead > 70 || ahead < -this.train.length) return sig;
+    return [...(sig ?? []), t.view.position.clone()];
+  }
+
   /** The red signal the train comes up to or waits at, for the camera to keep in the picture. */
   private signalInShot(sFront: number): Vector3[] | undefined {
     if (this.mode !== 'driver') return undefined;
@@ -1466,6 +1500,171 @@ export class Game {
       this.passengers.enabled = on;
       if (!on) this.dropRiders();
     }
+    if (key === 'seek' && !on) this.dropSeek();
+    if (key === 'unlockWorlds') {
+      this.refreshOpenWorlds();
+      this.showWorlds(this.transition.world);
+      this.album.refresh();
+    }
+  }
+
+  // ---------- worlds that open one by one ----------
+
+  /** The worlds the route may lead into (the Route holds this very array). */
+  private refreshOpenWorlds(): void {
+    const open = this.save.openWorlds(ENABLED_WORLDS);
+    this.openWorlds.splice(0, this.openWorlds.length, ...open);
+    for (let i = this.freshWorlds.length - 1; i >= 0; i--)
+      if (!open.includes(this.freshWorlds[i]!) || this.save.isVisited(this.freshWorlds[i]!))
+        this.freshWorlds.splice(i, 1);
+  }
+
+  /** The row of worlds: discovered ones bright, the one here ringed, the closed ones dark. */
+  private showWorlds(current: WorldId): void {
+    this.hud.setWorlds(
+      (w) => this.save.isVisited(w),
+      current,
+      (w) => this.openWorlds.includes(w),
+    );
+  }
+
+  /**
+   * The child opened the doors at a station: one more station on the trip.
+   * Every few stations a further world opens; its icon in the row lights up
+   * and the next junctions lead there soon (a reward for riding, not skill).
+   */
+  private stationServed(): void {
+    if (!this.save.data.settings.features.unlockWorlds) return;
+    const w = this.save.stationServed(ENABLED_WORLDS);
+    if (!w) return;
+    this.worldsOpened++;
+    this.refreshOpenWorlds();
+    if (!this.save.isVisited(w)) this.freshWorlds.push(w);
+    this.showWorlds(this.transition.world);
+    this.hud.openWorld(w);
+    this.album.refresh();
+    setTimeout(() => this.audio.discover(), 600);
+    // Its name once "Doors opening" has started, waiting for it to end (only one word can wait).
+    setTimeout(() => this.say('world', w, { polite: true }), 1500);
+  }
+
+  // ---------- the seek-and-find ----------
+
+  /** Now and then the next thing comes along the line: find it a place ahead. */
+  private updateSeek(dt: number, sFront: number): void {
+    const on = this.save.data.settings.features.seek;
+    const moving = on && !this.seekThing && this.session.state === 'playing' && this.sim.speed > 3;
+    if (this.seekPlanner.update(dt, moving) && moving) {
+      if (this.placeSeek(sFront)) this.seekPlanner.placed();
+      else this.seekPlanner.later();
+    }
+    const t = this.seekThing;
+    if (!t) return;
+    t.view.update(dt, this.time);
+    const p = this.toScreen(t.view.position);
+    this.rewards.seekInSight(p.on && !t.found);
+    // With a controller, its focus goes onto the thing when it comes in sight.
+    if (p.on && !t.found && this.pad.kind && !this.thingFocus) this.setThingFocus(t.tp);
+    // Gone by, behind the train and out of sight: it goes (and so does its bubble).
+    const behind = sFront - this.train.length - t.s;
+    if (behind > 30 && (!p.on || behind > 160)) this.dropSeek();
+  }
+
+  /**
+   * A place for the thing ahead, where nothing stands in its way: beside the
+   * line already laid, or beyond the junction on the branch picked now (if
+   * the child picks the other one, it simply goes by out there).
+   */
+  private placeSeek(sFront: number): boolean {
+    const j = this.route.junctionS ?? Infinity;
+    const station = this.route.nextStop(sFront)?.s ?? Infinity;
+    const ahead = [...this.route.chain, this.route.chosenCandidate()];
+    const tracks = (this.tracks ??= [...this.route.allPieces(), ...[...this.leftViews].map((v) => v.piece)]);
+    const trackGap = (x: number, z: number) => Math.min(...tracks.map((p) => p.path.distanceXZ(x, z)));
+    const sides = this.rewardRng.chance(0.5) ? [1, -1] : [-1, 1];
+    for (let s = sFront + 95; s <= sFront + 200; s += 12) {
+      // Not where the train stops at a station, nor right at the junction's switch.
+      if (Math.abs(s - station) < 80 || Math.abs(s - j) < 20) continue;
+      const { piece, local } = this.route.locate(s);
+      if (!ahead.includes(piece) || !this.views.get(piece.spec.id)?.ready) continue;
+      if (
+        inRange(piece.tunnel, local, 20) ||
+        inRange(piece.bridge, local, 10) ||
+        inRange(piece.viaduct, local, 10)
+      )
+        continue;
+      const kind: SeekKind = SEEK[piece.spec.world];
+      const motion = SEEK_MOTION[kind];
+      const room = SEEK_ROOM[kind];
+      const p = piece.path.pointAt(local);
+      const h = piece.path.headingAt(local);
+      const fx = Math.cos(h);
+      const fz = Math.sin(h);
+      for (const side of sides)
+        for (const lat of motion === 'water'
+          ? [26, 34, 44]
+          : motion === 'ground'
+            ? [14, 18, 24]
+            : [16, 22, 28]) {
+          const x = p.x - fz * side * lat;
+          const z = p.z + fx * side * lat;
+          let ok: boolean;
+          if (motion === 'ground') {
+            ok = true;
+            for (let k = 0; k <= LANE_M + 4 && ok; k += 4) {
+              const qx = x + fx * k;
+              const qz = z + fz * k;
+              ok =
+                this.site.free(qx, qz, room) && !this.site.wet(qx, qz, room) && trackGap(qx, qz) > room + 5;
+            }
+          } else if (motion === 'air') {
+            // Nothing tall where it flies: no building, hill or mountain under its circle.
+            ok =
+              trackGap(x, z) > Math.min(room, lat) * 0.5 &&
+              this.site.near(x, z, room + 2).every((d) => d.kind !== 'big' && d.kind !== 'tunnel');
+          } else {
+            ok =
+              this.site.wet(x, z, room) &&
+              this.site.wet(x + fx * 10, z + fz * 10, 3) &&
+              this.site.wet(x - fx * 10, z - fz * 10, 3);
+          }
+          if (!ok) continue;
+          const view = new SeekView(kind, new Vector3(x, 0, z), h);
+          this.scene.add(view.group);
+          const tp = this.taps.add(view.group, kind, {
+            radius: view.radius,
+            motion: motion === 'ground' ? 'jump' : 'none',
+          });
+          this.seekThing = { view, tp, s, world: piece.spec.world, found: false };
+          this.rewards.showSeek(STICKER_ART[kind]);
+          this.audio.bubble();
+          return true;
+        }
+    }
+    return false;
+  }
+
+  /** The child tapped the thing: its sticker flies into the album. */
+  private foundSeek(): void {
+    const t = this.seekThing;
+    if (!t || t.found) return;
+    t.found = true;
+    this.seeksFound++;
+    this.rewards.hideSeek(true);
+    const p = this.toScreen(t.view.position);
+    const from = p.on ? p : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    const id = SEEK[t.world];
+    this.rewards.flySticker(from.x, from.y, STICKER_ART[id], this.album.button, () => this.stickerLanded(id));
+  }
+
+  private dropSeek(): void {
+    const t = this.seekThing;
+    if (!t) return;
+    this.seekThing = null;
+    if (this.thingFocus === t.tp) this.setThingFocus(null);
+    this.taps.remove(t.tp);
+    t.view.dispose();
+    if (!t.found) this.rewards.hideSeek(false);
   }
 
   /** Everyone leaves (a new day, travellers switched off). */
@@ -1492,7 +1691,10 @@ export class Game {
     const look = v?.travellerLook;
     if (!v || !look || !v.travellerOutside || this.session.state !== 'playing') return;
     const have = this.save.stickers;
-    const rider = this.passengers.board(v.piece.spec.world, look, ENABLED_WORLDS, (w) => pageFull(w, have));
+    const seek = this.save.data.settings.features.seek;
+    // Rather to a world whose page still lacks a traveller's sticker.
+    const full = (w: WorldId) => travellerStickers(w, seek).every((id) => have.has(id));
+    const rider = this.passengers.board(v.piece.spec.world, look, this.openWorlds, full);
     if (!rider) return;
     this.boardingRider = rider;
     this.rewards.showBubble(rider.dest);
@@ -1553,8 +1755,9 @@ export class Game {
    * you!", and a sticker of that world flies from their hand into the album.
    */
   private thanks(r: Rider, at: Vector3): void {
-    this.say('passenger', 'thanks', { polite: true });
-    const id = stickerFor(r.dest, this.save.stickers, this.rewardRng);
+    // A reply to what just happened (the doors' word has long ended): not left waiting behind other words.
+    this.say('passenger', 'thanks');
+    const id = stickerFor(r.dest, this.save.stickers, this.rewardRng, this.save.data.settings.features.seek);
     const p = this.toScreen(at.clone().setY(at.y + HAND_UP));
     const from = p.on ? p : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
     this.audio.bubble();
@@ -1610,7 +1813,7 @@ export class Game {
       // The new world's name (after the discovery tune the first time).
       this.say('world', take.spec.world, { delay: first ? 2.3 : 0.4, polite: true });
     }
-    this.hud.setWorlds((w) => this.save.isVisited(w), take.spec.world);
+    this.showWorlds(take.spec.world);
   }
 
   private stationView(pieceId: number): PieceView | undefined {
@@ -1661,6 +1864,7 @@ export class Game {
         this.doorTarget = 1;
         this.audio.doors(true);
         this.say('station', 'doorsOpening');
+        this.stationServed();
         break;
       case 'boarding': {
         const v = this.stationView(e.stop.pieceId);
@@ -1935,12 +2139,13 @@ export class Game {
       front,
       junction: showJunction && j !== null && c?.turn ? { s: j, branches: [c.straight, c.turn] } : null,
       doors: this.doorFocus(sFront),
-      extra: this.signalInShot(sFront),
+      extra: this.extraInShot(sFront),
       crossing: this.crossingFocus(sFront),
     });
     if (this.lookBack) this.aimBack(sFront);
     this.trackCamera(front, dt);
     this.updateBoarding();
+    this.updateSeek(dt, sFront);
     this.updateThingFocus(dt);
     this.sky.update(env, this.camera.position, front, dt);
     this.weather.update(env, this.camera.position, front, this.route.headingAt(sFront), dt);
@@ -2457,6 +2662,18 @@ export class Game {
         .filter((v) => v.signal)
         .map((v) => ({ piece: v.piece.spec.id, s: v.piece.s0 + v.signal!.at, aspect: v.signal!.aspect })),
       prompt: this.bigPrompt(),
+      seek: this.seekThing
+        ? {
+            kind: this.seekThing.view.kind,
+            found: this.seekThing.found,
+            ahead: this.seekThing.s - this.sim.s,
+            onScreen: this.toScreen(this.seekThing.view.position).on,
+          }
+        : null,
+      seeksFound: this.seeksFound,
+      openWorlds: [...this.openWorlds],
+      stationsServed: this.save.data.stations,
+      worldsOpened: this.worldsOpened,
       pad: this.pad.kind,
       thingFocus: this.thingFocus?.kind ?? null,
       padActions: this.padActions,
@@ -2498,6 +2715,22 @@ export class Game {
       turnWorld: () => this.route.candidates?.turn?.spec.world ?? null,
       setFeature: (key: keyof Features, on: boolean) => this.setFeature(key, on),
       setMode: (m: RideMode) => this.setMode(m),
+      /** The next seek-and-find thing comes as soon as there is a place for it. */
+      seekSoon: () => {
+        this.seekPlanner.due = 0;
+      },
+      /** Tap the seek-and-find thing, as a finger would. */
+      tapSeek: () => {
+        const t = this.seekThing;
+        if (!t) return false;
+        this.unlockAudio();
+        this.tapThing(t.tp);
+        return true;
+      },
+      /** Stations served so far (for testing the worlds that open). */
+      setStations: (n: number) => {
+        this.save.data.stations = n;
+      },
       /** Tap the light signal the train waits at, as a finger would. */
       tapSignal: () => {
         const g = this.sim.gate;

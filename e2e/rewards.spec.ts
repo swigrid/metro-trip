@@ -37,15 +37,16 @@ interface Debug {
   };
 }
 
+/** Album pages: four stickers travellers give, then the seek-and-find one. */
 const PAGES: Record<string, string[]> = {
-  meadow: ['cow', 'sheep', 'duck', 'windmill'],
-  mountains: ['snowman', 'chalet', 'deer', 'fir'],
-  sea: ['lighthouse', 'boat', 'crab', 'seagull'],
-  city: ['house', 'car', 'fireworks', 'crossing'],
-  desert: ['camel', 'cactus', 'pyramid', 'palm'],
-  jungle: ['monkey', 'parrot', 'frog', 'flower'],
-  harbor: ['ship', 'tug', 'crane', 'container'],
-  rainbow: ['rainbow', 'umbrella', 'cloud', 'balloon'],
+  meadow: ['cow', 'sheep', 'duck', 'windmill', 'tractor'],
+  mountains: ['snowman', 'chalet', 'deer', 'fir', 'eagle'],
+  sea: ['lighthouse', 'boat', 'crab', 'seagull', 'dolphin'],
+  city: ['house', 'car', 'fireworks', 'crossing', 'helicopter'],
+  desert: ['camel', 'cactus', 'pyramid', 'palm', 'jeep'],
+  jungle: ['monkey', 'parrot', 'frog', 'flower', 'elephant'],
+  harbor: ['ship', 'tug', 'crane', 'container', 'seaplane'],
+  rainbow: ['rainbow', 'umbrella', 'cloud', 'balloon', 'butterfly'],
 };
 const PAGE_TRAIN: Record<string, string> = {
   meadow: 'tram',
@@ -121,10 +122,10 @@ test('a traveller rides to their world and gives a sticker; a full page unlocks 
   await expect(page.locator('.doorbtn[data-door="close"]')).toBeVisible({ timeout: 40_000 });
   await page.locator('.doorbtn[data-door="close"]').tap({ force: true });
 
-  // Three stickers of that page are there already: the traveller brings the last one.
+  // The page is full but for one traveller's sticker: the traveller brings it.
   await page.evaluate(
     (ids) => (window as unknown as Debug).__metro.addStickers(ids),
-    PAGES[dest]!.slice(0, 3),
+    [...PAGES[dest]!.slice(0, 3), PAGES[dest]![4]!],
   );
 
   // Ride on until a junction leads into the traveller's world, and take it.
@@ -185,10 +186,10 @@ test('a traveller rides to their world and gives a sticker; a full page unlocks 
   await page.locator('.album-btn').tap();
   await expect(page.locator('.album')).toBeVisible();
   await page.locator(`.album-tab[data-world="${dest}"]`).tap();
-  await expect(page.locator('.album-slot.has')).toHaveCount(4);
+  await expect(page.locator('.album-slot.has')).toHaveCount(5);
   await expect(page.locator('.album-train:not(.locked)')).toBeVisible();
   await page.locator('.album-tab[data-world="rainbow"]').tap();
-  await expect(page.locator('.album-slot.empty')).toHaveCount(4);
+  await expect(page.locator('.album-slot.empty')).toHaveCount(5);
   await page.locator('.album-close').tap();
   await expect(page.locator('.album')).toBeHidden();
 

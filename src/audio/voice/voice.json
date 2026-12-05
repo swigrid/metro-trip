@@ -15,6 +15,12 @@
       "speed": 0.9,
       "heard": "A boat."
     },
+    "a-butterfly": {
+      "text": "A butterfly",
+      "say": "A butterfly!",
+      "speed": 0.9,
+      "heard": "A butterfly."
+    },
     "a-cabin": {
       "text": "A cabin",
       "say": "A cabin,",
@@ -75,6 +81,12 @@
       "speed": 0.85,
       "heard": "A deal."
     },
+    "a-dolphin": {
+      "text": "A dolphin",
+      "say": "A dolphin,",
+      "speed": 0.95,
+      "heard": "A dolphin."
+    },
     "a-duck": {
       "text": "A duck",
       "say": "A duck",
@@ -93,11 +105,23 @@
       "speed": 0.85,
       "heard": "A frog."
     },
+    "a-helicopter": {
+      "text": "A helicopter",
+      "say": "A helicopter.",
+      "speed": 0.9,
+      "heard": "A helicopter."
+    },
     "a-house": {
       "text": "A house",
       "say": "A house.",
       "speed": 0.9,
       "heard": "A house."
+    },
+    "a-jeep": {
+      "text": "A jeep",
+      "say": "A jeep",
+      "speed": 0.95,
+      "heard": "A Jeep."
     },
     "a-lighthouse": {
       "text": "A lighthouse",
@@ -141,6 +165,12 @@
       "speed": 0.9,
       "heard": "A seagull."
     },
+    "a-seaplane": {
+      "text": "A seaplane",
+      "say": "A seaplane!",
+      "speed": 0.8,
+      "heard": "A sea plane."
+    },
     "a-sheep": {
       "text": "A sheep",
       "say": "A sheep",
@@ -159,6 +189,12 @@
       "speed": 0.85,
       "heard": "A snowman."
     },
+    "a-tractor": {
+      "text": "A tractor",
+      "say": "A tractor.",
+      "speed": 0.9,
+      "heard": "A tractor."
+    },
     "a-tree": {
       "text": "A tree",
       "say": "A tree!",
@@ -176,6 +212,18 @@
       "say": "A windmill!",
       "speed": 0.9,
       "heard": "A windmill."
+    },
+    "an-eagle": {
+      "text": "An eagle",
+      "say": "An eagle.",
+      "speed": 0.8,
+      "heard": "An eagle."
+    },
+    "an-elephant": {
+      "text": "An elephant",
+      "say": "An elephant.",
+      "speed": 0.9,
+      "heard": "An elephant."
     },
     "an-umbrella": {
       "text": "An umbrella",

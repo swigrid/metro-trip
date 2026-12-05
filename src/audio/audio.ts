@@ -580,6 +580,33 @@ export class AudioEngine {
         break;
       case 'crossing':
         return this.crossingTap(true);
+      case 'tractor':
+        // A diesel's putter.
+        for (let i = 0; i < 6; i++) this.burst(0.06, 0.07, 160, 'lowpass', i * 0.11, 2);
+        break;
+      case 'jeep':
+        t(523, 0, 0.14, 'square', 0.04);
+        t(523, 0.2, 0.2, 'square', 0.04);
+        break;
+      case 'elephant':
+        t(340, 0, 0.7, 'sawtooth', 0.07, 520);
+        t(170, 0.05, 0.6, 'triangle', 0.05, 260);
+        break;
+      case 'eagle':
+        t(1900, 0, 0.35, 'sine', 0.05, 1200);
+        t(1800, 0.4, 0.3, 'sine', 0.04, 1100);
+        break;
+      case 'helicopter':
+      case 'seaplane':
+        for (let i = 0; i < 10; i++)
+          this.burst(0.05, 0.06, kind === 'helicopter' ? 220 : 400, 'lowpass', i * 0.07, 2);
+        break;
+      case 'dolphin':
+        for (let i = 0; i < 4; i++) t(1400 + i * 300, i * 0.08, 0.07, 'sine', 0.05, 2200 + i * 300);
+        break;
+      case 'butterfly':
+        [1568, 2093, 2637].forEach((f, i) => this.bell(f, i * 0.08, 0.4, 0.04));
+        break;
       case 'signal':
         // The relay of a signal: a dry "clack" and a soft electric hum.
         this.burst(0.05, 0.12, 900, 'bandpass', 0, 3);
