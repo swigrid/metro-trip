@@ -79,7 +79,15 @@ const TAP: Record<Exclude<TapKind, 'train' | 'oncoming'>, string> = {
   cloud: 'A cloud',
   // Only when tapped: a train riding over a crossing says nothing.
   crossing: 'Level crossing',
+  // A light signal shows green after a tap (in the driver mode a red one lets the train go).
+  signal: 'Green light!',
 };
+
+/** The driver mode: the train stops at a red signal, or before a junction, and waits for the child. */
+const DRIVER = {
+  redLight: 'Red light!',
+  leftOrRight: 'Left or right?',
+} as const;
 
 /** Album stickers: the word said when a sticker lands in the album and when it is tapped there. */
 const STICKER: Record<StickerId, string> = {
@@ -169,6 +177,7 @@ export const PHRASEBOOK = {
   travel: TRAVEL,
   sticker: STICKER,
   passenger: PASSENGER,
+  driver: DRIVER,
 } as const;
 
 type Book = typeof PHRASEBOOK;

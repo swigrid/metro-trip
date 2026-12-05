@@ -59,7 +59,7 @@ test('a train comes the other way, greets ours once with its horn and lights, an
   const errors: string[] = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   await expect.poll(async () => (await state(page)).speed, { timeout: 30_000 }).toBeGreaterThan(4);
   // The first tap switches the sound on (a browser rule); the horn says no word.
   await page.locator('.horn').tap();
@@ -119,7 +119,7 @@ test("it answers the child's horn, and a tap on it says its name", async ({ page
   const errors: string[] = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   await expect.poll(async () => (await state(page)).speed, { timeout: 30_000 }).toBeGreaterThan(4);
   await page.locator('.horn').tap();
 

@@ -28,7 +28,7 @@ test('rides on its own for 60 s and takes a junction into a new world', async ({
   page.on('pageerror', (e) => errors.push(e.message));
 
   const started = Date.now();
-  await page.goto('./?e2e&nosw&seed=7');
+  await page.goto('./?e2e&mode=trip&nosw&seed=7');
   await expect(page.locator('canvas')).toBeVisible();
   // No letters for the child: every control is a pictogram.
   await expect(page.locator('.hud')).toHaveText('');
@@ -60,7 +60,7 @@ test('rides on its own for 60 s and takes a junction into a new world', async ({
 });
 
 test('stop button holds the train and it continues by itself', async ({ page }) => {
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   await expect.poll(async () => (await state(page)).speed, { timeout: 30_000 }).toBeGreaterThan(4);
   await page.locator('.stopgo').tap();
   await expect(page.locator('.stopgo.go')).toBeVisible();
@@ -71,7 +71,7 @@ test('stop button holds the train and it continues by itself', async ({ page }) 
 });
 
 test('camera buttons switch views', async ({ page }) => {
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   for (const cam of ['side', 'cab', 'bird', 'chase']) {
     await page.locator(`[data-cam="${cam}"]`).tap();
     await expect(page.locator(`[data-cam="${cam}"]`)).toHaveAttribute('aria-pressed', 'true');
@@ -87,7 +87,7 @@ test('is installable and works offline (manifest + service worker)', async ({ pa
   expect(sw.ok()).toBe(true);
   const body = await sw.text();
   expect(body).toContain('index.html');
-  await page.goto('./?e2e');
+  await page.goto('./?e2e&mode=trip');
   await expect(page.locator('link[rel="manifest"]')).toHaveCount(1);
 });
 
@@ -96,7 +96,7 @@ const endDay = (page: Page) => page.evaluate(() => (window as unknown as Debug).
 const warp = (page: Page, m: number) => page.evaluate((d) => (window as unknown as Debug).__metro.warp(d), m);
 
 test('train picker changes the train and remembers it', async ({ page }) => {
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   await page.locator('.train-btn').tap();
   await expect(page.locator('.picker')).toBeVisible();
   await page.locator('.pick[data-train="red"]').tap();
@@ -114,7 +114,7 @@ test('steam trains: picked like the metro, they smoke, whistle and need no wire'
   page.on('pageerror', (e) => errors.push(e.message));
   type Steam = { train: string; electric: boolean; smoke: number; horns: number; speed: number };
   const steam = async () => (await state(page)) as unknown as Steam;
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   await page.locator('.train-btn').tap();
   // Four metro trains and four steam trains, all as pictograms (and eight special ones, still locked).
   await expect(page.locator('.pick.metro:not(.locked)')).toHaveCount(4);
@@ -144,7 +144,7 @@ test('steam trains: picked like the metro, they smoke, whistle and need no wire'
 });
 
 test('parent menu opens only after holding the corner for 3 s', async ({ page }) => {
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   const corner = page.locator('.parent-corner');
   // A short tap does nothing.
   await corner.dispatchEvent('pointerdown');
@@ -168,7 +168,7 @@ test('parent menu opens only after holding the corner for 3 s', async ({ page })
 
 test('at the end of the day the metro drives to the depot and goes to sleep', async ({ page }) => {
   test.setTimeout(150_000);
-  await page.goto('./?e2e&nosw&seed=5');
+  await page.goto('./?e2e&mode=trip&nosw&seed=5');
   await expect.poll(async () => (await state(page)).speed, { timeout: 30_000 }).toBeGreaterThan(4);
   await endDay(page);
   // Skip ahead along the line; the depot comes within the next two pieces.

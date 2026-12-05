@@ -261,6 +261,12 @@
       "speed": 0.8,
       "heard": "Golden Train"
     },
+    "green-light": {
+      "text": "Green light!",
+      "say": "Green light!",
+      "speed": 0.8,
+      "heard": "Green light"
+    },
     "green-steam-train": {
       "text": "Green steam train",
       "say": "Green steam train",
@@ -315,6 +321,12 @@
       "speed": 0.9,
       "heard": "Left."
     },
+    "left-or-right": {
+      "text": "Left or right?",
+      "say": "Left or right!",
+      "speed": 0.85,
+      "heard": "Left or right?"
+    },
     "lets-go": {
       "text": "Let's go!",
       "say": "Let's go!",
@@ -368,6 +380,12 @@
       "say": "Rainbow train!",
       "speed": 0.85,
       "heard": "Rainbow train."
+    },
+    "red-light": {
+      "text": "Red light!",
+      "say": "Red light!",
+      "speed": 0.85,
+      "heard": "Red light"
     },
     "red-steam-train": {
       "text": "Red steam train",

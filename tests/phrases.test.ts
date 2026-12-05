@@ -41,13 +41,14 @@ const TAP_KINDS = [
   'tree',
   'cloud',
   'crossing',
+  'signal',
 ] as const satisfies readonly TapKind[];
 // Fails to compile when a new TapKind is not listed above.
 type Missing = Exclude<TapKind, 'train' | 'oncoming' | (typeof TAP_KINDS)[number]>;
 const allListed: [Missing] extends [never] ? true : Missing = true;
 
 /** Plain English: letters, spaces and a little punctuation, no Slovak diacritics. */
-const ENGLISH = /^[A-Z][A-Za-z' ]*[a-z]!?$/;
+const ENGLISH = /^[A-Z][A-Za-z' ]*[a-z][!?]?$/;
 
 describe('English phrasebook', () => {
   it('names every special train and says thank you', () => {

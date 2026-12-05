@@ -9,6 +9,24 @@ svete. V hre nie je ani jedno písmeno.
 
 ## Ako sa to hrá
 
+**Dva režimy.** Na začiatku hry (aj po novom dni) si dieťa vyberie jeden z dvoch veľkých obrázkov, bez textu:
+strojvodca s čiapkou (**Strojvodca**) alebo vlak pod obláčikom (**Výlet**). Obrázok naposledy zvoleného režimu má
+žltý krúžok a keď nikto nevyberá, po 25 sekundách sa sám spustí. Výber ide dotykom aj ovládačom; zmeniť ho môže aj
+rodič v rodičovskom menu.
+
+- **Výlet:** všetko ide samo, ako je opísané nižšie.
+- **Strojvodca:** vlak ide medzi udalosťami sám a rýchlosť je stále automatická, ale pri udalosti plynulo
+  zastaví a čaká na dieťa. Na **štarte** (na začiatku jazdy a po zatvorení dverí v stanici) pulzuje veľké zelené
+  tlačidlo so šípkou. Pred **červeným návestidlom** pri trati („Red light!“) sa ukáže veľké tlačidlo s návestidlom;
+  ťuknutie naň alebo priamo na návestidlo ho prepne na zelenú („Green light!“) a vlak sa rozbehne. Pred
+  **výhybkou** vlak zastaví a tlačidlá výhybky sa trasú („Left or right?“), kým dieťa nevyberie smer. **Dvere** v
+  stanici ako doteraz. Nič sa nedá pokaziť: keď dieťa nič neurobí, vlak trpezlivo čaká a asi po 6 sekundách jemne
+  napovie (výraznejší pulz, slovo), potom raz za čas znova. Žiadny trest ani časový limit. Návestidlá stoja v
+  strede niektorých rovných a kopcovitých úsekov, nikdy dve za sebou, takže červené príde nanajvýš raz za 30 až
+  40 sekúnd jazdy; kamera ho pri zastavení drží v zábere. Vo Výlete svietia návestidlá na zeleno. Vlaky oproti,
+  priecestia a autá fungujú ďalej aj pri stojacom vlaku. S ovládačom: spodné tlačidlo je štart a návestidlo
+  (krúžok ovládača skočí rovno na návestidlo), smerový kríž výhybka.
+
 - **Všetko ide samo,** okrem dverí v stanici (pozri nižšie). Veľké červené tlačidlo metro zastaví, zelené ho
   pustí. Samo sa pohne po 3 sekundách.
 - **Výhybka:** ťuknutie na piktogram iného sveta znamená odbočiť. Vybraná vetva koľají zožltne, výmena cvakne a
@@ -110,6 +128,7 @@ nastavíš:
 - **dĺžku hrania** (10, 15, 20 alebo 30 minút, prípadne bez limitu; predvolene 15 minút). Po uplynutí času metro
   dôjde do depa, zhasnú svetlá, zaznie uspávanka a obrazovka prejde do noci. Ďalšiu jazdu spustíš tlačidlom
   **Nový deň**,
+- **režim hry**: Výlet alebo Strojvodca (dieťa ho vyberá aj samo na začiatku hry),
 - **hlasitosť** a **kvalitu grafiky**,
 - **anglické slová**: zapnuté alebo vypnuté (predvolene zapnuté) a tlačidlo **Vypočuť ukážku**. Slová idú
   podľa hlasitosti hry,
@@ -128,16 +147,16 @@ reklamy.
 Hra sa dá hrať celá len ovládačom (Xbox, PlayStation DualShock alebo DualSense, MFi), bez jediného dotyku, a
 dotyk popri ňom funguje ďalej. Rýchlosť ostáva automatická.
 
-| Ovládač                                          | Čo urobí                                                                                       |
-| ------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
-| spodné tlačidlo (Xbox A, PlayStation ✕)          | potvrdenie: dvere v stanici, pustiť vlak po zastavení, ťuknúť na vec v krúžku, tlačidlo v menu |
-| pravé tlačidlo (Xbox B, PlayStation ○)           | trúbenie; v albume, depe a menu späť                                                           |
-| ľavé tlačidlo (Xbox X, PlayStation □)            | zastaviť a pustiť                                                                              |
-| horné tlačidlo (Xbox Y, PlayStation △)           | album                                                                                          |
-| tlačidlo menu (≡, Options)                       | depo                                                                                           |
-| bočné tlačidlá LB/RB, pravá páčka doľava/doprava | kamera, pohľad po pohľade                                                                      |
-| smerový kríž, ľavá páčka                         | na výhybke doľava či doprava; inak žltý krúžok cez veci na ťukanie; v menu pohyb po tlačidlách |
-| zobrazenie (⧉, Share/Create) + menu, držať 3 s   | rodičovské menu (gesto pre dospelého)                                                          |
+| Ovládač                                          | Čo urobí                                                                                                                        |
+| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| spodné tlačidlo (Xbox A, PlayStation ✕)          | potvrdenie: dvere v stanici, štart a návestidlo (Strojvodca), pustiť vlak po zastavení, ťuknúť na vec v krúžku, tlačidlo v menu |
+| pravé tlačidlo (Xbox B, PlayStation ○)           | trúbenie; v albume, depe a menu späť                                                                                            |
+| ľavé tlačidlo (Xbox X, PlayStation □)            | zastaviť a pustiť                                                                                                               |
+| horné tlačidlo (Xbox Y, PlayStation △)           | album                                                                                                                           |
+| tlačidlo menu (≡, Options)                       | depo                                                                                                                            |
+| bočné tlačidlá LB/RB, pravá páčka doľava/doprava | kamera, pohľad po pohľade                                                                                                       |
+| smerový kríž, ľavá páčka                         | na výhybke doľava či doprava; inak žltý krúžok cez veci na ťukanie; v menu pohyb po tlačidlách                                  |
+| zobrazenie (⧉, Share/Create) + menu, držať 3 s   | rodičovské menu (gesto pre dospelého)                                                                                           |
 
 Keď je ovládač pripojený, pri tlačidlách v hre je nakreslené tlačidlo ovládača, ktoré urobí to isté, bez písmen:
 Xbox farebným kruhom (zelený, červený, modrý, žltý), PlayStation tvarom (✕ ○ □ △), iný ovládač polohou v
@@ -224,14 +243,18 @@ kamera v zábere, napríklad dvere v stanici), `__metro.scene()` (kusy trate a v
 `__metro.lookBack(true)` (pohľad späť na snímky), `__metro.tapCrossing()` (ťuknutie na najbližšie priecestie),
 `__metro.resetStats()` a `__metro.programs()` (počet shaderov), `__metro.addStickers(['cow'])` (nálepky
 rovno do albumu), `__metro.rideTo('sea')` (nastúpi cestujúci do daného sveta, bez argumentu do sveta za
-najbližšou výhybkou), `__metro.turnWorld()` a `__metro.setFeature('passengers', false)`. E2E testy ovládača podstrčia hre
+najbližšou výhybkou), `__metro.turnWorld()`, `__metro.setFeature('passengers', false)`, `__metro.setMode('driver')` a
+`__metro.tapSignal()` (ťuknutie na návestidlo, pri ktorom vlak čaká). `?mode=trip` alebo `?mode=driver` spustí
+hru rovno v danom režime, bez obrazovky výberu (tak bežia e2e testy). E2E testy ovládača podstrčia hre
 falošný ovládač (`e2e/fakePad.ts`).
 E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný cez `E2E_PORT=4291 npm run test:e2e`.
 
 ### Štruktúra
 
 - `src/core`: čistá logika bez grafiky. Generovanie trate (`trackPlan`, `path`, `route`), pohyb vlaku a stanice
-  (`trainSim`: v stanici stavový automat príchod → čaká na otvorenie → nástup → čaká na zatvorenie → odchod),
+  (`trainSim`: v stanici stavový automat príchod → čaká na otvorenie → nástup → čaká na zatvorenie → odchod;
+  v režime Strojvodca „brány“ štart, návestidlo a výhybka: plynulé zastavenie → čaká na dieťa → nápoveda →
+  pokračuje),
   trolejové vedenie (`catenary`), priecestia (`crossing`: druh podľa cesty a stavový automat pokoj → výstraha →
   závory dole → vlak prešiel → závory hore; `roadTraffic`: autá na ceste, rad pred priecestím), album a súpravy, ktoré odomyká (`album`), cestujúci s cieľom (`passengers`; trať
   podľa nich častejšie ponúka výhybku do ich sveta, `route`), svety a prechody (`worlds`, `env`, `transition`: obloha a počasie podľa

@@ -29,6 +29,14 @@ export interface Features {
 
 export const DEFAULT_FEATURES: Features = { passengers: true };
 
+/**
+ * How the train goes: the trip ("Výlet"), where everything goes by itself,
+ * or the driver ("Strojvodca"), where it stops at a start, a red signal and
+ * a junction and waits for the child.
+ */
+export type RideMode = 'trip' | 'driver';
+export const RIDE_MODES: readonly RideMode[] = ['trip', 'driver'];
+
 export interface Settings {
   /** Minutes of play before the metro goes to sleep; 0 = no limit. */
   playMinutes: number;
@@ -38,6 +46,8 @@ export interface Settings {
   /** Say in English what the child picked. */
   voice: boolean;
   features: Features;
+  /** The mode picked last (the start screen offers it first). */
+  mode: RideMode;
 }
 
 export interface SaveData {
@@ -60,6 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {
   quality: 'auto',
   voice: true,
   features: { ...DEFAULT_FEATURES },
+  mode: 'trip',
 };
 export const DEFAULT_TRAIN = 'green';
 
@@ -136,6 +147,7 @@ export function parseSave(raw: string | null, startWorld: WorldId, trainIds: rea
       quality,
       voice: current && typeof s.voice === 'boolean' ? s.voice : DEFAULT_SETTINGS.voice,
       features,
+      mode: s.mode === 'driver' ? 'driver' : 'trip',
     },
     stickers,
     trains,

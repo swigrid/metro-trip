@@ -258,6 +258,20 @@ export interface Piece {
   depotS?: number;
   /** Local arc length where the road crosses the line (a level crossing). */
   crossingS?: number;
+  /** Local arc length of a light signal beside our track (see `signalIndex`). */
+  signalS?: number;
+}
+
+/**
+ * Light signals stand beside our track in the middle of most plain and hilly
+ * pieces (three in four, but never two pieces in a row, see Route), away from stations, crossings, tunnels and
+ * bridges, so that in the driver mode a red one comes at most every 20 to 40
+ * seconds of riding. The choice comes from the piece's own seed, so the rest
+ * of the plan stays as it was.
+ */
+export function signalIndex(spec: PieceSpec): number | undefined {
+  if (spec.kind !== 'plain' && spec.kind !== 'hills') return undefined;
+  return spec.seed % 4 !== 0 ? 4.5 : undefined;
 }
 
 export function makePiece(spec: PieceSpec, s0: number): Piece {
@@ -280,6 +294,8 @@ export function makePiece(spec: PieceSpec, s0: number): Piece {
   if (f.station !== undefined) piece.stationS = path.indexToS(f.station);
   if (f.depot !== undefined) piece.depotS = path.indexToS(f.depot);
   if (f.crossing !== undefined) piece.crossingS = path.indexToS(f.crossing);
+  const sig = signalIndex(spec);
+  if (sig !== undefined) piece.signalS = path.indexToS(sig);
   return piece;
 }
 

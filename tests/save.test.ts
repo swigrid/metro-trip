@@ -47,6 +47,7 @@ describe('save data', () => {
       quality: 'auto',
       voice: true,
       features: { passengers: true },
+      mode: 'trip',
     });
   });
 

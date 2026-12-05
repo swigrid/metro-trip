@@ -58,7 +58,7 @@ test('rides through a junction into another world: the switch and the old world 
   page.on('pageerror', (e) => errors.push(e.message));
 
   // Seed 3: the first junction leads from the meadow into the snowy mountains.
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   await expect.poll(async () => (await state(page)).speed, { timeout: 30_000 }).toBeGreaterThan(4);
   const first = await scene(page);
   const j = first.junctions[0]!.s;
@@ -128,7 +128,7 @@ test('rides through a junction into another world: the switch and the old world 
 
 test('without a tap the train stays in its world and the other branch is left aside', async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   await expect.poll(async () => (await state(page)).speed, { timeout: 30_000 }).toBeGreaterThan(4);
   const first = await scene(page);
   const j = first.junctions[0]!.s;
@@ -146,7 +146,7 @@ test('without a tap the train stays in its world and the other branch is left as
 
 test('the side view glides into the tunnel right behind the switch instead of jumping', async ({ page }) => {
   test.setTimeout(120_000);
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   await expect.poll(async () => (await state(page)).speed, { timeout: 30_000 }).toBeGreaterThan(4);
   await page.locator('[data-cam="side"]').tap();
   const j = (await scene(page)).junctions[0]!.s;

@@ -317,6 +317,21 @@ body {
   background: #2e86de;
 }
 
+/* The driver mode: go again (green) and a red signal to turn green (dark). */
+.doorbtn.go .disc {
+  background: #2ea84f;
+}
+
+.doorbtn.signal .disc {
+  background: #1d2129;
+}
+
+/* The driver mode before a junction: its buttons wiggle as long as the train waits. */
+.junction.urgent:not(.sel) {
+  animation: pulse 0.7s ease-in-out infinite;
+  border-color: var(--yellow);
+}
+
 .doorbtn .disc svg {
   width: 74%;
   height: 74%;
@@ -1252,6 +1267,57 @@ body {
   background-image: var(--pad-south);
 }
 
+/* ---------- the two modes ---------- */
+
+.mode-picker {
+  position: absolute;
+  inset: 0;
+  z-index: 12;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle, rgba(30, 50, 100, 0.55), rgba(10, 14, 22, 0.8));
+  pointer-events: auto;
+  transition: opacity 0.35s;
+}
+
+.mode-picker[hidden] {
+  display: none;
+}
+
+.mode-picker.closing {
+  opacity: 0;
+}
+
+.mode-row {
+  --m: clamp(120px, min(36vmin, (100vw - var(--safe-l) - var(--safe-r) - 80px) / 2), 300px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: clamp(20px, 6vmin, 80px);
+}
+
+.mode {
+  width: var(--m);
+  height: var(--m);
+  background: rgba(255, 255, 255, 0.95);
+  border: clamp(5px, 1vmin, 9px) solid #fff;
+  animation: breathe 1.8s ease-in-out infinite;
+}
+
+.mode svg {
+  width: 80%;
+  height: 80%;
+}
+
+.mode.last {
+  border-color: var(--yellow);
+  box-shadow: 0 0 0 10px rgba(255, 210, 63, 0.5);
+}
+
+.mode.picked {
+  transform: scale(1.15);
+}
+
 /* ---------- parent corner and menu ---------- */
 
 .parent-corner {
@@ -1440,10 +1506,11 @@ body {
   margin-top: 12px;
 }
 
+/* The switch's name on its own line, its buttons under it on the left as in every other row
+   (so a controller's focus goes straight down to them). */
 .parent-card .fname {
-  align-self: center;
+  flex-basis: 100%;
   font-weight: 600;
-  margin-right: auto;
 }
 
 .parent-card footer {

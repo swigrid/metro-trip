@@ -40,6 +40,28 @@ export type StationPhase =
 /** Which door button the child should see now. */
 export type DoorPrompt = 'open' | 'close';
 
+/**
+ * The driver mode ("Strojvodca"): between events the train rides on its own,
+ * but at an event it stops and waits for the child: to start (also after a
+ * station), at a red signal, before a junction. In the trip mode ("Výlet")
+ * the game passes no gates and everything goes by itself.
+ */
+export type GateKind = 'start' | 'signal' | 'junction';
+
+export interface Gate {
+  /** Each gate is waited at once: after the child's go the train passes it. */
+  id: string;
+  kind: GateKind;
+  /** Route distance where the front of the train stops. */
+  s: number;
+}
+
+/** Waiting at a gate, a gentle hint comes after this long and then again this often (seconds). */
+export const GATE_HINT_S = 6;
+export const GATE_HINT_EVERY_S = 12;
+/** A gate this far behind the front is gone (the train passed it before it was set). */
+const GATE_PASSED_M = 2;
+
 export type SimEvent =
   | { type: 'arrive'; stop: StopPoint }
   | { type: 'awaitOpen'; stop: StopPoint }
@@ -51,7 +73,13 @@ export type SimEvent =
   | { type: 'remind'; stop: StopPoint; prompt: DoorPrompt; count: number }
   | { type: 'depart'; stop: StopPoint }
   | { type: 'depot'; stop: StopPoint }
-  | { type: 'resume' };
+  | { type: 'resume' }
+  /** The train stands at a gate and waits for the child. */
+  | { type: 'awaitGate'; gate: Gate }
+  /** Still waiting: a gentle hint (`count` hints so far). */
+  | { type: 'gateHint'; gate: Gate; count: number }
+  /** The child said go: the train rides on past the gate. */
+  | { type: 'gateGo'; gate: Gate };
 
 /** Seconds spent in the timed phases of a station stop. */
 export const DWELL = {
@@ -83,7 +111,12 @@ export class TrainSim {
   reminders = 0;
   stop: StopPoint | null = null;
   asleep = false;
+  /** The gate the train waits at (driver mode), how long it has waited and how many hints came. */
+  gate: Gate | null = null;
+  gateWaiting = 0;
+  gateHints = 0;
   private readonly served = new Set<number>();
+  private readonly passedGates = new Set<string>();
 
   constructor(startS = 0) {
     this.s = startS;
@@ -109,6 +142,20 @@ export class TrainSim {
     this.held = !this.held;
     this.holdLeft = AUTO_RESUME_S;
     return this.held;
+  }
+
+  /** The child's go at a gate: the train rides on and passes it. */
+  releaseGate(): SimEvent[] {
+    const g = this.gate;
+    if (!g) return [];
+    this.passedGates.add(g.id);
+    this.gate = null;
+    return [{ type: 'gateGo', gate: g }];
+  }
+
+  /** Has the train been let past this gate already? */
+  passed(id: string): boolean {
+    return this.passedGates.has(id);
   }
 
   /** Let the chime and a recorded announcement play to their end before the door button shows. */
@@ -141,7 +188,12 @@ export class TrainSim {
    * Advance by `dt` seconds. `offsetToFront` converts a stop point (where the
    * middle of the train should stand) to the front position.
    */
-  update(dt: number, nextStop: StopPoint | null, offsetToFront: number): SimEvent[] {
+  update(
+    dt: number,
+    nextStop: StopPoint | null,
+    offsetToFront: number,
+    gate: Gate | null = null,
+  ): SimEvent[] {
     const events: SimEvent[] = [];
     if (this.asleep) return events;
 
@@ -161,9 +213,35 @@ export class TrainSim {
       return events;
     }
 
+    if (this.gate) {
+      // Waiting for the child: the train never moves on by itself; now and then a gentle hint.
+      this.speed = 0;
+      this.accel = 0;
+      this.gateWaiting += dt;
+      if (this.gateWaiting >= GATE_HINT_S + this.gateHints * GATE_HINT_EVERY_S) {
+        this.gateHints++;
+        events.push({ type: 'gateHint', gate: this.gate, count: this.gateHints });
+      }
+      return events;
+    }
+
     const stop = nextStop && !this.served.has(nextStop.pieceId) ? nextStop : null;
     const free = this.held ? 0 : this.cruise;
     let target = free;
+    const g = gate && !this.passedGates.has(gate.id) && gate.s - this.s > -GATE_PASSED_M ? gate : null;
+    if (g) {
+      const dist = g.s - this.s;
+      target = Math.min(target, Math.sqrt(2 * SERVICE_DECEL * Math.max(0, dist)));
+      if (dist <= 0.35 && this.speed < 0.9) {
+        this.speed = 0;
+        this.accel = 0;
+        this.gate = g;
+        this.gateWaiting = 0;
+        this.gateHints = 0;
+        events.push({ type: 'awaitGate', gate: g });
+        return events;
+      }
+    }
     if (stop) {
       const dist = stop.s + offsetToFront - this.s;
       target = Math.min(target, Math.sqrt(2 * SERVICE_DECEL * Math.max(0, dist)));
@@ -273,5 +351,7 @@ export class TrainSim {
     this.stop = null;
     this.asleep = false;
     this.served.clear();
+    this.gate = null;
+    this.passedGates.clear();
   }
 }

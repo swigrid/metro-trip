@@ -47,7 +47,7 @@ test('the whole game with a controller only', async ({ page }) => {
     if (m.type() === 'error') errors.push(m.text());
   });
   await page.addInitScript(fakePad, 'Xbox Wireless Controller');
-  await page.goto('./?e2e&nosw&seed=7');
+  await page.goto('./?e2e&mode=trip&nosw&seed=7');
   await page.waitForFunction(() => (window as unknown as Debug).__metro?.state !== undefined);
   // No hints before the controller shows up (Safari shows it after its first press).
   await expect(page.locator('.hud.has-pad')).toHaveCount(0);
@@ -176,7 +176,7 @@ test('the whole game with a controller only', async ({ page }) => {
 
 test('a PlayStation controller gets its own shapes, any other one the button positions', async ({ page }) => {
   await page.addInitScript(fakePad, 'DualSense Wireless Controller');
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   await page.waitForFunction(() => (window as unknown as Debug).__metro?.state !== undefined);
   await connectPad(page);
   await expect(page.locator('.hud.has-pad[data-pad="playstation"]')).toBeVisible();

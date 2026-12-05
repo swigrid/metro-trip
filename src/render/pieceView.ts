@@ -27,6 +27,7 @@ import { WORLD_ICON } from '../ui/icons';
 import type { TapRegistry, Tappable } from './tappables';
 import { buildBallast, buildCatenary, buildRails, buildWires } from './trackView';
 import { buildCrossing, TAP_FLASH_S, type CrossingView } from './crossingView';
+import { SignalView } from './signalView';
 import { ROADS } from '../core/crossing';
 import { BRANCH_BIAS, STEP } from '../core/trackPlan';
 import { HORIZON } from '../core/roads';
@@ -226,6 +227,8 @@ export class PieceView {
   station: StationInfo | null = null;
   /** The level crossing on this piece, if it has one. */
   crossing: CrossingView | null = null;
+  /** The light signal beside our track on this piece, if it has one. */
+  signal: SignalView | null = null;
   /** The cars on the city's avenue, on a piece that has one. */
   streetCars: StreetCars | null = null;
   /** Every road laid on this piece and how its ends end (tests). */
@@ -386,6 +389,15 @@ export class PieceView {
         }),
       );
       yield;
+    }
+    if (piece.signalS !== undefined) {
+      const sig = new SignalView(piece);
+      this.signal = sig;
+      this.group.add(sig.group);
+      take(sig.position.x, sig.position.z, 1.2, 'room');
+      this.owned.push(
+        deps.taps.add(sig.group, 'signal', { radius: 2.4, motion: 'none', onTap: () => sig.flash() }),
+      );
     }
     // Masts keep off every other track in sight (the other branch at a junction) and off the road.
     buildCatenary(piece, b, {
@@ -578,6 +590,7 @@ export class PieceView {
     if (this.ready) this.age += dt;
     if (this.fade?.update(dt)) this.fade = null;
     this.crowd?.update(dt, time);
+    this.signal?.update(dt, time);
   }
 
   setHighlight(h: Highlight): void {
@@ -596,6 +609,7 @@ export class PieceView {
     });
     for (const m of this.materials) m.dispose();
     this.crossing?.dispose();
+    this.signal?.dispose();
     this.streetCars?.dispose();
     this.site.remove(this.piece.spec.id);
   }
