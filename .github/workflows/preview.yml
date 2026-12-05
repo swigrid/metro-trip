@@ -1,0 +1,42 @@
+# The preview (https://swigrid.github.io/metro-trip/preview/, see the README):
+# whatever is pushed to the branch "preview" is checked and then deployed next
+# to the game by "Deploy (GitHub Pages)", started on main (Pages takes deploys
+# from main only, and one run builds both the game and the preview).
+name: Preview
+
+on:
+  push:
+    branches: [preview]
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: preview
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, test, build the preview
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: PREVIEW=1 BASE_PATH=/${{ github.event.repository.name }}/preview/ npm run build
+
+  deploy:
+    name: Deploy with the game
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - run: gh workflow run deploy-pages.yml --ref main --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

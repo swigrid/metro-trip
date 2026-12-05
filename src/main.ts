@@ -2,6 +2,8 @@ import './ui/styles.css';
 import { registerSW } from 'virtual:pwa-register';
 import { Game } from './game/game';
 import { isWorldId } from './core/types';
+import { PREVIEW } from './core/edition';
+import { showPreviewBadge } from './ui/previewBadge';
 
 const app = document.getElementById('app')!;
 const params = new URLSearchParams(location.search);
@@ -32,6 +34,7 @@ else {
     ...(mode === 'trip' || mode === 'driver' ? { mode } : {}),
   });
   game.start();
+  if (PREVIEW) showPreviewBadge(app);
 }
 
 // A new version installs itself and the page reloads (autoUpdate). An app on the

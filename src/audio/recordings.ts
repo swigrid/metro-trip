@@ -2,9 +2,11 @@
  * Station announcements recorded by a parent. They never leave the device:
  * blobs live in IndexedDB, keyed by world.
  */
+import { storagePrefix } from '../core/edition';
 import type { WorldId } from '../core/types';
 
-const DB_NAME = 'metro-na-vylete';
+/** The preview keeps its own recordings (see edition.ts). */
+export const DB_NAME = storagePrefix();
 const STORE = 'announcements';
 export const MAX_RECORDING_S = 8;
 
@@ -19,6 +21,7 @@ export class RecordingStore {
 
   constructor(
     private readonly idb: IDBFactory | null = typeof indexedDB !== 'undefined' ? indexedDB : null,
+    private readonly name: string = DB_NAME,
   ) {}
 
   get available(): boolean {
@@ -29,7 +32,7 @@ export class RecordingStore {
     if (!this.idb) return Promise.reject(new Error('IndexedDB not available'));
     if (!this.db) {
       this.db = new Promise((resolve, reject) => {
-        const req = this.idb!.open(DB_NAME, 1);
+        const req = this.idb!.open(this.name, 1);
         req.onupgradeneeded = () => req.result.createObjectStore(STORE);
         req.onsuccess = () => resolve(req.result);
         req.onerror = () => reject(req.error ?? new Error('IndexedDB open failed'));

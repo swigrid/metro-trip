@@ -17,6 +17,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "build:site": "tsc --noEmit && BASE_PATH=/metro-trip/ vite build --outDir site && PREVIEW=1 BASE_PATH=/metro-trip/preview/ vite build --outDir site/preview",
+    "test:preview": "npm run build:site && playwright test -c playwright.preview.config.ts",
     "icons": "node scripts/gen-icons.mjs",
     "voice": "node scripts/generate-voice.mjs"
   },
