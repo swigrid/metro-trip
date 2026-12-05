@@ -25,6 +25,17 @@ export interface AlbumState {
   train(world: WorldId): { icon: string; unlocked: boolean };
 }
 
+/** A tap (pointerdown), or a press by keyboard, switch access or a game controller (a click without a pointer). */
+function onTap(e: HTMLElement, fn: () => void): void {
+  e.addEventListener('pointerdown', (ev) => {
+    ev.stopPropagation();
+    fn();
+  });
+  e.addEventListener('click', (ev) => {
+    if (ev.detail === 0) fn();
+  });
+}
+
 /** The album closes by itself after this long without a tap, so the game never stays covered. */
 const IDLE_CLOSE_MS = 40_000;
 
@@ -55,13 +66,7 @@ export class Album {
     this.button.type = 'button';
     this.button.setAttribute('aria-label', 'Album nálepiek');
     this.button.innerHTML = ICON.album;
-    this.button.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      this.open();
-    });
-    this.button.addEventListener('click', (e) => {
-      if (e.detail === 0) this.open();
-    });
+    onTap(this.button, () => this.open());
 
     this.overlay = el('div', 'album', parent);
     this.overlay.hidden = true;
@@ -77,10 +82,7 @@ export class Album {
     close.type = 'button';
     close.setAttribute('aria-label', 'Zavrieť album');
     close.innerHTML = ICON.close;
-    close.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      this.close();
-    });
+    onTap(close, () => this.close());
     this.tabs = el('div', 'album-tabs', book);
     this.tabs.setAttribute('role', 'tablist');
     for (const w of worlds) {
@@ -89,16 +91,16 @@ export class Album {
       t.dataset.world = w;
       t.setAttribute('role', 'tab');
       t.innerHTML = WORLD_ICON[w];
-      t.addEventListener('pointerdown', (e) => {
-        e.stopPropagation();
+      onTap(t, () => {
+        this.touch();
         this.show(w);
       });
     }
     this.page = el('div', 'album-page', book);
     this.trainSpot = el('button', 'album-train', book);
     this.trainSpot.type = 'button';
-    this.trainSpot.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
+    onTap(this.trainSpot, () => {
+      this.touch();
       this.trainSpot.classList.remove('nudge');
       void this.trainSpot.offsetWidth;
       this.trainSpot.classList.add('nudge');
@@ -155,6 +157,11 @@ export class Album {
     if (this.isOpen) this.render();
   }
 
+  /** Something happened in the album: it stays open a while longer. */
+  keepOpen(): void {
+    this.touch();
+  }
+
   private touch(): void {
     if (this.idle) clearTimeout(this.idle);
     this.idle = setTimeout(() => this.close(), IDLE_CLOSE_MS);
@@ -180,8 +187,8 @@ export class Album {
       slot.dataset.sticker = id;
       slot.setAttribute('aria-label', has ? `Nálepka ${id}` : 'Prázdne miesto');
       slot.innerHTML = STICKER_ART[id];
-      slot.addEventListener('pointerdown', (e) => {
-        e.stopPropagation();
+      onTap(slot, () => {
+        this.touch();
         slot.classList.remove('tapped');
         void slot.offsetWidth;
         slot.classList.add('tapped');

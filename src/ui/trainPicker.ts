@@ -23,6 +23,7 @@ export interface DepotHandlers {
   /** The child tapped a train that is still locked (it belongs to album page `world`). */
   locked(id: string, world: WorldId): void;
   opened(): void;
+  closed?(): void;
 }
 
 /** The depot closes by itself after this long without a tap. */
@@ -145,16 +146,23 @@ export class TrainPicker {
     this.h.opened();
   }
 
+  /** Something happened in the depot: it stays open a while longer. */
+  keepOpen(): void {
+    this.touch();
+  }
+
   private touch(): void {
     if (this.closeTimer) clearTimeout(this.closeTimer);
     this.closeTimer = setTimeout(() => this.close(), IDLE_CLOSE_MS);
   }
 
   close(): void {
+    const was = this.isOpen;
     this.overlay.hidden = true;
     if (this.closeTimer) clearTimeout(this.closeTimer);
     // What was new has been seen now.
     this.refresh();
+    if (was) this.h.closed?.();
   }
 
   /** The depot button, for the unlocked train to fly to. */

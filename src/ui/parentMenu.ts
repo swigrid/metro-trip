@@ -113,6 +113,16 @@ export class ParentMenu {
     return !this.panel.hidden;
   }
 
+  /** The menu's buttons and the volume slider, for a controller's focus. */
+  controls(): HTMLElement[] {
+    return this.isOpen ? [...this.panel.querySelectorAll<HTMLElement>('[data-act]')] : [];
+  }
+
+  /** A controller holds the parent's gesture: the ring in the corner fills, as when a finger holds it. */
+  showHold(on: boolean): void {
+    this.corner.classList.toggle('holding', on);
+  }
+
   async open(): Promise<void> {
     this.confirmClear = false;
     this.panel.hidden = false;

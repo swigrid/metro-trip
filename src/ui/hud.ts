@@ -219,6 +219,11 @@ export class Hud {
     for (const [m, b] of this.camBtns) b.setAttribute('aria-pressed', String(m === mode));
   }
 
+  /** The junction's two buttons are showing. */
+  get junctionShown(): boolean {
+    return !this.junction.left.hidden;
+  }
+
   /** Show the two junction buttons; `null` hides them. */
   showJunction(choices: Record<JunctionSide, JunctionChoice> | null): void {
     if (!choices) {
