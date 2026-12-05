@@ -91,6 +91,16 @@ const TAP: Record<Exclude<TapKind, 'train' | 'oncoming'>, string> = {
   elephant: 'An elephant',
   seaplane: 'A seaplane',
   butterfly: 'A butterfly',
+  // What grows in the favourite world.
+  sledge: 'A sledge',
+  snowBlower: 'A snow blower',
+  kite: 'A kite',
+  rabbit: 'A rabbit',
+  surfer: 'Surfing!',
+  whale: 'A whale',
+  bigWheel: 'A big wheel',
+  airship: 'An airship',
+  waterfall: 'A waterfall',
 };
 
 /** The driver mode: the train stops at a red signal, or before a junction, and waits for the child. */
@@ -175,6 +185,8 @@ const NIGHT = {
 /** A traveller who got to their world waves and gives the child a sticker. */
 const PASSENGER = {
   thanks: 'Thank you!',
+  /** A friend from the favourite world got to the world it wanted to see (lure.ts). */
+  hooray: 'Hooray!',
 } as const;
 
 const CAMERA: Record<CamMode, string> = {

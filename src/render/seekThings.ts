@@ -65,7 +65,8 @@ function wheel(b: GeoBuilder, r: number, x: number, z: number): void {
   b.cyl(r * 0.45, r * 0.45, 0.42, 0xffd23f, { x, y: r, z, rx: Math.PI / 2 }, 8);
 }
 
-function build(kind: SeekKind): Group {
+/** A seek-and-find thing's model (also for what grows in a favourite world, see grow.ts). */
+export function build(kind: SeekKind): Group {
   switch (kind) {
     case 'tractor':
       return makeObject((b) => {

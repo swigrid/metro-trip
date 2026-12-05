@@ -65,7 +65,17 @@ import {
 } from '../core/workshop';
 import { Workshop } from '../ui/workshop';
 import { LANE_M, SEEK_MOTION, SEEK_ROOM, SeekView } from '../render/seekThings';
-import { Passengers, travellerLook, type Rider } from '../core/passengers';
+import { Passengers, travellerLook, type Rider, type TravellerLook } from '../core/passengers';
+import {
+  favouriteWorld,
+  FRIEND,
+  FRIEND_CHANCE,
+  friendDest,
+  friendHome,
+  grownThings,
+  growth,
+  pullWeight,
+} from '../core/lure';
 import { Rng } from '../core/rng';
 import { PlaySession } from '../core/session';
 import { TrainSim, type Gate, type SimEvent } from '../core/trainSim';
@@ -92,7 +102,7 @@ import { SiteMap } from '../core/site';
 import { boundsOf, outOfSight, Recycler, type Leftover } from '../render/recycler';
 import { Sky } from '../render/sky';
 import { Sparks } from '../render/sparks';
-import { TapRegistry, type Tappable } from '../render/tappables';
+import { TapRegistry, type TapKind, type Tappable } from '../render/tappables';
 import {
   routeTrack,
   secondTrack,
@@ -301,8 +311,18 @@ interface DebugState {
   /** Cars drawn at crossings. */
   cars: number;
   /** Travellers riding along (where they want to go), and the bubble over one waiting on the platform. */
-  riders: { id: number; dest: WorldId }[];
+  riders: { id: number; dest: WorldId; friend: string | null; gift: string | null }[];
   bubble: WorldId | null;
+  /** Luring into other worlds (lure.ts): the gap shown in the bubble, stations per world, the favourite... */
+  bubbleGap: string | null;
+  worldStations: Partial<Record<WorldId, number>>;
+  favourite: WorldId | null;
+  /** ...worlds peeking out behind the junction buttons, who waits at the next station, happy friends... */
+  peeking: WorldId[];
+  waitingAhead: string | null;
+  friendsHappy: number;
+  /** ...and what has grown in the scene (kinds, each once). */
+  grown: string[];
   /** Stickers in the album, special trains unlocked, and what the album and the depot show. */
   stickers: string[];
   trainsUnlocked: string[];
@@ -403,6 +423,8 @@ export class Game {
   /** The longest the route took to plan the next junction's branches (ms; performance checks). */
   private maxCommitMs = 0;
   private lookBack = false;
+  /** Tests and screenshots: the camera looks at the nearest thing of this kind (see `aimAt`). */
+  private inspect: TapKind | null = null;
   private doorSide = 0;
   private readonly audio = new AudioEngine();
   private readonly voice = new ClipVoice(this.audio);
@@ -503,6 +525,9 @@ export class Game {
   private seekThing: { view: SeekView; tp: Tappable; s: number; world: WorldId; found: boolean } | null =
     null;
   private seeksFound = 0;
+  /** Friends who reached the world they wanted to see (lure.ts), and a test's wish for a friend at the next station built. */
+  private friendsHappy = 0;
+  private friendNext = false;
   private worldsOpened = 0;
   private thingFocusLeft = 0;
   private padActions = 0;
@@ -1064,6 +1089,11 @@ export class Game {
         if (!this.save.data.settings.features.workshop || !stationBuilt(st)) return null;
         return { roof: st.roof, items: st.items, color: PAINT[st.color] };
       },
+      travellerLook: (p, look) => this.waitingLook(p, look),
+      grow: (world) =>
+        this.save.data.settings.features.grow
+          ? grownThings(world, growth(world, this.save.data.worldStations))
+          : [],
     });
     this.views.set(piece.spec.id, view);
     this.shown.add(piece);
@@ -1668,9 +1698,9 @@ export class Game {
    * Every few stations a further world opens; its icon in the row lights up
    * and the next junctions lead there soon (a reward for riding, not skill).
    */
-  private stationServed(): void {
-    if (!this.save.data.settings.features.unlockWorlds) return;
-    const w = this.save.stationServed(ENABLED_WORLDS);
+  private stationServed(here: WorldId): void {
+    // Counted in every case (the favourite world, see lure.ts); a world opens only with the switch on.
+    const w = this.save.stationServed(ENABLED_WORLDS, here, this.save.data.settings.features.unlockWorlds);
     if (!w) return;
     this.worldsOpened++;
     this.refreshOpenWorlds();
@@ -1826,14 +1856,57 @@ export class Game {
     const look = v?.travellerLook;
     if (!v || !look || !v.travellerOutside || this.session.state !== 'playing') return;
     const have = this.save.stickers;
-    const seek = this.save.data.settings.features.seek;
-    // Rather to a world whose page still lacks a traveller's sticker.
-    const full = (w: WorldId) => travellerStickers(w, seek).every((id) => have.has(id));
-    const rider = this.passengers.board(v.piece.spec.world, look, this.openWorlds, full);
+    const f = this.save.data.settings.features;
+    const here = v.piece.spec.world;
+    const missing = (w: WorldId) => travellerStickers(w, f.seek).filter((id) => !have.has(id)).length;
+    let rider: Rider | null;
+    if (look.friend) {
+      // A friend from the favourite world: off to a world the child seldom rides in (only one friend at a time).
+      if (!f.friend || this.passengers.friendAboard) return;
+      const home = friendHome(look.friend);
+      const dest = friendDest(home, here, this.openWorlds, this.save.data.worldStations, this.rewardRng);
+      rider = dest ? this.passengers.board(here, look, [dest]) : null;
+    } else
+      rider = this.passengers.board(
+        here,
+        look,
+        this.openWorlds,
+        // Rather to a world whose page still lacks a traveller's sticker (much rather, with the pull on).
+        (w) => missing(w) === 0,
+        f.pull ? (w) => pullWeight(missing(w)) : undefined,
+      );
     if (!rider) return;
+    // With the pull on, the sticker they will bring is settled now: their bubble shows its gap.
+    let gap: StickerId | null = null;
+    if (f.pull) {
+      rider.gift = stickerFor(rider.dest, have, this.rewardRng, f.seek);
+      if (!have.has(rider.gift)) gap = rider.gift;
+    }
     this.boardingRider = rider;
-    this.rewards.showBubble(rider.dest);
+    this.rewards.showBubble(rider.dest, gap ? { id: gap, art: STICKER_ART[gap] } : null);
     this.audio.bubble();
+  }
+
+  /** Who waits at the next station ahead: a friend's kind, 'traveller', or null (none built yet). */
+  private waitingAhead(): string | null {
+    const stop = this.sim.stop ?? this.route.nextStop(this.sim.s - this.train.length / 2);
+    const look = stop ? this.stationView(stop.pieceId)?.travellerLook : null;
+    return look ? (look.friend ?? 'traveller') : null;
+  }
+
+  /**
+   * Who waits on the platform of a station being built: the traveller `look`,
+   * or now and then a friend from the favourite world (see lure.ts).
+   */
+  private waitingLook(piece: Piece, look: TravellerLook): TravellerLook {
+    const f = this.save.data.settings.features;
+    if (!f.friend || !f.passengers || this.passengers.friendAboard) return look;
+    const fav = favouriteWorld(this.save.data.worldStations);
+    if (!fav) return look;
+    const rng = new Rng((piece.spec.seed ^ 0x5f1e4d) >>> 0);
+    if (!this.friendNext && !rng.chance(FRIEND_CHANCE)) return look;
+    this.friendNext = false;
+    return { ...look, friend: FRIEND[fav] };
   }
 
   /** The traveller with the bubble walks into the train: the bubble flies up to their badge. */
@@ -1891,8 +1964,17 @@ export class Game {
    */
   private thanks(r: Rider, at: Vector3): void {
     // A reply to what just happened (the doors' word has long ended): not left waiting behind other words.
-    this.say('passenger', 'thanks');
-    const id = stickerFor(r.dest, this.save.stickers, this.rewardRng, this.save.data.settings.features.seek);
+    // A friend hops for joy in the world it wanted to see.
+    if (r.look.friend) {
+      this.friendsHappy++;
+      this.audio.cheer();
+      this.say('passenger', 'hooray');
+    } else this.say('passenger', 'thanks');
+    const have = this.save.stickers;
+    const id =
+      r.gift && !have.has(r.gift)
+        ? r.gift
+        : stickerFor(r.dest, have, this.rewardRng, this.save.data.settings.features.seek);
     const p = this.toScreen(at.clone().setY(at.y + HAND_UP));
     const from = p.on ? p : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
     this.audio.bubble();
@@ -1999,7 +2081,7 @@ export class Game {
         this.doorTarget = 1;
         this.audio.doors(true);
         this.say('station', 'doorsOpening');
-        this.stationServed();
+        this.stationServed(this.stationView(e.stop.pieceId)?.piece.spec.world ?? this.transition.world);
         break;
       case 'boarding': {
         const v = this.stationView(e.stop.pieceId);
@@ -2285,6 +2367,7 @@ export class Game {
       crossing: this.crossingFocus(sFront),
     });
     if (this.lookBack) this.aimBack(sFront);
+    if (this.inspect) this.aimAt(this.inspect, sFront);
     this.trackCamera(front, dt);
     this.updateBoarding();
     this.updateSeek(dt, sFront);
@@ -2554,6 +2637,23 @@ export class Game {
     this.camera.lookAt(look);
   }
 
+  /** The camera looks at the nearest tappable thing of `kind` from the train's side (screenshots). */
+  private aimAt(kind: TapKind, sFront: number): void {
+    const front = this.route.pointAt(sFront);
+    const near = this.taps.list
+      .filter((t) => t.kind === kind)
+      .map((t) => ({ t, p: t.obj.getWorldPosition(new Vector3()) }))
+      .sort((a, b) => a.p.distanceToSquared(front) - b.p.distanceToSquared(front))[0];
+    if (!near) return;
+    const r = Math.max(3, near.t.radius * 2.2);
+    const away = front.clone().sub(near.p).setY(0).normalize();
+    this.camera.position
+      .copy(near.p)
+      .addScaledVector(away, r * 1.5)
+      .setY(near.p.y + r * 0.6 + 1);
+    this.camera.lookAt(near.p.x, near.p.y + r * 0.2, near.p.z);
+  }
+
   /** Junction buttons and branch highlight; returns true while the buttons show. */
   private updateJunctionUi(toJ: number): boolean {
     const c = this.route.candidates;
@@ -2582,11 +2682,17 @@ export class Game {
     // The travellers hop when the junction's buttons come, to remind the child where they want to go.
     if (!this.junctionShown && this.passengers.riders.length) this.rewards.remind();
     this.junctionShown = true;
-    const make = (b: Branch): JunctionChoice => ({
-      world: b === 'turn' ? c.turn!.spec.world : c.straight.spec.world,
-      arrow: this.arrowOf(b),
-      selected: this.route.choice === b,
-    });
+    const peek = this.save.data.settings.features.peek;
+    const make = (b: Branch): JunctionChoice => {
+      const world = b === 'turn' ? c.turn!.spec.world : c.straight.spec.world;
+      return {
+        world,
+        arrow: this.arrowOf(b),
+        selected: this.route.choice === b,
+        // A glimpse into a world other than this one peeks out from behind its button.
+        peek: peek && world !== this.transition.world,
+      };
+    };
     this.hud.showJunction({ left: make(sides.left), right: make(sides.right) });
     return true;
   }
@@ -2781,8 +2887,20 @@ export class Game {
       bellsPlayed: this.audio.bellsPlayed,
       crossingShots: this.crossingShots,
       cars: this.fleet.count,
-      riders: this.passengers.riders.map((r) => ({ id: r.id, dest: r.dest })),
+      riders: this.passengers.riders.map((r) => ({
+        id: r.id,
+        dest: r.dest,
+        friend: r.look.friend ?? null,
+        gift: r.gift ?? null,
+      })),
       bubble: this.rewards.bubbleShown && this.boardingRider ? this.boardingRider.dest : null,
+      bubbleGap: this.rewards.bubbleShown ? this.rewards.bubbleGap : null,
+      worldStations: { ...this.save.data.worldStations },
+      favourite: favouriteWorld(this.save.data.worldStations),
+      peeking: this.hud.peeking,
+      waitingAhead: this.waitingAhead(),
+      friendsHappy: this.friendsHappy,
+      grown: [...new Set([...this.views.values()].flatMap((v) => v.grown))],
       stickers: [...this.save.data.stickers],
       trainsUnlocked: [...this.save.data.trains],
       newTrains: [...this.save.data.newTrains],
@@ -2876,6 +2994,15 @@ export class Game {
         this.unlockAudio();
         this.tapThing(t.tp);
         return true;
+      },
+      /** Stations served in each world (the favourite world and what grows there, lure.ts). */
+      setWorldStations: (counts: Partial<Record<WorldId, number>>) => {
+        this.save.data.worldStations = { ...counts };
+        this.save.persist();
+      },
+      /** A friend waits at the next station built (not one already built). */
+      friendSoon: () => {
+        this.friendNext = true;
       },
       /** Stations served so far (for testing the worlds that open). */
       setStations: (n: number) => {
@@ -2980,6 +3107,10 @@ export class Game {
         PieceView.slowestStep = 0;
       },
       /** Screenshots: look back along the track from ahead of the train. */
+      /** The camera looks at the nearest thing of this kind (null: back to the game's own camera). */
+      inspect: (kind: TapKind | null) => {
+        this.inspect = kind;
+      },
       lookBack: (on: boolean) => {
         this.lookBack = on;
       },

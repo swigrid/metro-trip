@@ -125,6 +125,29 @@ rodič v rodičovskom menu.
   konfety, fanfára, súprava a jej meno) a súprava odíde do depa, ktorého tlačidlo potom svieti, kým ho dieťa
   neotvorí. Album aj depo sa zatvoria ťuknutím vedľa, krížikom alebo samy po chvíli. Jazda sa pri nich
   nezastaví.
+- **Lákanie do svetov** (zatiaľ len v [náhľadovej verzii](#náhľadová-verzia)): štyri jemné pozvánky do
+  svetov, kam dieťa chodí menej. Nič nenúti, na každej výhybke vyberá dieťa, a každú vypne rodič zvlášť.
+  Obľúbený svet je ten, kde dieťa otvorilo dvere na najviac staniciach (aspoň na troch).
+  - **Záblesk sveta:** keď výhybka vedie do iného sveta, spoza jej tlačidla vykukne okienko v tvare tunela s
+    oblohou a zemou toho sveta a s tým, čo v ňom žije: na lúke skáče ovečka, v horách letí orol, pri mori
+    vyskakuje delfín, v meste praskne ohňostroj, v púšti sa kýve palma, v džungli sa hojdá opica, v prístave
+    pláva loď, v dúhe poletuje motýľ. Ťuknutie na okienko vyberie tú cestu, ako tlačidlo.
+  - **Kamarát z obľúbeného sveta:** občas na nástupišti namiesto cestujúceho čaká kamarát z obľúbeného sveta
+    s batôžkom (z lúky ovečka, z hôr snehuliak, z mora krab, z mesta pes, z púšte ťava, z džungle opica, z
+    prístavu mačka, z dúhy kačka). Chce sa pozrieť do sveta, kam dieťa chodí najmenej (nikdy do svojho). Vo
+    vlaku je jeho odznak, a keď ho dieťa doveze, vystúpi, poskakuje od radosti, hlas povie „Hooray!“ a dá
+    nálepku. Naraz jazdí nanajvýš jeden kamarát.
+  - **Plný album ťahá inam:** keď je strana sveta v albume plná, cestujúci tam chcú ísť už len zriedka a radšej
+    volia svety, kde nálepky chýbajú (čím viac chýba, tým radšej). Pri bubline sveta je silueta nálepky, ktorú
+    prinesú (ako prázdne miesto v albume), a presne tú potom dajú.
+  - **Obľúbený svet rastie:** po 5, 12 a 20 staniciach v obľúbenom svete v ňom pribudne ďalšia vec: v horách
+    sánkujúce deti na kopci, snežná fréza s oblúkom snehu a polárna žiara; na lúke deti so šarkanmi, balóny a
+    zajace; pri mori surferi, regata plachetníc a veľryba s fontánou; v meste ruské koleso so svetlami,
+    vzducholoď a ohňostroj; v púšti karavána tiav, oáza s palmami a balóny; v džungli kŕdeľ papagájov, vodopád
+    a slonica so slončaťom; v prístave čajky, výletná loď a ohňostroj; v dúhe motýle, balóny a dvojitá dúha.
+    Všetko sa hýbe samo a dá sa naň ťuknúť (hlas povie „A sledge“, „A snow blower“, „A kite“, „A rabbit“,
+    „Surfing!“, „A whale“, „A big wheel“, „An airship“, „A waterfall“…). Pribúda len na novej trati, nič
+    nezmizne pred očami.
 - **Ťukanie:** vlak (klaksón alebo píšťala, iskra či obláčik), kravy, ovce, kačky, veterný mlyn, balóny, snehuliak, chata, srnky, loďky,
   maják, čajky, kraby, domy, autá, ohňostroj, kaktusy, ťavy, pyramída, papagáje, opice, žeriav, loď, remorkér,
   žaby, dáždniky, mraky, cestujúci a železničné priecestia.
@@ -160,8 +183,10 @@ nastavíš:
   čo jazdia, vystúpia), **Hľadačka** (vypnuté = nič nepríde a nálepku hľadačky dajú aj cestujúci) a
   **Odomykanie svetov** (vypnuté = všetky svety hneď; po zapnutí platia znova odomknuté svety) a **Dielňa**
   (vypnuté = vlaky aj stanice ako pôvodne, vyfarbenie ostane uložené na neskôr),
-- **vymazanie postupu**: album, odomknuté súpravy, odomknuté a objavené svety, farby vlakov a vlastná stanica
-  (nastavenia ostanú).
+- **lákanie do svetov** (v náhľade): **Záblesk sveta**, **Kamarát z obľúbeného sveta**, **Plný album ťahá
+  inam** a **Obľúbený svet rastie**, každé zvlášť zapnuté alebo vypnuté (aj ovládačom),
+- **vymazanie postupu**: album, odomknuté súpravy, odomknuté a objavené svety, farby vlakov, vlastná stanica a
+  počty staníc v svetoch, podľa ktorých sa ráta obľúbený svet (nastavenia ostanú).
 
 Hra si pamätá album, odomknuté súpravy, objavené svety, vybranú súpravu a nastavenia (localStorage v
 zariadení). Postup prežije reštart aj aktualizáciu hry a funguje bez internetu. Nepoužíva sieť, analytiku ani
@@ -299,7 +324,9 @@ rovno do albumu), `__metro.rideTo('sea')` (nastúpi cestujúci do daného sveta,
 najbližšou výhybkou), `__metro.turnWorld()`, `__metro.setFeature('passengers', false)`, `__metro.setMode('driver')` a
 `__metro.tapSignal()` (ťuknutie na návestidlo, pri ktorom vlak čaká), `__metro.seekSoon()` (vec hľadačky
 príde hneď, ako je pre ňu miesto), `__metro.tapSeek()` a `__metro.setStations(3)` (počet staníc k ďalšiemu
-svetu). `?mode=trip` alebo `?mode=driver` spustí
+svetu), `__metro.setWorldStations({ mountains: 25 })` (počty staníc v svetoch, teda obľúbený svet a jeho
+rast na novej trati), `__metro.friendSoon()` (na najbližšej postavenej stanici čaká kamarát) a
+`__metro.inspect('whale')` (kamera sa pozerá na najbližšiu vec daného druhu, `null` vráti kameru hre). `?mode=trip` alebo `?mode=driver` spustí
 hru rovno v danom režime, bez obrazovky výberu (tak bežia e2e testy). E2E testy ovládača podstrčia hre
 falošný ovládač (`e2e/fakePad.ts`).
 E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný cez `E2E_PORT=4291 npm run test:e2e`.
@@ -314,10 +341,12 @@ E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný ce
   závory dole → vlak prešiel → závory hore; `roadTraffic`: autá na ceste, rad pred priecestím), album a súpravy, ktoré odomyká (`album`), dielňa (`workshop`: farby, nálepky na vlaku, vlastná stanica),
   koniec dňa (`dusk`: stmievanie cestou domov), hľadačka (`seek`: kedy príde ďalšia vec), cestujúci s cieľom
   (`passengers`; trať
-  podľa nich častejšie ponúka výhybku do ich sveta, `route`), svety a prechody (`worlds`, `env`, `transition`: obloha a počasie podľa
+  podľa nich častejšie ponúka výhybku do ich sveta, `route`), lákanie do svetov (`lure`: obľúbený svet,
+  kamarát, ťah k medzerám v albume, čo kde rastie), svety a prechody (`worlds`, `env`, `transition`: obloha a počasie podľa
   polohy vlaku; `groundField`: ktorému svetu patrí ktoré miesto zeme), časovač (`session`) a ukladanie
   (`save`). Všetko je pokryté testami v `tests/`.
-- `src/render`: Three.js grafika. Kusy trate sa stavajú po malých kúskoch (najviac 3 ms za snímku, aj krajina
+- `src/render`: Three.js grafika. Kamaráti z obľúbeného sveta s batôžkom sú v `friends`, čo v obľúbenom svete
+  rastie, v `grow` (veci na zemi sa stavajú pred bežnou scenériou sveta, na vode a na oblohe po nej). Kusy trate sa stavajú po malých kúskoch (najviac 3 ms za snímku, aj krajina
   sveta po pár veciach), aby výhybka nespôsobila zaseknutie, a všetky shadery sa skompilujú už pri štarte.
   Zem sfarbuje shader podľa sveta najbližšej trate (`groundField`), voda má farbu svojho sveta. Trať, výhybky a
   nezvolené odbočky, ktoré vlak opustil, recykluje `recycler`, až keď sú za vlakom a mimo záberu kamery.

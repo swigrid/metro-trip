@@ -5,6 +5,8 @@
  * station there, waves and gives a sticker. Any other choice (or none) is
  * fine too: the traveller simply stays on and waits for another junction.
  */
+import type { StickerId } from './album';
+import type { FriendKind } from './lure';
 import type { Rng } from './rng';
 import type { WorldId } from './types';
 
@@ -21,6 +23,8 @@ export interface TravellerLook {
   bag: number;
   skin: number;
   hair: number;
+  /** Not a traveller but a friend from the favourite world (see lure.ts). */
+  friend?: FriendKind;
 }
 
 const SHIRTS = [0xe84393, 0x2e86de, 0x2ea84f, 0xf39c12, 0x8e44ad, 0x16a085, 0xd8342b];
@@ -50,6 +54,8 @@ export interface Rider {
   /** Where the traveller got on. */
   from: WorldId;
   look: TravellerLook;
+  /** The sticker they will give, when it was settled as they got on (their bubble showed its gap). */
+  gift?: StickerId;
 }
 
 export class Passengers {
@@ -71,26 +77,34 @@ export class Passengers {
    * Does the traveller waiting at a station in `world` get on, and where to?
    * The destination is one of `worlds` other than this one, rather a world no
    * other traveller is heading for, and rather one whose album page `full`
-   * says is not full yet. Returns the new rider, or null when nobody gets on.
+   * says is not full yet (or as `weight` says, when given). Returns the new
+   * rider, or null when nobody gets on.
    */
   board(
     world: WorldId,
     look: TravellerLook,
     worlds: readonly WorldId[],
     full: (w: WorldId) => boolean = () => false,
+    weight: (w: WorldId) => number = (w) => (full(w) ? 1 : 3),
   ): Rider | null {
     // Travellers who get off here make room first.
     const staying = this.riders.filter((r) => r.dest !== world).length;
     if (!this.enabled || staying >= MAX_RIDERS) return null;
-    if (staying > 0 && !this.rng.chance(SECOND_RIDER_CHANCE)) return null;
+    // A friend always comes along when there is room; a second traveller only now and then.
+    if (staying > 0 && !look.friend && !this.rng.chance(SECOND_RIDER_CHANCE)) return null;
     const away = worlds.filter((w) => w !== world);
     if (!away.length) return null;
     const free = away.filter((w) => !this.riders.some((r) => r.dest === w));
     const pool = free.length ? free : away;
-    const dest = this.rng.weighted(pool.map((w) => [w, full(w) ? 1 : 3] as const));
+    const dest = this.rng.weighted(pool.map((w) => [w, weight(w)] as const));
     const rider: Rider = { id: this.nextId++, dest, from: world, look };
     this.riders.push(rider);
     return rider;
+  }
+
+  /** A friend from the favourite world rides along. */
+  get friendAboard(): boolean {
+    return this.riders.some((r) => !!r.look.friend);
   }
 
   /** Worlds the travellers want to go to (for the junctions ahead), each once. */
