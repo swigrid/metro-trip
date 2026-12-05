@@ -1,7 +1,7 @@
 {
   "name": "metro-na-vylete",
   "private": true,
-  "version": "0.14.0",
+  "version": "0.14.1",
   "type": "module",
   "description": "Kids' 3D game: an electric metro rides on its own through worlds, junctions and overhead lines.",
   "engines": {
@@ -17,6 +17,8 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
+    "build:site": "tsc --noEmit && BASE_PATH=/metro-trip/ vite build --outDir site && PREVIEW=1 BASE_PATH=/metro-trip/preview/ vite build --outDir site/preview",
+    "test:preview": "npm run build:site && playwright test -c playwright.preview.config.ts",
     "icons": "node scripts/gen-icons.mjs",
     "voice": "node scripts/generate-voice.mjs"
   },

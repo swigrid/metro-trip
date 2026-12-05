@@ -228,6 +228,7 @@ npm run lint         # ESLint + Prettier
 npm test             # vitest: trať, výhybky, svety, prechody, stanice a dvere, priecestia, záber kamery, depo, ukladanie,
                      # audit prostredia (nič na trati, ceste ani vo vode, cesty a rieky niekam vedú, autá len mimo záberu)
 npm run test:e2e     # Playwright vo WebKite s iPad a iPhone rozlíšením (po npm run build)
+npm run test:preview # náhľadová verzia vedľa hry: vlastný postup, service worker a cache (pozri Náhľadová verzia)
 npm run icons        # vygeneruje PNG ikony zo scripts/icon.svg
 npm run voice        # nahrá anglické frázy, ktoré ešte nemajú klip (pozri Anglický hlas)
 ```
@@ -259,6 +260,33 @@ fráz, ktoré z hry zmizli, zmaže `npm run voice -- --prune`.
 Nasadenie: workflow `Deploy (GitHub Pages)` po každom pushi do `main` zostaví hru s `BASE_PATH=/metro-trip/` a
 nasadí ju na <https://swigrid.github.io/metro-trip/>. Build funguje aj na inom statickom hostingu; predvolená
 relatívna cesta `./` funguje v koreni aj v podadresári, prípadne nastav `BASE_PATH`.
+
+### Náhľadová verzia
+
+Novinky sa dajú vyskúšať skôr, než prídu do hry: náhľad beží na <https://swigrid.github.io/metro-trip/preview/>
+a spozná sa podľa malej banky (piktogram bez textu) v pravom hornom rohu. Je to tá istá hra zostavená s
+`PREVIEW=1` z vetvy `preview`. Hru dieťaťa nikdy nezmení:
+
+- má vlastné uložené hry a nahrávky (`localStorage` kľúč `metro-na-vylete-preview:v1`, IndexedDB
+  `metro-na-vylete-preview`; hra má `metro-na-vylete:v1` a `metro-na-vylete`, `src/core/edition.ts`), takže
+  postup, nastavenia aj „začať odznova“ v náhľade sa hry netýkajú;
+- má vlastný service worker len nad svojím priečinkom (`/metro-trip/preview/`) a vlastnú cache; service worker
+  hry stránky náhľadu nechá na pokoji (`navigateFallbackDenylist`). Pri prvom otvorení náhľadu ho jeho service
+  worker prevezme od hry a stránka sa raz sama znovu načíta;
+- na plochu sa pridá ako samostatná aplikácia „Metro náhľad“.
+
+Overuje to `npm run test:preview` (beží aj v CI): zostaví hru do `site/` a náhľad do `site/preview/`, v jednom
+prehliadači spraví postup v hre aj v náhľade, v náhľade začne odznova a skontroluje, že postup hry, jej service
+worker aj cache zostali, ako boli.
+
+Ako sa náhľad nasadí: čokoľvek sa pushne do vetvy `preview` (napríklad vetva PR s novinkou,
+`git push -f origin moja-vetva:preview`), workflow `Preview` skontroluje (lint, testy, build) a spustí
+`Deploy (GitHub Pages)` na `main`. Ten pri každom behu zostaví hru z `main` aj náhľad z `preview` (GitHub Pages
+má jeden web a nasadzovať smie len `main`), takže nasadenie hry náhľad nezruší a naopak.
+
+Ako sa náhľad dostane do hry: keď novinku Roman schváli, PR sa ako vždy zlúči lokálne do `main` (s noreply
+adresou) a hra sa nasadí. Potom sa náhľad buď zarovná s hrou (`git push -f origin main:preview`), alebo sa vetva
+`preview` zmaže; ďalšie nasadenie náhľad z webu odstráni a jeho service worker sa sám odregistruje.
 
 Ladenie: `?seed=123` zopakuje rovnakú trať, `?world=desert` začne v inom svete, `?nosw` vypne service worker,
 `?e2e` zníži kvalitu pre testy. Stav hry je v `window.__metro.state`, pomocníci sú `__metro.warp(m)`,

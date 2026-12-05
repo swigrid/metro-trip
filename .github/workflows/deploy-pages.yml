@@ -1,5 +1,9 @@
 # Deploys the game to GitHub Pages (https://swigrid.github.io/metro-trip/) after
-# every push to main. It can also be started by hand from the Actions tab.
+# every push to main, and the preview from the branch "preview", when there is
+# one, next to it (https://swigrid.github.io/metro-trip/preview/; see the
+# README). Pages holds one site, so every run builds both. A push to "preview"
+# starts this run on main through .github/workflows/preview.yml. It can also be
+# started by hand from the Actions tab.
 name: Deploy (GitHub Pages)
 
 on:
@@ -30,6 +34,24 @@ jobs:
       - run: npm test
       - name: Build for https://<owner>.github.io/<repo>/
         run: BASE_PATH=/${{ github.event.repository.name }}/ npm run build
+      - name: Is there a preview?
+        id: preview
+        run: |
+          if git ls-remote --exit-code --heads origin preview > /dev/null; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v7
+        if: steps.preview.outputs.found == 'true'
+        with:
+          ref: preview
+          path: preview-src
+      - name: Build the preview for https://<owner>.github.io/<repo>/preview/
+        if: steps.preview.outputs.found == 'true'
+        working-directory: preview-src
+        run: |
+          npm ci
+          PREVIEW=1 BASE_PATH=/${{ github.event.repository.name }}/preview/ npm run build
+          cp -R dist ../dist/preview
       - uses: actions/upload-pages-artifact@v5
         with:
           path: dist

@@ -1,8 +1,11 @@
 import { isStickerId, PAGE_TRAIN, pageFull, stickerWorld, trainPage, type StickerId } from './album';
 import { ALL_WORLDS, isWorldId, type WorldId } from './types';
 import { parsePaint, parseStation, type MyStation, type TrainPaint } from './workshop';
+import { storagePrefix } from './edition';
 
-export const SAVE_KEY = 'metro-na-vylete:v1';
+/** Where the game is saved: the preview keeps its own (see edition.ts). */
+export const saveKey = (preview?: boolean): string => `${storagePrefix(preview)}:v1`;
+export const SAVE_KEY = saveKey();
 /**
  * Format of the saved data. Version 2 (0.7.1): the English words are the
  * recorded clips. Before, in 0.3.0 and 0.4.0, the device's own speech voice
@@ -200,9 +203,9 @@ export function parseSave(raw: string | null, startWorld: WorldId, trainIds: rea
   };
 }
 
-function readSafely(store: KeyValueStore | null): string | null {
+function readSafely(store: KeyValueStore | null, key: string): string | null {
   try {
-    return store?.getItem(SAVE_KEY) ?? null;
+    return store?.getItem(key) ?? null;
   } catch {
     return null;
   }
@@ -223,13 +226,14 @@ export class SaveStore {
     private readonly store: KeyValueStore | null,
     private readonly startWorld: WorldId,
     private readonly trainIds: readonly string[],
+    private readonly key: string = SAVE_KEY,
   ) {
-    this.data = parseSave(readSafely(store), startWorld, trainIds);
+    this.data = parseSave(readSafely(store, key), startWorld, trainIds);
   }
 
   persist(): void {
     try {
-      this.store?.setItem(SAVE_KEY, JSON.stringify(this.data));
+      this.store?.setItem(this.key, JSON.stringify(this.data));
     } catch {
       // Private mode or full storage: the game keeps running without saving.
     }

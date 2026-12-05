@@ -11,9 +11,14 @@ const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 
 // such as GitHub Pages ("/metro-trip/"). The default "./" works for both.
 const base = process.env.BASE_PATH ?? './';
 
+// PREVIEW=1 builds the preview (see the README): the same game under its own name, with its own
+// saved progress, recordings, service worker and cache, so it never touches the real game's.
+const preview = process.env.PREVIEW === '1';
+const title = preview ? 'Metro na výlete – náhľad' : 'Metro na výlete';
+
 export default defineConfig({
   base,
-  define: { __APP_VERSION__: JSON.stringify(pkg.version) },
+  define: { __APP_VERSION__: JSON.stringify(pkg.version), __PREVIEW__: JSON.stringify(preview) },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1200,
@@ -23,14 +28,23 @@ export default defineConfig({
   server: { host: true },
   preview: { host: true, allowedHosts: true },
   plugins: [
+    {
+      name: 'preview-title',
+      transformIndexHtml: (html) =>
+        preview
+          ? html
+              .replace('<title>Metro na výlete</title>', `<title>${title}</title>`)
+              .replace('content="Metro" />', 'content="Metro náhľad" />')
+          : html,
+    },
     VitePWA({
       registerType: 'autoUpdate',
       injectRegister: false,
       includeAssets: ['icons/*.png', 'icons/*.svg'],
       manifest: {
-        id: 'metro-na-vylete',
-        name: 'Metro na výlete',
-        short_name: 'Metro',
+        id: preview ? 'metro-na-vylete-preview' : 'metro-na-vylete',
+        name: title,
+        short_name: preview ? 'Metro náhľad' : 'Metro',
         description: 'Metro jazdí samo cez svety, výhybky a trolejové vedenie.',
         lang: 'sk',
         display: 'fullscreen',
@@ -52,6 +66,9 @@ export default defineConfig({
         clientsClaim: true,
         skipWaiting: true,
         navigateFallback: 'index.html',
+        // The real game's service worker covers the whole folder, the preview's folder too:
+        // it leaves the preview's pages alone (they come from the network and their own worker).
+        ...(preview ? { cacheId: 'metro-na-vylete-preview' } : { navigateFallbackDenylist: [/\/preview\//] }),
       },
       devOptions: { enabled: false },
     }),

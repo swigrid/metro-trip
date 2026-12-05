@@ -11,3 +11,4 @@ blob-report/
 dist-dev/
 dist-subdir/
 __pycache__/
+site/
