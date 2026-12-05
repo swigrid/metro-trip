@@ -66,6 +66,11 @@ const FEATURES: [keyof Features, string, string][] = [
     'Občas sa hore ukáže bublina s obrázkom niečoho, čo príde popri trati (traktor, orol, delfín, vrtuľník…). Keď to dieťa uvidí a ťukne naň, dostane nálepku a hlas povie slovo. Keď to prejde bez ťuknutia, nič sa nestane. Vypnuté: túto nálepku dajú aj cestujúci.',
   ],
   [
+    'workshop',
+    'Dielňa',
+    'V depe (štetec) si dieťa vyfarbí vybraný vlak, nalepí naň nálepky z albumu a postaví si vlastnú stanicu zo striech, lavičiek, kvetov, lámp, stromov a zvierat. Vlak potom jazdí v jeho farbách a jeho stanica sa objaví asi na každej tretej stanici. Vypnuté: vlaky aj stanice ako pôvodne.',
+  ],
+  [
     'unlockWorlds',
     'Odomykanie svetov',
     'Nová hra začína s tromi svetmi (lúka, hory, more) a každé štyri stanice sa rozsvieti ďalší. Je to odmena za jazdenie, odomknuté svety ostanú. Vypnuté: všetky svety hneď.',
@@ -152,7 +157,7 @@ export class ParentMenu {
     const s = await this.h.state();
     const left =
       s.remaining === Infinity
-        ? 'bez limitu'
+        ? 'vypnuté'
         : s.asleep
           ? 'metro spí'
           : `zostáva ${Math.max(0, Math.ceil(s.remaining / 60))} min`;
@@ -161,12 +166,12 @@ export class ParentMenu {
       <div class="parent-card">
         <header><h2>Pre rodiča</h2><button type="button" class="close" data-act="close" aria-label="Zavrieť">✕</button></header>
         <section>
-          <h3>Dĺžka hrania <small>${left}</small></h3>
+          <h3>Koniec dňa: čas hrania <small>${left}</small></h3>
           <div class="seg">${PLAY_MINUTE_OPTIONS.map(
             (m) =>
-              `<button type="button" data-act="minutes" data-v="${m}" aria-pressed="${s.playMinutes === m}">${m ? `${m} min` : 'bez limitu'}</button>`,
+              `<button type="button" data-act="minutes" data-v="${m}" aria-pressed="${s.playMinutes === m}">${m ? `${m} min` : 'vypnuté'}</button>`,
           ).join('')}</div>
-          <p class="hint">Keď čas uplynie, metro dôjde do depa a ide spať.</p>
+          <p class="hint">Keď čas uplynie, na trati sa pomaly zotmie, vlak odíde do depa, zhasnú mu svetlá, potom svetlá v hale, povie „Good night!“ a ide spať (bez textu, s uspávankou). Vypnuté: hra nekončí.</p>
           <button type="button" class="wide" data-act="newday">${s.asleep ? 'Nový deň: pustiť metro znova' : 'Začať odznova (nový deň)'}</button>
         </section>
         <section>

@@ -1,5 +1,6 @@
 import { isStickerId, PAGE_TRAIN, pageFull, stickerWorld, trainPage, type StickerId } from './album';
 import { ALL_WORLDS, isWorldId, type WorldId } from './types';
+import { parsePaint, parseStation, type MyStation, type TrainPaint } from './workshop';
 
 export const SAVE_KEY = 'metro-na-vylete:v1';
 /**
@@ -29,9 +30,16 @@ export interface Features {
   seek: boolean;
   /** A new game starts with three worlds and riding opens the others one by one (off: all at once). */
   unlockWorlds: boolean;
+  /** The workshop in the depot: paint trains, build a station (off: ordinary trains and stations). */
+  workshop: boolean;
 }
 
-export const DEFAULT_FEATURES: Features = { passengers: true, seek: true, unlockWorlds: true };
+export const DEFAULT_FEATURES: Features = {
+  passengers: true,
+  seek: true,
+  unlockWorlds: true,
+  workshop: true,
+};
 
 /** The worlds a new game starts with, and the order the others open in. */
 export const FIRST_WORLDS: readonly WorldId[] = ['meadow', 'mountains', 'sea'];
@@ -74,6 +82,9 @@ export interface SaveData {
   /** Worlds open to ride to (they stay open), and stations served towards the next one. */
   unlocked: WorldId[];
   stations: number;
+  /** The child's paint on each train (by train set id), and the child's own station. */
+  paint: Record<string, TrainPaint>;
+  station: MyStation | null;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -96,6 +107,8 @@ export const defaultSave = (startWorld: WorldId): SaveData => ({
   newTrains: [],
   unlocked: [...FIRST_WORLDS],
   stations: 0,
+  paint: {},
+  station: null,
 });
 
 /** Minimal storage interface so tests can use an in-memory map. */
@@ -151,7 +164,14 @@ export function parseSave(raw: string | null, startWorld: WorldId, trainIds: rea
     passengers: flag('passengers'),
     seek: flag('seek'),
     unlockWorlds: flag('unlockWorlds'),
+    workshop: flag('workshop'),
   };
+  const paint: Record<string, TrainPaint> = {};
+  const rawPaint = d.paint && typeof d.paint === 'object' ? (d.paint as Record<string, unknown>) : {};
+  for (const [id, v] of Object.entries(rawPaint)) {
+    const p = parsePaint(v);
+    if (p && (trainIds.includes(id) || trains.includes(id))) paint[id] = p;
+  }
   // Worlds open: those saved, and always the first three and every world already discovered
   // (a save from before 0.13 keeps everything it had).
   const open = new Set<WorldId>([...FIRST_WORLDS, ...visited, ...list(d.unlocked).filter(isWorldId)]);
@@ -175,6 +195,8 @@ export function parseSave(raw: string | null, startWorld: WorldId, trainIds: rea
     newTrains,
     unlocked,
     stations: num(d.stations, 0, 1e6, 0),
+    paint,
+    station: parseStation(d.station),
   };
 }
 
@@ -297,6 +319,18 @@ export class SaveStore {
     return opened;
   }
 
+  /** The child painted a train or put stickers on it (undefined: back to its own colours). */
+  setPaint(trainId: string, p: TrainPaint | undefined): void {
+    if (p) this.data.paint[trainId] = p;
+    else delete this.data.paint[trainId];
+    this.persist();
+  }
+
+  setStation(st: MyStation | null): void {
+    this.data.station = st;
+    this.persist();
+  }
+
   /** Forget discovered worlds (keeps settings and the chosen train). */
   clearDiscoveries(current: WorldId): void {
     this.data.visited = [...new Set([this.startWorld, current])];
@@ -312,6 +346,8 @@ export class SaveStore {
     this.data.trains = [];
     this.data.newTrains = [];
     this.data.stations = 0;
+    this.data.paint = {};
+    this.data.station = null;
     this.data.unlocked = ALL_WORLDS.filter(
       (w) => FIRST_WORLDS.includes(w) || w === current || w === this.startWorld,
     );

@@ -1,6 +1,7 @@
 import type { WorldId } from '../core/types';
 import type { TrainSet } from '../render/trainSets';
 import { steamIcon, trainIcon, WORLD_ICON } from './icons';
+import { WORKSHOP_ICON } from './workshop';
 
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 export const iconFor = (t: TrainSet): string =>
@@ -24,6 +25,8 @@ export interface DepotHandlers {
   locked(id: string, world: WorldId): void;
   opened(): void;
   closed?(): void;
+  /** The workshop button in the depot: paint the chosen train, build a station. */
+  workshop?(): void;
 }
 
 /** The depot closes by itself after this long without a tap. */
@@ -40,6 +43,7 @@ export class TrainPicker {
   private readonly overlay: HTMLDivElement;
   private closeTimer: ReturnType<typeof setTimeout> | null = null;
   private readonly picks = new Map<string, HTMLButtonElement>();
+  private readonly workshopBtn: HTMLButtonElement;
 
   constructor(
     parent: HTMLElement,
@@ -95,6 +99,23 @@ export class TrainPicker {
       this.picks.set(t.id, b);
     }
     this.overlay.appendChild(row);
+    this.workshopBtn = document.createElement('button');
+    this.workshopBtn.type = 'button';
+    this.workshopBtn.className = 'ib workshop-btn';
+    this.workshopBtn.setAttribute('aria-label', 'Dielňa');
+    this.workshopBtn.innerHTML = WORKSHOP_ICON.workshop;
+    const toWorkshop = () => {
+      this.close();
+      this.h.workshop?.();
+    };
+    this.workshopBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      toWorkshop();
+    });
+    this.workshopBtn.addEventListener('click', (e) => {
+      if (e.detail === 0) toWorkshop();
+    });
+    this.overlay.appendChild(this.workshopBtn);
     parent.appendChild(this.overlay);
     this.select(current);
     this.refresh();
@@ -168,6 +189,11 @@ export class TrainPicker {
   /** The depot button, for the unlocked train to fly to. */
   get target(): HTMLElement {
     return this.button;
+  }
+
+  /** The parent switched the workshop off (or on). */
+  setWorkshop(on: boolean): void {
+    this.workshopBtn.hidden = !on;
   }
 
   setVisible(v: boolean): void {

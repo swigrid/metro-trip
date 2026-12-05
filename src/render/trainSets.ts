@@ -429,3 +429,25 @@ export const SPECIAL_IDS = SPECIAL_SETS.map((t) => t.id);
 export const ALL_TRAIN_IDS = ALL_SETS.map((t) => t.id);
 
 export const trainSet = (id: string): TrainSet => ALL_SETS.find((t) => t.id === id) ?? TRAIN_SETS[0]!;
+
+/**
+ * A train in the colours the child painted it in the workshop: the body (a
+ * metro's body, a steam train's boiler, cab and coaches) and the stripe (a
+ * metro's stripes, doors and front mask, a steam train's trim and lower panels).
+ */
+export function paintedSet(set: TrainSet, body: number | null, stripe: number | null): TrainSet {
+  if (body === null && stripe === null) return set;
+  if (set.kind === 'metro') {
+    const out: MetroSet = { ...set };
+    if (body !== null) {
+      out.body = body;
+      delete out.carBodies;
+    }
+    if (stripe !== null) out.stripe = out.accent = out.doors = stripe;
+    return out;
+  }
+  const out: SteamSet = { ...set };
+  if (body !== null) out.boiler = out.cab = out.coach = body;
+  if (stripe !== null) out.trim = out.coachLower = stripe;
+  return out;
+}

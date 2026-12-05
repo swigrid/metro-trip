@@ -125,6 +125,8 @@ export class SteamTrain extends TrainBase {
     look: TrainLook = {},
   ) {
     super(steam, look);
+    // Stickers on the coaches' lower panels.
+    this.stickerY = 1.25;
     this.loco = layout(steam);
     this.effects.add(this.smoke.mesh);
     this.owned.push(this.smoke);

@@ -246,6 +246,64 @@ export function makeTraveller(look: TravellerLook): { obj: Group; arm: Group } {
   return { obj, arm };
 }
 
+/**
+ * Things the child puts on their own station (the workshop), each about a
+ * metre or two across, standing at the origin and facing +x (the game turns
+ * them to face the track).
+ */
+export function stationItem(
+  b: GeoBuilder,
+  glow: GeoBuilder,
+  item: 'bench' | 'flowers' | 'lamp' | 'tree' | 'cat' | 'dog',
+): void {
+  switch (item) {
+    case 'bench':
+      // Long along the platform (z), the backrest behind (−x).
+      b.box(0.6, 0.12, 2.2, 0x8a5a36, { y: 0.5 });
+      b.box(0.1, 0.5, 2.2, 0x8a5a36, { x: -0.25, y: 0.85 });
+      for (const z of [-0.9, 0.9]) b.box(0.5, 0.5, 0.1, 0x3a3f46, { y: 0.25, z });
+      break;
+    case 'flowers': {
+      b.box(0.6, 0.5, 1.4, 0x8a5a36, { y: 0.25 });
+      b.box(0.5, 0.06, 1.3, 0x4a3426, { y: 0.5 });
+      const colours = [0xff5aa8, 0xffd23f, 0xe53935, 0x8e24aa, 0xff8a3d];
+      colours.forEach((c, i) => {
+        const z = -0.5 + i * 0.25;
+        b.cyl(0.03, 0.03, 0.35, 0x2f7a35, { y: 0.68, z }, 4);
+        b.sphere(0.14, c, { y: 0.9, z }, 6, 4);
+      });
+      break;
+    }
+    case 'lamp':
+      b.cyl(0.07, 0.1, 2.4, 0x2b2f36, { y: 1.2 }, 6);
+      b.cyl(0.22, 0.12, 0.25, 0x2b2f36, { y: 2.55 }, 8);
+      glow.sphere(0.2, 0xffe08a, { y: 2.35 }, 8, 6);
+      break;
+    case 'tree':
+      b.cyl(0.35, 0.28, 0.5, 0xc0703f, { y: 0.25 }, 8);
+      b.cyl(0.07, 0.09, 1.1, 0x7a5236, { y: 0.95 }, 5);
+      b.ico(0.6, 0x3fae4a, { y: 1.85 }, 0);
+      break;
+    case 'cat':
+      b.sphere(0.28, 0xf39c12, { y: 0.3, sx: 1.4, sy: 0.9, sz: 0.9 }, 8, 6);
+      b.sphere(0.2, 0xf39c12, { x: 0.38, y: 0.55 }, 8, 6);
+      for (const z of [-0.1, 0.1]) b.cone(0.07, 0.16, 0xf39c12, { x: 0.38, y: 0.76, z }, 4);
+      b.cyl(0.04, 0.04, 0.5, 0xf39c12, { x: -0.45, y: 0.5, rz: 0.6 }, 4);
+      for (const z of [-0.07, 0.07]) b.sphere(0.03, 0x151a22, { x: 0.56, y: 0.58, z }, 4, 3);
+      break;
+    default:
+      // A dog: brown and white, sitting up.
+      b.sphere(0.3, 0x8d6e63, { y: 0.4, sx: 1.1, sy: 1.2, sz: 0.9 }, 8, 6);
+      b.sphere(0.24, 0x8d6e63, { x: 0.25, y: 0.85 }, 8, 6);
+      b.sphere(0.12, 0xf5f5f5, { x: 0.45, y: 0.8, sx: 1.3 }, 6, 4);
+      for (const z of [-0.18, 0.18]) b.box(0.14, 0.24, 0.06, 0x5d4037, { x: 0.2, y: 0.85, z });
+      b.sphere(0.05, 0x151a22, { x: 0.6, y: 0.82 }, 4, 3);
+      for (const z of [-0.08, 0.08]) b.sphere(0.03, 0x151a22, { x: 0.43, y: 0.93, z }, 4, 3);
+      b.cyl(0.04, 0.04, 0.35, 0x8d6e63, { x: -0.35, y: 0.45, rz: 1.0 }, 4);
+      break;
+  }
+}
+
 export function boat(b: GeoBuilder, hull: number, sail: number): void {
   b.box(3, 0.6, 1.3, hull, { y: 0.3 });
   b.box(0.9, 0.62, 0.9, hull, { x: 1.6, y: 0.3, ry: Math.PI / 4, sz: 0.7 });
