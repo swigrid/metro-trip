@@ -1231,10 +1231,12 @@ export class Game {
           const k = this.mainDoor(doors);
           if (doors[k]) {
             const out = inside[k]!.clone().setY(0).normalize().negate();
+            // Beside the door on the side away from the middle of the train (where the roof's column stands).
+            const along = new Vector3(-out.z, 0, out.x);
+            const mid = this.route.pointAt(this.sim.s - this.train.length / 2);
+            if (along.dot(tmpV.copy(doors[k]!).sub(mid)) < 0) along.negate();
             sv.travellerTo(
-              doors[k]!.clone()
-                .addScaledVector(out, TRAVELLER_OUT)
-                .add(new Vector3(-out.z, 0, out.x).multiplyScalar(TRAVELLER_ASIDE)),
+              doors[k]!.clone().addScaledVector(out, TRAVELLER_OUT).addScaledVector(along, TRAVELLER_ASIDE),
             );
           }
         }

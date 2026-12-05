@@ -942,11 +942,11 @@ body {
 }
 
 /* Over the 3D view, under the overlays: the bubble and flying stickers. */
+/* No stacking of its own: the bubble and stickers go under the album and the depot, the celebration over them. */
 .fly-layer {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  z-index: 9;
 }
 
 .hud > .fly-layer {
@@ -957,6 +957,7 @@ body {
 .bubble {
   --b: clamp(64px, 15vmin, 120px);
   position: absolute;
+  z-index: 7;
   left: calc(var(--b) / -2);
   top: calc(var(--b) * -1.18);
   width: var(--b);
@@ -1008,6 +1009,7 @@ body {
 .fly-sticker {
   --s: clamp(70px, 16vmin, 130px);
   position: absolute;
+  z-index: 7;
   left: calc(var(--s) / -2);
   top: calc(var(--s) / -2);
   width: var(--s);
@@ -1029,6 +1031,7 @@ body {
 
 .celebrate {
   position: absolute;
+  z-index: 9;
   inset: 0;
   display: grid;
   place-items: center;
