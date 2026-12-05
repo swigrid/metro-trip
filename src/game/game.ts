@@ -1544,8 +1544,8 @@ export class Game {
     this.hud.openWorld(w);
     this.album.refresh();
     setTimeout(() => this.audio.discover(), 600);
-    // Its name after "Doors opening" and the tune (not waiting politely: the station keeps talking).
-    this.say('world', w, { delay: 2 });
+    // Its name once "Doors opening" has started, waiting for it to end (only one word can wait).
+    setTimeout(() => this.say('world', w, { polite: true }), 1500);
   }
 
   // ---------- the seek-and-find ----------
@@ -1755,7 +1755,8 @@ export class Game {
    * you!", and a sticker of that world flies from their hand into the album.
    */
   private thanks(r: Rider, at: Vector3): void {
-    this.say('passenger', 'thanks', { polite: true });
+    // A reply to what just happened (the doors' word has long ended): not left waiting behind other words.
+    this.say('passenger', 'thanks');
     const id = stickerFor(r.dest, this.save.stickers, this.rewardRng, this.save.data.settings.features.seek);
     const p = this.toScreen(at.clone().setY(at.y + HAND_UP));
     const from = p.on ? p : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
