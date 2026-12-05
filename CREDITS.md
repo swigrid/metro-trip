@@ -15,6 +15,8 @@ Všetky 3D modely, ikony, piktogramy a zvuky v hre sú vlastné:
   zvuku nijako neobmedzuje. Model sa do hry nebalí, je len v nástrojoch na generovanie.
 - Súpravy metra sú vlastný dizajn. Farby (zelená, žltá, červená) sú inšpirované linkami pražského
   metra, bez log a bez kópie skutočných vozidiel.
+- Veci hľadačky (traktor, orol, delfín, vrtuľník, džíp, slon, hydroplán, motýľ), návestidlá, veci na vlastnú
+  stanicu (lavička, kvety, lampa, strom, mačka, pes) a kresby dielne sú vlastný dizajn z jednoduchých tvarov.
 - Zvláštne súpravy z albumu (stará električka, snežný pluh, nočný vlak, dúhový vlak a štyri parné vlaky) sú
   vlastný dizajn z jednoduchých tvarov, bez kópie skutočných vozidiel.
 - Parné vlaky (rušne, tendre a vozne) sú vlastný hračkársky dizajn z jednoduchých tvarov, bez kópie

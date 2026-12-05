@@ -53,6 +53,6 @@ describe('recorded English words', () => {
       expect(bytes[0], f).toBe(0xff);
       expect(bytes[1]! & 0xe0, f).toBe(0xe0);
     }
-    expect(total).toBeLessThan(700_000);
+    expect(total).toBeLessThan(950_000);
   });
 });

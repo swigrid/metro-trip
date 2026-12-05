@@ -61,7 +61,7 @@ describe('worlds that open one by one', () => {
     );
     expect(d.unlocked).toEqual(['meadow', 'mountains', 'sea', 'city', 'jungle']);
     expect(d.stations).toBe(0);
-    expect(d.settings.features).toEqual({ passengers: true, seek: true, unlockWorlds: true });
+    expect(d.settings.features).toEqual({ passengers: true, seek: true, unlockWorlds: true, workshop: true });
     // Rubbish in the save does no harm.
     const bad = parseSave(JSON.stringify({ unlocked: ['mars', 7], stations: -5 }), 'meadow', TRAINS);
     expect(bad.unlocked).toEqual([...FIRST_WORLDS]);

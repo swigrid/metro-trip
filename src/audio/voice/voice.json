@@ -9,6 +9,12 @@
       "speed": 0.85,
       "heard": "A balloon."
     },
+    "a-bench": {
+      "text": "A bench",
+      "say": "A bench",
+      "speed": 0.9,
+      "heard": "a bench."
+    },
     "a-boat": {
       "text": "A boat",
       "say": "A boat.",
@@ -45,6 +51,12 @@
       "speed": 0.95,
       "heard": "A car."
     },
+    "a-cat": {
+      "text": "A cat",
+      "say": "A cat,",
+      "speed": 0.85,
+      "heard": "A cat?"
+    },
     "a-cloud": {
       "text": "A cloud",
       "say": "A cloud",
@@ -80,6 +92,12 @@
       "say": "A deer.",
       "speed": 0.85,
       "heard": "A deal."
+    },
+    "a-dog": {
+      "text": "A dog",
+      "say": "A dog",
+      "speed": 0.9,
+      "heard": "A dog."
     },
     "a-dolphin": {
       "text": "A dolphin",
@@ -122,6 +140,12 @@
       "say": "A jeep",
       "speed": 0.95,
       "heard": "A Jeep."
+    },
+    "a-lamp": {
+      "text": "A lamp",
+      "say": "A lamp",
+      "speed": 0.9,
+      "heard": "A lamp."
     },
     "a-lighthouse": {
       "text": "A lighthouse",
@@ -237,11 +261,23 @@
       "speed": 0.9,
       "heard": "behind the train."
     },
+    "black": {
+      "text": "Black",
+      "say": "Black!",
+      "speed": 0.95,
+      "heard": "Black."
+    },
     "black-steam-train": {
       "text": "Black steam train",
       "say": "Black steam train",
       "speed": 0.9,
       "heard": "Black Steam train."
+    },
+    "blue": {
+      "text": "Blue",
+      "say": "Blue!",
+      "speed": 0.8,
+      "heard": "Blue."
     },
     "blue-steam-train": {
       "text": "Blue steam train",
@@ -260,6 +296,12 @@
       "say": "Bridge.",
       "speed": 0.9,
       "heard": "Bridge."
+    },
+    "brown": {
+      "text": "Brown",
+      "say": "Brown.",
+      "speed": 0.9,
+      "heard": "Browns."
     },
     "city-at-night": {
       "text": "City at night",
@@ -297,6 +339,12 @@
       "speed": 0.9,
       "heard": "Fireworks."
     },
+    "flowers": {
+      "text": "Flowers",
+      "say": "Flowers",
+      "speed": 0.95,
+      "heard": "Flowers"
+    },
     "from-above": {
       "text": "From above",
       "say": "From above!",
@@ -308,6 +356,18 @@
       "say": "Golden train!",
       "speed": 0.8,
       "heard": "Golden Train"
+    },
+    "good-night": {
+      "text": "Good night!",
+      "say": "Good night.",
+      "speed": 0.95,
+      "heard": "Good night."
+    },
+    "green": {
+      "text": "Green",
+      "say": "Green,",
+      "speed": 0.8,
+      "heard": "Green."
     },
     "green-light": {
       "text": "Green light!",
@@ -417,6 +477,24 @@
       "speed": 0.85,
       "heard": "Open the doors."
     },
+    "orange": {
+      "text": "Orange",
+      "say": "Orange.",
+      "speed": 0.85,
+      "heard": "Orange."
+    },
+    "pink": {
+      "text": "Pink",
+      "say": "Pink",
+      "speed": 0.85,
+      "heard": "Pink."
+    },
+    "purple": {
+      "text": "Purple",
+      "say": "Purple",
+      "speed": 0.95,
+      "heard": "Purple."
+    },
     "rainbow": {
       "text": "Rainbow",
       "say": "Rainbow,",
@@ -428,6 +506,12 @@
       "say": "Rainbow train!",
       "speed": 0.85,
       "heard": "Rainbow train."
+    },
+    "red": {
+      "text": "Red",
+      "say": "Red",
+      "speed": 0.95,
+      "heard": "Red"
     },
     "red-light": {
       "text": "Red light!",
@@ -500,6 +584,18 @@
       "say": "Tunnel,",
       "speed": 0.9,
       "heard": "tunnel."
+    },
+    "white": {
+      "text": "White",
+      "say": "White",
+      "speed": 0.95,
+      "heard": "White"
+    },
+    "yellow": {
+      "text": "Yellow",
+      "say": "Yellow",
+      "speed": 0.85,
+      "heard": "He's yellow."
     },
     "yellow-train": {
       "text": "Yellow train",

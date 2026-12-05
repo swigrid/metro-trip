@@ -20,8 +20,10 @@ import {
   tunnelShell,
   stationSign,
   TUNNEL_CEILING,
+  type OwnStation,
   type StationInfo,
 } from './structures';
+import { isMyStationPiece } from '../core/workshop';
 import { WORLD_STYLE } from './worldStyles';
 import { WORLD_ICON } from '../ui/icons';
 import type { TapRegistry, Tappable } from './tappables';
@@ -208,6 +210,8 @@ export interface PieceViewDeps {
   fx: Fx;
   /** The ground plan every piece in the scene shares. */
   site: SiteMap;
+  /** The child's own station from the workshop, if built (it turns up at every third station or so). */
+  ownStation?: () => (OwnStation & { color: number }) | null;
 }
 
 type Highlight = 'none' | 'on' | 'off';
@@ -229,6 +233,8 @@ export class PieceView {
   crossing: CrossingView | null = null;
   /** The light signal beside our track on this piece, if it has one. */
   signal: SignalView | null = null;
+  /** This piece's station is the child's own (from the workshop). */
+  ownStation = false;
   /** The cars on the city's avenue, on a piece that has one. */
   streetCars: StreetCars | null = null;
   /** Every road laid on this piece and how its ends end (tests). */
@@ -462,7 +468,10 @@ export class PieceView {
       yield;
     }
     if (piece.stationS !== undefined) {
-      const info = buildStation(piece, b, glow, style.station, rng);
+      const own = isMyStationPiece(piece.spec.seed) ? (deps.ownStation?.() ?? null) : null;
+      const look = own ? { ...style.station, roof: own.color, wall: own.color } : style.station;
+      const info = buildStation(piece, b, glow, look, rng, own);
+      this.ownStation = !!own;
       yield;
       if (info) {
         this.station = info;

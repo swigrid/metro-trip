@@ -17,6 +17,8 @@ import { ARM_STEP, HORIZON, roadArm } from '../core/roads';
 import type { GeoBuilder } from './kit';
 import { MAT, paintWater } from './materials';
 import { rectProfile, sweep, type ProfilePoint } from './sweep';
+import { placed, stationItem } from './props';
+import type { RoofShape, StationItem } from '../core/workshop';
 import { contactY, depotHall } from './trackView';
 
 export const TUNNEL_CEILING = 5.9;
@@ -416,13 +418,53 @@ export interface StationInfo {
   travellerAt: Vector3;
 }
 
-/** Platform with a roof, benches, lamps and the world's pictogram sign. */
+/**
+ * A platform roof's cross-section, `w` wide around `cx` at height `y`: a flat
+ * slab, or for the child's own station an arch or a pointed gable.
+ */
+function roofProfile(shape: RoofShape, w: number, cx: number, y: number): ProfilePoint[] {
+  if (shape === 'flat') return rectProfile(w, 0.22, cx, y);
+  const hw = w / 2;
+  const t = 0.22;
+  if (shape === 'peak')
+    return [
+      [cx + hw + 0.2, y - 0.1],
+      [cx, y + 1.4],
+      [cx - hw - 0.2, y - 0.1],
+      [cx - hw - 0.2, y - 0.1 - t],
+      [cx, y + 1.4 - t],
+      [cx + hw + 0.2, y - 0.1 - t],
+    ];
+  const out: ProfilePoint[] = [];
+  const n = 8;
+  for (let i = 0; i <= n; i++) {
+    const a = (i / n) * Math.PI;
+    out.push([cx + Math.cos(a) * hw, y - 0.1 + Math.sin(a) * 1.1]);
+  }
+  for (let i = n; i >= 0; i--) {
+    const a = (i / n) * Math.PI;
+    out.push([cx + Math.cos(a) * (hw - t), y - 0.1 + Math.sin(a) * (1.1 - t)]);
+  }
+  return out;
+}
+
+/** The child's own station (from the workshop): its roof's shape and the things on its platform. */
+export interface OwnStation {
+  roof: RoofShape;
+  items: readonly StationItem[];
+}
+
+/** Where the child's things stand, from the platform's centre (metres): clear of the benches and the doors. */
+const OWN_SLOTS = [-14.5, 11.5, -17.5, 14.5, -20.5, -6.5];
+
+/** Platform with a roof, benches, lamps and the world's pictogram sign (or the child's own station). */
 export function buildStation(
   piece: Piece,
   b: GeoBuilder,
   glow: GeoBuilder,
   style: StationStyle,
   rng: Rng,
+  own: OwnStation | null = null,
 ): StationInfo | null {
   if (piece.stationS === undefined) return null;
   // Away from the second track: a train coming the other way passes behind ours.
@@ -473,20 +515,27 @@ export function buildStation(
     const p = at(piece, s, outer - side * 0.1, PLATFORM_Y);
     b.box(0.08, 1.05, 0.08, style.column, { x: p.x, y: p.y + 0.52, z: p.z });
   }
-  // Roof on columns.
+  // Roof on columns (the child's station: flat, arched or pointed).
   const roofY = PLATFORM_Y + 3.1;
+  const roofX = side * (PLATFORM_EDGE + PLATFORM_WIDTH / 2 + 0.2);
   b.triangles(
-    sweep(
-      path,
-      rectProfile(PLATFORM_WIDTH - 0.4, 0.22, side * (PLATFORM_EDGE + PLATFORM_WIDTH / 2 + 0.2), roofY),
-      {
-        s0: c - 15,
-        s1: c + 15,
-        step: 2,
-      },
-    ),
+    sweep(path, roofProfile(own?.roof ?? 'flat', PLATFORM_WIDTH - 0.4, roofX, roofY), {
+      s0: c - 15,
+      s1: c + 15,
+      step: 2,
+      closed: own !== null && own.roof !== 'flat',
+    }),
     style.roof,
   );
+  // The child's things along the back of the platform, facing the track.
+  own?.items.forEach((item, i) => {
+    const s = c + OWN_SLOTS[i % OWN_SLOTS.length]!;
+    const p = at(piece, s, side * (PLATFORM_EDGE + PLATFORM_WIDTH - 0.9), PLATFORM_Y);
+    const h = path.headingAt(s);
+    // Facing the track: the thing's +x points from the back of the platform to the rails.
+    const spot = { x: p.x, y: p.y, z: p.z, ry: Math.atan2(side * Math.cos(h), side * Math.sin(h)) };
+    placed(b, spot, (bb) => placed(glow, spot, (gg) => stationItem(bb, gg, item)));
+  });
   for (let s = c - 13; s <= c + 13.1; s += 6.5) {
     const p = at(piece, s, side * (PLATFORM_EDGE + PLATFORM_WIDTH - 0.9), 0);
     b.cyl(

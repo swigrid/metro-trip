@@ -27,6 +27,8 @@ import { MAT } from './materials';
 import { glowTexture } from './sparks';
 import { contactY, RAIL_TOP } from './trackView';
 import type { MetroSet, NoseShape, TrainSet } from './trainSets';
+import type { StickerId } from '../core/album';
+import { DECAL_GEO, decalMaterial } from './decals';
 
 export const CAR_LENGTH = 6.2;
 export const CAR_GAP = 0.45;
@@ -537,6 +539,30 @@ export abstract class TrainBase {
     return { doors, inside };
   }
 
+  /**
+   * Stickers from the album on the train (the workshop): one on each side of
+   * a passenger car, in the middle between its doors, a car after car.
+   */
+  putStickers(ids: readonly StickerId[]): void {
+    const cars = this.cars.filter((c) => c.doors);
+    const half = this.doorSpec?.halfWidth ?? CAR_WIDTH / 2;
+    ids.forEach((id, i) => {
+      const car = cars[i];
+      const mat = decalMaterial(id);
+      if (!car || !mat) return;
+      for (const z of [-1, 1]) {
+        const m = new Mesh(DECAL_GEO, mat);
+        m.position.set(this.stickerX, this.stickerY, z * (half + 0.03));
+        m.rotation.y = z > 0 ? 0 : Math.PI;
+        car.group.add(m);
+      }
+    });
+  }
+
+  /** Where a sticker goes on a car's side (between its doors, on the lower panel). */
+  protected stickerX = 0;
+  protected stickerY = 1.4;
+
   get pantographCount(): number {
     return this.cars.filter((c) => c.pantograph).length;
   }
@@ -547,7 +573,7 @@ export abstract class TrainBase {
     for (const g of [this.group, this.effects])
       g.traverse((o: Object3D) => {
         const m = o as Mesh;
-        if (m.isMesh) m.geometry.dispose();
+        if (m.isMesh && !m.geometry.userData.shared) m.geometry.dispose();
       });
     for (const d of this.owned) d.dispose();
   }

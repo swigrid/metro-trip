@@ -46,7 +46,7 @@ describe('save data', () => {
       playMinutes: 15,
       quality: 'auto',
       voice: true,
-      features: { passengers: true, seek: true, unlockWorlds: true },
+      features: { passengers: true, seek: true, unlockWorlds: true, workshop: true },
       mode: 'trip',
     });
   });

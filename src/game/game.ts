@@ -54,6 +54,16 @@ import {
   type StickerId,
 } from '../core/album';
 import { SeekPlanner } from '../core/seek';
+import {
+  DEFAULT_STATION,
+  PAINT,
+  paintTrain,
+  peelOff,
+  stationBuilt,
+  stickOn,
+  type MyStation,
+} from '../core/workshop';
+import { Workshop } from '../ui/workshop';
 import { LANE_M, SEEK_MOTION, SEEK_ROOM, SeekView } from '../render/seekThings';
 import { Passengers, travellerLook, type Rider } from '../core/passengers';
 import { Rng } from '../core/rng';
@@ -62,6 +72,7 @@ import { TrainSim, type Gate, type SimEvent } from '../core/trainSim';
 import { WorldTransition } from '../core/transition';
 import type { WorldId } from '../core/types';
 import { ENABLED_WORLDS, START_WORLD } from '../core/worlds';
+import { duskEnv } from '../core/dusk';
 import { CAM_MODES, CameraRig, focusDoors, type CamMode, type DoorFocus } from '../render/cameraRig';
 import { nextInDirection, type PadAction, type PadKind } from '../input/gamepad';
 import { PadInput } from '../input/padInput';
@@ -93,7 +104,7 @@ import {
 } from '../render/train';
 import { SteamTrain } from '../render/steamTrain';
 import type { SignalView } from '../render/signalView';
-import { ALL_SETS, TRAIN_IDS, TRAIN_SETS, trainSet } from '../render/trainSets';
+import { ALL_SETS, paintedSet, TRAIN_IDS, TRAIN_SETS, trainSet } from '../render/trainSets';
 import { Weather } from '../render/weather';
 import { Fx } from '../render/fx';
 import { JunctionView } from '../render/junctionView';
@@ -161,6 +172,15 @@ const TRAVELLER_OUT = 1.3;
 const TRAVELLER_ASIDE = 0.95;
 /** A sticker leaves a waving traveller's hand at this height (metres). */
 const HAND_UP = 2.2;
+/** The end of the day: dusk falls over this long on the way home (seconds). */
+const DUSK_S = 25;
+/** Asleep in the depot: the train's lights go out, then the hall's, "Good night!", the night sky (seconds). */
+const TRAIN_OFF_S = 2;
+const HALL_OFF_S = 3.4;
+const GOOD_NIGHT_S = 4.6;
+const SLEEP_SKY_S = 6.5;
+/** The night sky covers everything by then: drawing stops (seconds). */
+const SLEEP_DRAW_S = 13;
 /** The driver mode: the front of the train stops this far before a red signal and before a junction (metres). */
 const SIGNAL_STOP_M = 9;
 const JUNCTION_STOP_M = 16;
@@ -312,6 +332,17 @@ interface DebugState {
   openWorlds: WorldId[];
   stationsServed: number;
   worldsOpened: number;
+  /** The workshop: open, which page, the chosen train's paint, the child's station. */
+  workshopOpen: boolean;
+  workshopPage: string;
+  paint: { body?: string; stripe?: string; stickers: string[] } | null;
+  myStation: MyStation | null;
+  /** Stations in the scene that are the child's own, and whether the train stands at one. */
+  ownStations: number;
+  atOwnStation: boolean;
+  /** The end of the day: how far dusk has fallen (0..1), seconds asleep in the depot (-1 awake). */
+  dusk: number;
+  asleepFor: number;
   /** The game controller in use (its kind), the thing its focus is on, presses so far, things tapped. */
   pad: PadKind | null;
   thingFocus: string | null;
@@ -429,6 +460,9 @@ export class Game {
   private maxPixelRatio: number;
   private readonly picker: TrainPicker;
   private readonly album: Album;
+  /** The workshop in the depot, and whether the train's paint changed while it was open. */
+  private readonly workshop: Workshop;
+  private repaint = false;
   private readonly rewards: RewardsUi;
   /** Travellers with a destination riding along, and the one getting on at this station. */
   private readonly passengers: Passengers;
@@ -447,7 +481,13 @@ export class Game {
   /** A game controller: its input, the drawn hints, the focus in menus and on things in the scene. */
   private readonly pad: PadInput;
   private readonly padHints: PadHints;
-  private readonly navs: { album: FocusNav; depot: FocusNav; parent: FocusNav; mode: FocusNav };
+  private readonly navs: {
+    album: FocusNav;
+    depot: FocusNav;
+    parent: FocusNav;
+    mode: FocusNav;
+    workshop: FocusNav;
+  };
   private readonly thingRing: HTMLDivElement;
   private thingFocus: Tappable | null = null;
   /** How the train goes (trip or driver), the start screen, and the start the train waits for. */
@@ -476,6 +516,8 @@ export class Game {
   private hornUntil = 0;
   private horns = 0;
   private asleepFor = -1;
+  /** How far dusk has fallen on the way home at the end of the day (0..1). */
+  private dusk = 0;
   private slowFor = 0;
   private readonly opts: GameOptions;
   private running = false;
@@ -555,6 +597,7 @@ export class Game {
       (id) => this.save.data.newTrains.includes(id),
       {
         pick: (id) => this.pickTrain(id),
+        workshop: () => this.workshop.open('train'),
         locked: () => {
           this.unlockAudio();
           this.audio.clack();
@@ -567,6 +610,43 @@ export class Game {
         closed: () => this.navs.depot.clear(),
       },
     );
+    this.workshop = new Workshop(this.hud.root, {
+      state: () => {
+        const set = trainSet(this.save.data.trainId);
+        return {
+          base:
+            set.kind === 'metro'
+              ? { body: set.carBodies?.[0] ?? set.body, stripe: set.stripe, steam: false }
+              : { body: set.boiler, stripe: set.coachLower, steam: true },
+          paint: this.save.data.paint[set.id],
+          have: this.save.data.stickers,
+          station: this.save.data.station ?? DEFAULT_STATION,
+        };
+      },
+      paint: (zone, color) => this.setPaint(paintTrain(this.currentPaint, zone, color)),
+      stick: (id) => this.setPaint(stickOn(this.currentPaint, id)),
+      peel: (i) => this.setPaint(peelOff(this.currentPaint, i)),
+      clearTrain: () => this.setPaint(undefined),
+      station: (st: MyStation) => this.save.setStation(st),
+      clearStation: () => this.save.setStation(null),
+      word: (group, id) => {
+        if (group === 'colour') this.say('colour', id as never);
+        else if (group === 'item') this.say('item', id as never);
+        else this.say('sticker', id as never);
+      },
+      opened: () => {
+        this.unlockAudio();
+        this.picker.close();
+        this.album.close();
+      },
+      closed: () => {
+        this.navs.workshop.clear();
+        // The train comes out of the workshop in its new colours.
+        if (this.repaint) this.setTrain(this.save.data.trainId);
+        this.repaint = false;
+      },
+    });
+    this.picker.setWorkshop(this.save.data.settings.features.workshop);
     this.album = new Album(
       this.hud.root,
       ENABLED_WORLDS,
@@ -621,8 +701,10 @@ export class Game {
         const train = this.save.data.trainId;
         this.save.resetProgress(this.transition.world);
         this.refreshOpenWorlds();
+        this.repaint = true;
         this.showWorlds(this.transition.world);
-        if (this.save.data.trainId !== train) this.setTrain(this.save.data.trainId);
+        if (this.save.data.trainId !== train || this.repaint) this.setTrain(this.save.data.trainId);
+        this.repaint = false;
         this.picker.select(this.save.data.trainId);
         this.album.refresh();
       },
@@ -663,10 +745,14 @@ export class Game {
         () => container.querySelector<HTMLElement>('.album-tab[aria-selected="true"]'),
       ),
       depot: new FocusNav(
-        () => [...container.querySelectorAll<HTMLElement>('.depot .pick')],
+        () => [...container.querySelectorAll<HTMLElement>('.depot .pick, .depot .workshop-btn')],
         () => container.querySelector<HTMLElement>('.depot .pick[aria-pressed="true"]'),
       ),
       parent: new FocusNav(() => this.parentMenu.controls()),
+      workshop: new FocusNav(
+        () => this.workshop.buttons,
+        () => this.hud.root.querySelector<HTMLElement>('.ws-colours .ws-colour'),
+      ),
       mode: new FocusNav(
         () => this.modePicker.buttons,
         () => this.modePicker.lastButton,
@@ -841,6 +927,7 @@ export class Game {
     this.clips.clear();
     this.session.restart();
     this.asleepFor = -1;
+    this.dusk = 0;
     this.doors = this.doorTarget = 0;
     this.sleepOverlay.hide();
     this.hud.root.classList.remove('asleep');
@@ -873,6 +960,20 @@ export class Game {
     }
   }
 
+  /**
+   * The end of the day in the depot, a ritual without text: the train stands
+   * in the hall, its lights go out with a click, then the hall's, a soft
+   * "Good night!" and the lullaby, then the night sky with the moon and the
+   * sleeping train.
+   */
+  private goodNight(t0: number, t1: number): void {
+    const at = (t: number) => t0 < t && t1 >= t;
+    if (at(TRAIN_OFF_S) || at(HALL_OFF_S)) this.audio.clack();
+    if (at(GOOD_NIGHT_S) && this.save.data.settings.voice) this.narrator.say(phrase('night', 'goodNight'));
+    if (at(GOOD_NIGHT_S + 1)) this.audio.lullaby();
+    if (at(SLEEP_SKY_S)) this.sleepOverlay.show();
+  }
+
   private fallAsleep(): void {
     void this.keepAwake(false);
     this.session.sleep();
@@ -884,8 +985,7 @@ export class Game {
     this.narrator.stop();
     this.rig.setMode('chase');
     this.hud.setCamera('chase');
-    this.audio.lullaby();
-    setTimeout(() => this.sleepOverlay.show(), 2500);
+    this.dusk = 1;
   }
 
   /** The day is over and nobody is tapping the doors: sleep where the train stands. */
@@ -959,6 +1059,11 @@ export class Game {
       side,
       fx: this.fx,
       site: this.site,
+      ownStation: () => {
+        const st = this.save.data.station;
+        if (!this.save.data.settings.features.workshop || !stationBuilt(st)) return null;
+        return { roof: st.roof, items: st.items, color: PAINT[st.color] };
+      },
     });
     this.views.set(piece.spec.id, view);
     this.shown.add(piece);
@@ -1013,8 +1118,16 @@ export class Game {
       this.train.dispose();
       if (this.trainTap) this.taps.remove(this.trainTap);
     }
-    const set = trainSet(id);
+    // In the colours the child painted it, with the child's stickers (unless the workshop is off).
+    const own = trainSet(id);
+    const paint = this.save.data.settings.features.workshop ? this.save.data.paint[id] : undefined;
+    const set = paintedSet(
+      own,
+      paint?.body ? PAINT[paint.body] : null,
+      paint?.stripe ? PAINT[paint.stripe] : null,
+    );
     this.train = set.kind === 'steam' ? new SteamTrain(set) : new TrainModel(set);
+    if (paint?.stickers.length) this.train.putStickers(paint.stickers);
     this.scene.add(this.train.group, this.train.effects);
     this.hud.setHorn(set.kind);
     this.trainTap = this.taps.add(this.train.group, 'train', { radius: 4, motion: 'none' });
@@ -1234,6 +1347,12 @@ export class Game {
       else if (a === 'horn') this.parentMenu.close();
       return;
     }
+    if (this.workshop.isOpen) {
+      if (dir) this.navs.workshop.move(dir);
+      else if (a === 'confirm') this.navs.workshop.press();
+      else if (a === 'horn') this.workshop.close();
+      return;
+    }
     if (this.album.isOpen) {
       if (dir) {
         this.navs.album.move(dir);
@@ -1357,6 +1476,18 @@ export class Game {
     const p = this.toScreen(this.thingCentre(tp, tmpV));
     if (!p.on) return this.setThingFocus(null);
     this.thingRing.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
+  }
+
+  // ---------- the workshop ----------
+
+  /** The chosen train's paint now. */
+  private get currentPaint() {
+    return this.save.data.paint[this.save.data.trainId];
+  }
+
+  private setPaint(p: ReturnType<typeof paintTrain> | undefined): void {
+    this.save.setPaint(this.save.data.trainId, p);
+    this.repaint = true;
   }
 
   // ---------- the two modes ----------
@@ -1501,6 +1632,10 @@ export class Game {
       if (!on) this.dropRiders();
     }
     if (key === 'seek' && !on) this.dropSeek();
+    if (key === 'workshop') {
+      this.picker.setWorkshop(on);
+      this.setTrain(this.save.data.trainId);
+    }
     if (key === 'unlockWorlds') {
       this.refreshOpenWorlds();
       this.showWorlds(this.transition.world);
@@ -2034,14 +2169,17 @@ export class Game {
     if (this.pad.kind) {
       if (this.parentMenu.isOpen) this.navs.parent.refresh();
       else if (this.modePicker.isOpen) this.navs.mode.refresh();
+      else if (this.workshop.isOpen) this.navs.workshop.refresh();
       else if (this.album.isOpen) this.navs.album.refresh();
       else if (this.picker.isOpen) this.navs.depot.refresh();
     }
     const dt = this.paused ? 0 : Math.min(0.1, raw);
     if (this.asleepFor >= 0) {
+      const before = this.asleepFor;
       this.asleepFor += dt;
+      this.goodNight(before, this.asleepFor);
       // Once the night overlay covers everything, stop drawing to save the battery.
-      if (this.asleepFor > 9) return;
+      if (this.asleepFor > SLEEP_DRAW_S) return;
     }
     this.time += dt;
     this.measure(raw);
@@ -2088,8 +2226,10 @@ export class Game {
     const tunnelAny = tunnelFront || this.inTunnelAt(sFront - this.train.length);
     this.noticeTrack(sFront, tunnelFront);
 
-    // Environment.
-    const env = this.transition.envAt(sFront);
+    // Environment: on the way home at the end of the day, dusk falls.
+    if (this.session.state !== 'playing') this.dusk = Math.min(1, this.dusk + dt / DUSK_S);
+    const env =
+      this.dusk > 0 ? duskEnv(this.transition.envAt(sFront), this.dusk) : this.transition.envAt(sFront);
     const fog = this.scene.fog as Fog;
     rgb(env.fog, fog.color);
     fog.near = env.fogNear;
@@ -2097,7 +2237,9 @@ export class Game {
     rgb(env.hemiSky, this.hemi.color);
     rgb(env.hemiGround, this.hemi.groundColor);
     // Falling asleep in the depot: the lights slowly go down.
-    const dim = this.asleepFor >= 0 ? Math.max(0.3, 1 - this.asleepFor / 5) : 1;
+    // Asleep in the depot: the train's lights go out first, then the hall's.
+    const dim = this.asleepFor >= 0 ? (this.asleepFor < HALL_OFF_S ? 0.6 : 0.22) : 1;
+    const trainLit = this.asleepFor < 0 || this.asleepFor < TRAIN_OFF_S;
     this.hemi.intensity = env.hemiIntensity * (tunnelAny ? 0.55 : 1) * dim;
     rgb(env.sun, this.sun.color);
     this.sun.intensity = env.sunIntensity * dim;
@@ -2111,8 +2253,8 @@ export class Game {
       speed: this.sim.speed,
       doors: this.doors,
       doorSide: this.doorSide,
-      night: dim < 1 ? 0 : env.night,
-      tunnel: dim < 1 ? 0 : tunnelAny ? 1 : 0,
+      night: trainLit ? Math.max(env.night, this.dusk) : 0,
+      tunnel: trainLit && dim === 1 && tunnelAny ? 1 : 0,
     });
     const front = this.train.front.position;
     this.ground.position.set(
@@ -2674,6 +2816,14 @@ export class Game {
       openWorlds: [...this.openWorlds],
       stationsServed: this.save.data.stations,
       worldsOpened: this.worldsOpened,
+      workshopOpen: this.workshop.isOpen,
+      workshopPage: this.workshop.shownPage,
+      paint: this.currentPaint ?? null,
+      myStation: this.save.data.station,
+      ownStations: [...this.views.values()].filter((v) => v.ownStation).length,
+      atOwnStation: !!(this.sim.stop && this.stationView(this.sim.stop.pieceId)?.ownStation),
+      dusk: this.dusk,
+      asleepFor: this.asleepFor,
       pad: this.pad.kind,
       thingFocus: this.thingFocus?.kind ?? null,
       padActions: this.padActions,

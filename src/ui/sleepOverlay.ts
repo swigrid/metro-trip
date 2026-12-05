@@ -15,7 +15,7 @@ export class SleepOverlay {
       const y = (i * 53) % 70;
       stars += `<i style="left:${x}%;top:${y}%;animation-delay:${(i % 7) * 0.4}s"></i>`;
     }
-    this.el.innerHTML = `<div class="stars">${stars}</div><div class="moon">${ICON.moon}</div>`;
+    this.el.innerHTML = `<div class="stars">${stars}</div><div class="moon">${ICON.moon}</div><div class="sleepy-train">${ICON.sleepyTrain}</div>`;
     this.el.hidden = true;
     parent.appendChild(this.el);
   }

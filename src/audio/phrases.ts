@@ -7,6 +7,7 @@ import type { CamMode } from '../render/cameraRig';
 import type { TapKind } from '../render/tappables';
 import type { WorldId } from '../core/types';
 import type { StickerId } from '../core/album';
+import type { PaintColor, StationItem } from '../core/workshop';
 
 /** The train sets the child can pick (by train set id). */
 const TRAIN: Record<string, string> = {
@@ -142,6 +143,35 @@ const STICKER: Record<StickerId, string> = {
   butterfly: TAP.butterfly,
 };
 
+/** The workshop: the colours to paint a train or a roof with, said when picked. */
+const COLOUR: Record<PaintColor, string> = {
+  red: 'Red',
+  orange: 'Orange',
+  yellow: 'Yellow',
+  green: 'Green',
+  blue: 'Blue',
+  purple: 'Purple',
+  pink: 'Pink',
+  white: 'White',
+  black: 'Black',
+  brown: 'Brown',
+};
+
+/** The workshop: the things to put on one's own station. */
+const ITEM: Record<StationItem, string> = {
+  bench: 'A bench',
+  flowers: 'Flowers',
+  lamp: 'A lamp',
+  tree: 'A tree',
+  cat: 'A cat',
+  dog: 'A dog',
+};
+
+/** The end of the day: the train goes to sleep in the depot. */
+const NIGHT = {
+  goodNight: 'Good night!',
+} as const;
+
 /** A traveller who got to their world waves and gives the child a sticker. */
 const PASSENGER = {
   thanks: 'Thank you!',
@@ -195,6 +225,9 @@ export const PHRASEBOOK = {
   sticker: STICKER,
   passenger: PASSENGER,
   driver: DRIVER,
+  colour: COLOUR,
+  item: ITEM,
+  night: NIGHT,
 } as const;
 
 type Book = typeof PHRASEBOOK;

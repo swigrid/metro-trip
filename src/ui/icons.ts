@@ -95,6 +95,10 @@ export const ICON = {
   ),
   /** Close an overlay: a cross (a sign, not a letter). */
   close: svg('<path d="M14 14 L34 34 M34 14 L14 34" stroke="#fff" stroke-width="5" stroke-linecap="round"/>'),
+  /** The train asleep at the end of the day: its front with closed eyes and a nightcap. */
+  sleepyTrain: svg(
+    '<rect x="8" y="12" width="32" height="30" rx="9" fill="#e9edf2" stroke="#151a22" stroke-width="2"/><path d="M14 24 q4 4 8 0 M26 24 q4 4 8 0" stroke="#151a22" stroke-width="2.4" fill="none" stroke-linecap="round"/><path d="M20 33 q4 2 8 0" stroke="#151a22" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="8" y="36" width="32" height="3" fill="#43a047"/><path d="M10 13 Q20 0 38 10 Q30 6 24 10Z" fill="#1e88e5" stroke="#151a22" stroke-width="1.5"/><circle cx="40" cy="10" r="3" fill="#fff" stroke="#151a22" stroke-width="1.2"/><path d="M14 42 L11 47 M34 42 L37 47" stroke="#151a22" stroke-width="2.6" stroke-linecap="round"/>',
+  ),
   moon: svg(
     '<path d="M30 6 a17 17 0 1 0 12 26 a14 14 0 0 1 -12 -26" fill="#ffe08a"/><circle cx="12" cy="10" r="1.6" fill="#fff"/><circle cx="40" cy="8" r="1.2" fill="#fff"/><circle cx="6" cy="30" r="1.2" fill="#fff"/>',
   ),
