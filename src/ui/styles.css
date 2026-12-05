@@ -1506,10 +1506,11 @@ body {
   margin-top: 12px;
 }
 
+/* The switch's name on its own line, its buttons under it on the left as in every other row
+   (so a controller's focus goes straight down to them). */
 .parent-card .fname {
-  align-self: center;
+  flex-basis: 100%;
   font-weight: 600;
-  margin-right: auto;
 }
 
 .parent-card footer {
