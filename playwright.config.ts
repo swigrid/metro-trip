@@ -24,6 +24,7 @@ export default defineConfig({
         'oncoming.spec.ts',
         'crossing.spec.ts',
         'rewards.spec.ts',
+        'gamepad.spec.ts',
       ],
       use: { ...devices['iPad Pro 11 landscape'], browserName: 'webkit' },
     },
@@ -42,7 +43,7 @@ export default defineConfig({
     },
     {
       name: 'iphone-landscape',
-      testMatch: ['iphone.spec.ts', 'station.spec.ts'],
+      testMatch: ['iphone.spec.ts', 'station.spec.ts', 'gamepad.spec.ts'],
       use: { ...devices['iPhone 15 landscape'], browserName: 'webkit' },
     },
   ],

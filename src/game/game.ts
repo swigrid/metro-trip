@@ -1,4 +1,4 @@
-import type { Color } from 'three';
+import type { Color, Object3D } from 'three';
 import {
   BackSide,
   Box3,
@@ -58,7 +58,11 @@ import { TrainSim, type SimEvent } from '../core/trainSim';
 import { WorldTransition } from '../core/transition';
 import type { WorldId } from '../core/types';
 import { ENABLED_WORLDS, START_WORLD } from '../core/worlds';
-import { CameraRig, focusDoors, type CamMode, type DoorFocus } from '../render/cameraRig';
+import { CAM_MODES, CameraRig, focusDoors, type CamMode, type DoorFocus } from '../render/cameraRig';
+import { nextInDirection, type PadAction, type PadKind } from '../input/gamepad';
+import { PadInput } from '../input/padInput';
+import { FocusNav, type NavDir } from '../ui/focusNav';
+import { PadHints } from '../ui/padHints';
 import { CarFleet } from '../render/cars';
 import type { CrossingFocus, CrossingView } from '../render/crossingView';
 import { screenFrame } from '../render/framing';
@@ -148,6 +152,10 @@ const TRAVELLER_OUT = 1.3;
 const TRAVELLER_ASIDE = 0.95;
 /** A sticker leaves a waving traveller's hand at this height (metres). */
 const HAND_UP = 2.2;
+/** The controller's focus on a thing in the scene fades after this long without a press (seconds). */
+const THING_FOCUS_S = 6;
+/** Things farther than this from the camera are not offered to the controller's focus (metres). */
+const THING_FOCUS_FAR = 110;
 /** A crossing's bell is heard in full up to this far from the camera, and fades out by `BELL_FAR` (metres). */
 const BELL_NEAR = 30;
 const BELL_FAR = 120;
@@ -275,6 +283,13 @@ interface DebugState {
   features: Features;
   /** How far ahead the train's front stops at the next station (metres), if one is planned. */
   stationAhead: number | null;
+  /** The game controller in use (its kind), the thing its focus is on, presses so far, things tapped. */
+  pad: PadKind | null;
+  thingFocus: string | null;
+  padActions: number;
+  tapped: number;
+  /** Frames drawn so far (tests wait for the game to have seen an input). */
+  frames: number;
 }
 
 /** A switch or a piece the train has left, waiting until it is out of sight. */
@@ -400,6 +415,16 @@ export class Game {
   private readonly unlockQueue: string[] = [];
   private celebrating = false;
   private readonly parentMenu: ParentMenu;
+  /** A game controller: its input, the drawn hints, the focus in menus and on things in the scene. */
+  private readonly pad: PadInput;
+  private readonly padHints: PadHints;
+  private readonly navs: { album: FocusNav; depot: FocusNav; parent: FocusNav };
+  private readonly thingRing: HTMLDivElement;
+  private thingFocus: Tappable | null = null;
+  private thingFocusLeft = 0;
+  private padActions = 0;
+  private tapped = 0;
+  private frames = 0;
   private readonly sleepOverlay: SleepOverlay;
   private readonly recordings = new RecordingStore();
   private readonly clips = new Map<number, AudioBuffer>();
@@ -493,6 +518,7 @@ export class Game {
           this.save.seenTrains();
           this.album.close();
         },
+        closed: () => this.navs.depot.clear(),
       },
     );
     this.album = new Album(
@@ -515,7 +541,7 @@ export class Game {
           this.unlockAudio();
           this.picker.close();
         },
-        closed: () => undefined,
+        closed: () => this.navs.album.clear(),
       },
     );
     this.rewards = new RewardsUi(this.hud.root, (dest) => {
@@ -568,6 +594,40 @@ export class Game {
       closed: () => {
         this.paused = false;
         this.timer.reset();
+        this.navs.parent.clear();
+      },
+    });
+
+    this.padHints = new PadHints([this.hud.root, container]);
+    this.thingRing = document.createElement('div');
+    this.thingRing.className = 'thing-focus';
+    this.thingRing.hidden = true;
+    this.thingRing.innerHTML = '<i></i>';
+    this.hud.root.appendChild(this.thingRing);
+    this.navs = {
+      album: new FocusNav(
+        () => [
+          ...container.querySelectorAll<HTMLElement>(
+            '.album .album-tab, .album-slot, .album-train, .album-close',
+          ),
+        ],
+        () => container.querySelector<HTMLElement>('.album-tab[aria-selected="true"]'),
+      ),
+      depot: new FocusNav(
+        () => [...container.querySelectorAll<HTMLElement>('.depot .pick')],
+        () => container.querySelector<HTMLElement>('.depot .pick[aria-pressed="true"]'),
+      ),
+      parent: new FocusNav(() => this.parentMenu.controls()),
+    };
+    this.pad = new PadInput({
+      connected: (kind) => this.padConnected(kind),
+      action: (a) => this.onPad(a),
+      parentHold: (sec) => this.parentMenu.showHold(sec > 0 && !this.parentMenu.isOpen),
+      parent: () => {
+        if (this.parentMenu.isOpen) return;
+        this.album.close();
+        this.picker.close();
+        void this.parentMenu.open();
       },
     });
 
@@ -940,6 +1000,7 @@ export class Game {
     if (now < this.hornUntil) return 0;
     this.horns++;
     const len = this.audio.playHorn(this.train.set.horn);
+    this.pad.rumble(0.25, 0.6, Math.min(900, len * 1000));
     this.hornUntil = now + len * 1000;
     this.train.flashLights();
     if (this.train instanceof SteamTrain) this.train.blowWhistle(Math.max(0.35, len - 0.25));
@@ -1016,7 +1077,12 @@ export class Game {
       this.renderer.domElement.getBoundingClientRect(),
       this.camera,
     );
-    if (!tp) return;
+    if (tp) this.tapThing(tp);
+  }
+
+  /** A thing in the scene was tapped (by a finger, or by the controller on the thing in focus). */
+  private tapThing(tp: Tappable): void {
+    this.tapped++;
     this.taps.trigger(tp);
     const other = tp.kind === 'oncoming' ? [...this.oncoming.values()].find((o) => o.tap === tp) : null;
     // A train's group stays at the origin: the sparkle goes over its first car.
@@ -1056,6 +1122,159 @@ export class Game {
   private tappedCrossing(x: CrossingView | null): void {
     const len = this.audio.crossingTap(x?.state.equipment.bell ?? true);
     this.say('tap', 'crossing', { delay: len });
+  }
+
+  // ---------- game controller ----------
+
+  private padConnected(kind: PadKind | null): void {
+    this.padHints.set(kind);
+    if (!kind) {
+      this.navs.album.clear();
+      this.navs.depot.clear();
+      this.navs.parent.clear();
+      this.setThingFocus(null);
+    }
+    this.hud.layoutChanged = true;
+  }
+
+  /** What a press on the controller does: in a menu it moves and presses its focus, else it plays. */
+  private onPad(a: PadAction): void {
+    this.padActions++;
+    this.unlockAudio();
+    const dir = a === 'left' || a === 'right' || a === 'up' || a === 'down' ? (a as NavDir) : null;
+    if (this.parentMenu.isOpen) {
+      const nav = this.navs.parent;
+      const f = nav.focused;
+      if (dir && f instanceof HTMLInputElement && f.type === 'range' && (dir === 'left' || dir === 'right')) {
+        f.value = String(Number(f.value) + (dir === 'left' ? -5 : 5));
+        f.dispatchEvent(new Event('input'));
+      } else if (dir) nav.move(dir);
+      else if (a === 'confirm') nav.press();
+      else if (a === 'horn') this.parentMenu.close();
+      return;
+    }
+    if (this.album.isOpen) {
+      if (dir) {
+        this.navs.album.move(dir);
+        this.album.keepOpen();
+      } else if (a === 'confirm') this.navs.album.press();
+      else if (a === 'horn' || a === 'album') this.album.close();
+      else if (a === 'depot') this.picker.open();
+      return;
+    }
+    if (this.picker.isOpen) {
+      if (dir) {
+        this.navs.depot.move(dir);
+        this.picker.keepOpen();
+      } else if (a === 'confirm') this.navs.depot.press();
+      else if (a === 'horn' || a === 'depot') this.picker.close();
+      else if (a === 'album') this.album.open();
+      return;
+    }
+    if (this.session.state === 'asleep') return;
+    switch (a) {
+      case 'confirm':
+        // The station doors first, then going again after stop, else the thing in focus.
+        if (this.sim.doorPrompt) this.onDoor();
+        else if (this.sim.held) this.onStop();
+        else if (this.thingFocus) {
+          this.tapThing(this.thingFocus);
+          this.thingFocusLeft = THING_FOCUS_S;
+        }
+        break;
+      case 'horn':
+        this.honk();
+        break;
+      case 'stopGo':
+        this.onStop();
+        break;
+      case 'album':
+        this.album.open();
+        break;
+      case 'depot':
+        this.picker.open();
+        break;
+      case 'camPrev':
+      case 'camNext': {
+        const i = CAM_MODES.indexOf(this.rig.mode);
+        const n = CAM_MODES.length;
+        this.onCamera(CAM_MODES[(i + (a === 'camNext' ? 1 : n - 1)) % n]!);
+        break;
+      }
+      default:
+        // A junction's buttons take left and right; otherwise the focus walks over things to tap.
+        if ((a === 'left' || a === 'right') && this.hud.junctionShown) this.onJunction(a);
+        else if (dir) this.moveThingFocus(dir);
+        break;
+    }
+  }
+
+  /** Things in the scene a controller can tap now: shown, on screen, not too far. */
+  private thingsOnScreen(): { tp: Tappable; x: number; y: number; r: number }[] {
+    const out: { tp: Tappable; x: number; y: number; r: number }[] = [];
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    this.camera.updateMatrixWorld();
+    for (const tp of this.taps.list) {
+      if (!tp.obj.visible || !tp.obj.parent) continue;
+      let shown = true;
+      for (let o: Object3D | null = tp.obj; o; o = o.parent) if (!o.visible) shown = false;
+      if (!shown) continue;
+      const p = this.thingCentre(tp, tmpV);
+      const d = p.distanceTo(this.camera.position);
+      if (d > THING_FOCUS_FAR) continue;
+      p.project(this.camera);
+      if (p.z > 1 || Math.abs(p.x) > 0.95 || Math.abs(p.y) > 0.95) continue;
+      const x = rect.left + ((p.x + 1) / 2) * rect.width;
+      const y = rect.top + ((1 - p.y) / 2) * rect.height;
+      out.push({ tp, x, y, r: Math.max(18, (tp.radius / Math.max(d, 1)) * rect.height * 0.6) });
+    }
+    return out;
+  }
+
+  /** Where a thing is (a train's group stays at the origin: its first car). */
+  private thingCentre(tp: Tappable, out: Vector3): Vector3 {
+    if (tp.kind === 'train') return out.copy(this.train.front.position);
+    if (tp.kind === 'oncoming') {
+      const o = [...this.oncoming.values()].find((v) => v.tap === tp);
+      if (o) return out.copy(o.model.front.position);
+    }
+    return tp.obj.getWorldPosition(out);
+  }
+
+  private moveThingFocus(dir: NavDir): void {
+    const list = this.thingsOnScreen();
+    if (!list.length) return this.setThingFocus(null);
+    const boxes = list.map((t) => ({ left: t.x - t.r, right: t.x + t.r, top: t.y - t.r, bottom: t.y + t.r }));
+    let from = list.findIndex((t) => t.tp === this.thingFocus);
+    if (from < 0) {
+      // Start from the thing nearest the middle of the screen.
+      const cx = window.innerWidth / 2;
+      const cy = window.innerHeight / 2;
+      from = list.reduce(
+        (b, t, i) => (Math.hypot(t.x - cx, t.y - cy) < Math.hypot(list[b]!.x - cx, list[b]!.y - cy) ? i : b),
+        0,
+      );
+      this.setThingFocus(list[from]!.tp);
+      return;
+    }
+    this.setThingFocus(list[nextInDirection(boxes, from, dir)]!.tp);
+  }
+
+  private setThingFocus(tp: Tappable | null): void {
+    this.thingFocus = tp;
+    this.thingFocusLeft = tp ? THING_FOCUS_S : 0;
+    this.thingRing.hidden = !tp;
+  }
+
+  /** The ring follows the thing in focus; it goes when the thing leaves the screen or after a while. */
+  private updateThingFocus(dt: number): void {
+    const tp = this.thingFocus;
+    if (!tp) return;
+    this.thingFocusLeft -= dt;
+    if (this.thingFocusLeft <= 0 || !this.taps.list.includes(tp)) return this.setThingFocus(null);
+    const p = this.toScreen(this.thingCentre(tp, tmpV));
+    if (!p.on) return this.setThingFocus(null);
+    this.thingRing.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
   }
 
   // ---------- travellers and the album ----------
@@ -1354,6 +1573,7 @@ export class Game {
     const p = this.train.contactPoint(which, this.ownTrack, this.sim.s, tmpV);
     this.sparks.burst(p, big);
     this.audio.spark(big);
+    if (big) this.pad.rumble(0.7, 0.3, 160);
   }
 
   // ---------- loop ----------
@@ -1407,6 +1627,15 @@ export class Game {
     const raw = this.timer.getDelta();
     // Real time, so the parent menu's sample is heard while the game is paused.
     this.narrator.update(Math.min(0.1, raw));
+    // The controller works in the parent menu and over the night screen too.
+    this.frames++;
+    this.pad.poll(Math.min(0.1, raw));
+    // With a controller, the menu open now shows where its focus is.
+    if (this.pad.kind) {
+      if (this.parentMenu.isOpen) this.navs.parent.refresh();
+      else if (this.album.isOpen) this.navs.album.refresh();
+      else if (this.picker.isOpen) this.navs.depot.refresh();
+    }
     const dt = this.paused ? 0 : Math.min(0.1, raw);
     if (this.asleepFor >= 0) {
       this.asleepFor += dt;
@@ -1511,6 +1740,7 @@ export class Game {
     if (this.lookBack) this.aimBack(sFront);
     this.trackCamera(front, dt);
     this.updateBoarding();
+    this.updateThingFocus(dt);
     this.sky.update(env, this.camera.position, front, dt);
     this.weather.update(env, this.camera.position, front, this.route.headingAt(sFront), dt);
     this.updateOncoming(dt, sFront, dim < 1 ? 0 : env.night, fog.far);
@@ -2014,6 +2244,11 @@ export class Game {
       stickersGiven: this.stickersGiven,
       celebrations: this.celebrations,
       features: { ...this.save.data.settings.features },
+      pad: this.pad.kind,
+      thingFocus: this.thingFocus?.kind ?? null,
+      padActions: this.padActions,
+      tapped: this.tapped,
+      frames: this.frames,
       stationAhead: (() => {
         const stop = this.route.nextStop(this.sim.s - this.train.length / 2);
         return stop?.kind === 'station' ? stop.s + this.train.length / 2 - this.sim.s : null;
