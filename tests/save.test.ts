@@ -46,6 +46,7 @@ describe('save data', () => {
       playMinutes: 15,
       quality: 'auto',
       voice: true,
+      features: { passengers: true },
     });
   });
 
@@ -106,6 +107,91 @@ describe('save data', () => {
     s.visit('city');
     s.clearDiscoveries('city');
     expect(s.data.visited).toEqual(['meadow', 'city']);
+  });
+
+  it('keeps the album, the unlocked trains and the parent switches across a restart', () => {
+    const mem = memory();
+    const a = new SaveStore(mem, 'meadow', TRAINS);
+    expect(a.addSticker('cow')).toEqual({ fresh: true, full: false, unlocked: null });
+    expect(a.addSticker('cow')).toEqual({ fresh: false, full: false, unlocked: null });
+    a.addSticker('sheep');
+    a.addSticker('duck');
+    // The last sticker of the page unlocks its special train, once.
+    expect(a.addSticker('windmill')).toEqual({ fresh: true, full: true, unlocked: 'tram' });
+    expect(a.addSticker('windmill').unlocked).toBeNull();
+    expect(a.hasTrain('tram')).toBe(true);
+    expect(a.hasTrain('plough')).toBe(false);
+    a.setTrain('plough');
+    expect(a.data.trainId).toBe('green');
+    a.setTrain('tram');
+    a.setFeature('passengers', false);
+    const b = new SaveStore(mem, 'meadow', TRAINS);
+    expect(b.data.stickers.sort()).toEqual(['cow', 'duck', 'sheep', 'windmill']);
+    expect(b.data.trains).toEqual(['tram']);
+    expect(b.data.newTrains).toEqual(['tram']);
+    expect(b.data.trainId).toBe('tram');
+    expect(b.data.settings.features.passengers).toBe(false);
+    b.seenTrains();
+    expect(new SaveStore(mem, 'meadow', TRAINS).data.newTrains).toEqual([]);
+  });
+
+  it('loads a save from before the album (0.9) with an empty album and every switch on', () => {
+    const v09 = JSON.stringify({
+      version: 2,
+      visited: ['meadow', 'sea', 'city'],
+      trainId: 'red',
+      settings: { playMinutes: 20, volume: 0.5, quality: 'auto', voice: false },
+    });
+    const d = parseSave(v09, 'meadow', TRAINS);
+    expect(d).toMatchObject({
+      visited: ['meadow', 'sea', 'city'],
+      trainId: 'red',
+      stickers: [],
+      trains: [],
+      newTrains: [],
+      settings: { playMinutes: 20, volume: 0.5, voice: false, features: { passengers: true } },
+    });
+  });
+
+  it('ignores unknown stickers and trains, and a special train that is not unlocked', () => {
+    const d = parseSave(
+      JSON.stringify({
+        stickers: ['cow', 'unicorn', 'cow', 7],
+        trains: ['tram', 'rocket', 'green'],
+        newTrains: ['tram', 'plough'],
+        trainId: 'plough',
+        settings: { features: { passengers: 'no' } },
+      }),
+      'meadow',
+      TRAINS,
+    );
+    expect(d.stickers).toEqual(['cow']);
+    expect(d.trains).toEqual(['tram']);
+    expect(d.newTrains).toEqual(['tram']);
+    expect(d.trainId).toBe('green');
+    expect(d.settings.features.passengers).toBe(true);
+    expect(parseSave(JSON.stringify({ trains: ['tram'], trainId: 'tram' }), 'meadow', TRAINS).trainId).toBe(
+      'tram',
+    );
+  });
+
+  it('starts over: no stickers, no special trains, only the worlds of now; settings stay', () => {
+    const s = new SaveStore(memory(), 'meadow', TRAINS);
+    for (const id of ['cow', 'sheep', 'duck', 'windmill'] as const) s.addSticker(id);
+    s.setTrain('tram');
+    s.visit('sea');
+    s.visit('city');
+    s.updateSettings({ volume: 0.3 });
+    s.setFeature('passengers', false);
+    s.resetProgress('city');
+    expect(s.data).toMatchObject({
+      stickers: [],
+      trains: [],
+      newTrains: [],
+      trainId: 'green',
+      visited: ['meadow', 'city'],
+      settings: { volume: 0.3, features: { passengers: false } },
+    });
   });
 
   it('survives storage that throws', () => {

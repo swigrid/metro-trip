@@ -6,6 +6,7 @@
 import type { CamMode } from '../render/cameraRig';
 import type { TapKind } from '../render/tappables';
 import type { WorldId } from '../core/types';
+import type { StickerId } from '../core/album';
 
 /** The train sets the child can pick (by train set id). */
 const TRAIN: Record<string, string> = {
@@ -17,6 +18,15 @@ const TRAIN: Record<string, string> = {
   'steam-red': 'Red steam train',
   'steam-blue': 'Blue steam train',
   'steam-black': 'Black steam train',
+  // Special trains, unlocked by full album pages.
+  tram: 'Old tram',
+  plough: 'Snowplough',
+  'steam-seaside': 'Seaside train',
+  night: 'Night train',
+  'steam-gold': 'Golden train',
+  'steam-jungle': 'Jungle train',
+  'steam-harbour': 'Harbour train',
+  rainbow: 'Rainbow train',
 };
 
 /** Said when the train rolls into another world. */
@@ -71,6 +81,47 @@ const TAP: Record<Exclude<TapKind, 'train' | 'oncoming'>, string> = {
   crossing: 'Level crossing',
 };
 
+/** Album stickers: the word said when a sticker lands in the album and when it is tapped there. */
+const STICKER: Record<StickerId, string> = {
+  cow: TAP.cow,
+  sheep: TAP.sheep,
+  duck: TAP.duck,
+  windmill: TAP.windmill,
+  snowman: TAP.snowman,
+  chalet: TAP.chalet,
+  deer: TAP.deer,
+  fir: TAP.tree,
+  lighthouse: TAP.lighthouse,
+  boat: TAP.boat,
+  crab: TAP.crab,
+  seagull: TAP.seagull,
+  house: TAP.house,
+  car: TAP.car,
+  fireworks: TAP.fireworks,
+  crossing: TAP.crossing,
+  camel: TAP.camel,
+  cactus: TAP.cactus,
+  pyramid: TAP.pyramid,
+  palm: 'A palm tree',
+  monkey: TAP.monkey,
+  parrot: TAP.parrot,
+  frog: TAP.frog,
+  flower: 'A flower',
+  ship: TAP.ship,
+  tug: TAP.tug,
+  crane: TAP.crane,
+  container: 'A container',
+  rainbow: 'A rainbow',
+  umbrella: TAP.umbrella,
+  cloud: TAP.cloud,
+  balloon: TAP.balloon,
+};
+
+/** A traveller who got to their world waves and gives the child a sticker. */
+const PASSENGER = {
+  thanks: 'Thank you!',
+} as const;
+
 const CAMERA: Record<CamMode, string> = {
   chase: 'Behind the train',
   side: 'Side view',
@@ -116,6 +167,8 @@ export const PHRASEBOOK = {
   control: CONTROL,
   station: STATION,
   travel: TRAVEL,
+  sticker: STICKER,
+  passenger: PASSENGER,
 } as const;
 
 type Book = typeof PHRASEBOOK;

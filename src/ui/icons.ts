@@ -77,15 +77,59 @@ export const ICON = {
   doorsClose: svg(
     '<rect x="13" y="5" width="22" height="39" rx="3" fill="#151a22"/><rect x="15.5" y="7.5" width="8" height="34" rx="1" fill="#fff"/><rect x="24.5" y="7.5" width="8" height="34" rx="1" fill="#fff"/><rect x="17" y="11" width="5" height="11" rx="1" fill="#7fc4ff"/><rect x="26" y="11" width="5" height="11" rx="1" fill="#7fc4ff"/><g fill="#ffd23f" stroke="#151a22" stroke-width="2" stroke-linejoin="round"><path d="M2 15 L11 24.5 L2 34Z"/><path d="M46 15 L37 24.5 L46 34Z"/></g>',
   ),
+  /** The sticker album: an open book with a star sticker on each page. */
+  album: svg(
+    '<path d="M24 12 Q15 7 5 9 V40 Q15 38 24 42 Q33 38 43 40 V9 Q33 7 24 12Z" fill="#fff" stroke="#151a22" stroke-width="2.4" stroke-linejoin="round"/><path d="M24 12 V42" stroke="#151a22" stroke-width="2"/><path d="M14 17 l2 4.3 4.6 .5 -3.5 3.1 1 4.6 -4.1 -2.4 -4.1 2.4 1 -4.6 -3.5 -3.1 4.6 -.5Z" fill="#ffd23f" stroke="#151a22" stroke-width="1.2" stroke-linejoin="round"/><rect x="28" y="17" width="10" height="10" rx="2" fill="#ff5aa8" stroke="#151a22" stroke-width="1.2" transform="rotate(8 33 22)"/><rect x="9" y="31" width="10" height="4" rx="1" fill="#2e86de"/><rect x="29" y="31" width="10" height="4" rx="1" fill="#2ea84f"/>',
+  ),
+  /** Close an overlay: a cross (a sign, not a letter). */
+  close: svg('<path d="M14 14 L34 34 M34 14 L14 34" stroke="#fff" stroke-width="5" stroke-linecap="round"/>'),
   moon: svg(
     '<path d="M30 6 a17 17 0 1 0 12 26 a14 14 0 0 1 -12 -26" fill="#ffe08a"/><circle cx="12" cy="10" r="1.6" fill="#fff"/><circle cx="40" cy="8" r="1.2" fill="#fff"/><circle cx="6" cy="30" r="1.2" fill="#fff"/>',
   ),
 };
 
-/** Small train front used in the train picker, coloured per train set. */
-export const trainIcon = (body: string, accent: string, stripe: string): string =>
+/** What a special electric train adds to its pictogram (see render/trainSets.ts MetroStyle). */
+const TRAIN_EXTRA: Record<string, string> = {
+  tram: '<rect x="15" y="2" width="18" height="5" rx="1.5" fill="#5b4a3a" stroke="#151a22" stroke-width="1.5"/><circle cx="24" cy="35.5" r="3.2" fill="#fff6c8" stroke="#151a22" stroke-width="1"/>',
+  plough:
+    '<path d="M6 46 L24 37 L42 46Z" fill="#ffd23f" stroke="#151a22" stroke-width="2" stroke-linejoin="round"/><path d="M13 44 L17 40 M22 41 L24 39.5 L26 41 M31 40 L35 44" stroke="#151a22" stroke-width="2"/><rect x="21" y="0.5" width="6" height="4" rx="1.5" fill="#ffa51f" stroke="#151a22" stroke-width="1.2"/>',
+  night:
+    '<path d="M13 13 l1 2 2 .3 -1.5 1.4 .4 2 -1.9 -1 -1.9 1 .4 -2 -1.5 -1.4 2 -.3Z M33 11 a4 4 0 1 0 3 6 a3 3 0 0 1 -3 -6" fill="#f2c94c"/>',
+  rainbow:
+    '<path d="M8 27 H40 V29 H8Z" fill="#f39c12"/><path d="M8 29 H40 V31 H8Z" fill="#f6c218"/><path d="M8 31 H40 V32 H8Z" fill="#2ea84f"/><rect x="10" y="33" width="28" height="5" rx="2" fill="#2e86de"/><circle cx="15" cy="35.5" r="2" fill="#fff6c8"/><circle cx="33" cy="35.5" r="2" fill="#fff6c8"/>',
+};
+
+/** Small train front used in the depot, coloured per train set. */
+export const trainIcon = (body: string, accent: string, stripe: string, style?: string): string =>
   svg(
-    `<rect x="8" y="6" width="32" height="34" rx="9" fill="${body}" stroke="#151a22" stroke-width="2"/><rect x="12" y="10" width="24" height="13" rx="3" fill="#1d2633"/><rect x="8" y="27" width="32" height="5" fill="${stripe}"/><rect x="10" y="33" width="28" height="5" rx="2" fill="${accent}"/><circle cx="15" cy="35.5" r="2" fill="#fff6c8"/><circle cx="33" cy="35.5" r="2" fill="#fff6c8"/><path d="M16 40 L12 46 M32 40 L36 46" stroke="#151a22" stroke-width="3" stroke-linecap="round"/><path d="M24 6 V1 M18 1 H30" stroke="#151a22" stroke-width="2.5" stroke-linecap="round"/>`,
+    `<rect x="8" y="6" width="32" height="34" rx="9" fill="${body}" stroke="#151a22" stroke-width="2"/><rect x="12" y="10" width="24" height="13" rx="3" fill="#1d2633"/><rect x="8" y="27" width="32" height="5" fill="${stripe}"/><rect x="10" y="33" width="28" height="5" rx="2" fill="${accent}"/>` +
+      (style === 'tram'
+        ? ''
+        : `<circle cx="15" cy="35.5" r="2" fill="#fff6c8"/><circle cx="33" cy="35.5" r="2" fill="#fff6c8"/>`) +
+      `<path d="M16 40 L12 46 M32 40 L36 46" stroke="#151a22" stroke-width="3" stroke-linecap="round"/><path d="M24 6 V1 M18 1 H30" stroke="#151a22" stroke-width="2.5" stroke-linecap="round"/>` +
+      (style ? (TRAIN_EXTRA[style] ?? '') : ''),
+  );
+
+/** A traveller with a hat and a backpack (the badge of a passenger riding along). */
+export interface PersonColors {
+  shirt: string;
+  trousers: string;
+  hat: string;
+  bag: string;
+  skin: string;
+  hair: string;
+}
+
+export const personIcon = (c: PersonColors): string =>
+  svg(
+    `<rect x="11" y="22" width="9" height="15" rx="2.5" fill="${c.bag}" stroke="#151a22" stroke-width="1.5"/>` +
+      `<rect x="17" y="34" width="5.5" height="11" rx="2" fill="${c.trousers}"/><rect x="25.5" y="34" width="5.5" height="11" rx="2" fill="${c.trousers}"/>` +
+      `<rect x="15" y="20" width="18" height="17" rx="5" fill="${c.shirt}" stroke="#151a22" stroke-width="1.5"/>` +
+      `<path d="M31 22 L38 13" stroke="${c.shirt}" stroke-width="5" stroke-linecap="round"/><circle cx="38.5" cy="12" r="2.6" fill="${c.skin}"/>` +
+      `<circle cx="24" cy="13" r="6.5" fill="${c.skin}" stroke="#151a22" stroke-width="1.2"/>` +
+      `<path d="M17.5 12 Q18 6 24 6 Q30 6 30.5 12Z" fill="${c.hair}"/>` +
+      `<rect x="14" y="7" width="20" height="2.6" rx="1.3" fill="${c.hat}" stroke="#151a22" stroke-width="1"/><path d="M18 7.5 Q18 1 24 1 Q30 1 30 7.5Z" fill="${c.hat}" stroke="#151a22" stroke-width="1"/>` +
+      `<circle cx="21.8" cy="13.5" r="1" fill="#151a22"/><circle cx="26.2" cy="13.5" r="1" fill="#151a22"/><path d="M21.5 16.5 q2.5 2 5 0" stroke="#151a22" stroke-width="1.2" fill="none" stroke-linecap="round"/>`,
   );
 
 export interface SteamIconColors {

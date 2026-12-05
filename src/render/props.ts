@@ -2,6 +2,7 @@ import { Group, Matrix4, Mesh, SphereGeometry } from 'three';
 import { GeoBuilder, placementMatrix } from './kit';
 import { MAT } from './materials';
 import type { Rng } from '../core/rng';
+import type { TravellerLook } from '../core/passengers';
 
 export interface At {
   x: number;
@@ -214,6 +215,35 @@ export function person(b: GeoBuilder, rng: Rng): void {
   b.box(0.16, 0.68, 0.16, shirt, { y: 1.12, z: 0.4 });
   b.sphere(0.24, rng.pick(skins), { y: 1.72 }, 8, 6);
   b.sphere(0.25, rng.pick(hair), { x: -0.04, y: 1.8, sy: 0.7 }, 8, 6);
+}
+
+/**
+ * A traveller: a passenger with a hat and a backpack, so the child can tell
+ * them apart on the platform. The right arm is its own mesh (`arm`, pivoting
+ * at the shoulder) so the traveller can wave.
+ */
+export function makeTraveller(look: TravellerLook): { obj: Group; arm: Group } {
+  const obj = makeObject((b) => {
+    b.box(0.22, 0.75, 0.22, look.trousers, { x: 0, y: 0.38, z: -0.13 });
+    b.box(0.22, 0.75, 0.22, look.trousers, { x: 0, y: 0.38, z: 0.13 });
+    b.box(0.42, 0.75, 0.6, look.shirt, { y: 1.12 });
+    b.box(0.16, 0.68, 0.16, look.shirt, { y: 1.12, z: -0.4 });
+    b.sphere(0.24, look.skin, { y: 1.72 }, 8, 6);
+    b.sphere(0.25, look.hair, { x: -0.04, y: 1.8, sy: 0.7 }, 8, 6);
+    // A hat with a brim, and a backpack.
+    b.cyl(0.38, 0.38, 0.05, look.hat, { y: 1.9 }, 10);
+    b.cyl(0.2, 0.24, 0.24, look.hat, { y: 2.02 }, 10);
+    b.box(0.26, 0.58, 0.46, look.bag, { x: -0.33, y: 1.12 });
+    b.box(0.08, 0.22, 0.32, look.bag, { x: -0.48, y: 0.98 });
+  });
+  const ab = new GeoBuilder();
+  ab.box(0.16, 0.68, 0.16, look.shirt, { y: -0.3 });
+  ab.sphere(0.1, look.skin, { y: -0.66 }, 6, 4);
+  const arm = new Group();
+  arm.add(new Mesh(ab.build()!, MAT.scenery));
+  arm.position.set(0, 1.44, 0.4);
+  obj.add(arm);
+  return { obj, arm };
 }
 
 export function boat(b: GeoBuilder, hull: number, sail: number): void {

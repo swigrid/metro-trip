@@ -3,7 +3,7 @@
  * Short Slovak labels are fine here: it is for the parent, not the child.
  */
 import { recordClip, VoiceRecorder } from '../audio/recordings';
-import { PLAY_MINUTE_OPTIONS, type Quality } from '../core/save';
+import { PLAY_MINUTE_OPTIONS, type Features, type Quality } from '../core/save';
 import type { WorldId } from '../core/types';
 import { WORLD_ICON } from './icons';
 
@@ -17,6 +17,12 @@ export interface ParentState {
   quality: Quality;
   /** Say in English what the child picked (recorded clips). */
   voice: boolean;
+  /** The parent's switches for new parts of the game. */
+  features: Features;
+  /** Stickers in the album and special trains unlocked (for the parent's overview). */
+  stickers: number;
+  stickersAll: number;
+  trains: number;
   /** Seconds of play left (Infinity without a limit). */
   remaining: number;
   asleep: boolean;
@@ -34,7 +40,9 @@ export interface ParentHandlers {
   setVoice(on: boolean): void;
   /** Say a sample word so the parent hears the voice. */
   testVoice(): void;
-  clearDiscoveries(): void;
+  setFeature(key: keyof Features, on: boolean): void;
+  /** Forget the album, the unlocked trains and the discovered worlds. */
+  resetProgress(): void;
   newDay(): void;
   saveRecording(w: WorldId, blob: Blob): Promise<void>;
   playRecording(w: WorldId): Promise<void>;
@@ -42,6 +50,15 @@ export interface ParentHandlers {
   opened(): void;
   closed(): void;
 }
+
+/** The parent's switches for new parts of the game: what each is called and what it does. */
+const FEATURES: [keyof Features, string, string][] = [
+  [
+    'passengers',
+    'Cestujúci a nálepky',
+    'Na stanici nastúpi cestujúci s bublinou sveta, kam chce ísť. Keď dieťa na výhybke vyberie jeho svet, na najbližšej stanici tam vystúpi, zamáva a dá nálepku do albumu. Plná strana albumu odomkne v depe novú súpravu.',
+  ],
+];
 
 const QUALITY: [Quality, string][] = [
   ['auto', 'Automaticky'],
@@ -130,6 +147,16 @@ export class ParentMenu {
           <p class="hint">Keď čas uplynie, metro dôjde do depa a ide spať.</p>
           <button type="button" class="wide" data-act="newday">${s.asleep ? 'Nový deň: pustiť metro znova' : 'Začať odznova (nový deň)'}</button>
         </section>
+        <section class="features">
+          <h3>Novinky v hre</h3>
+          ${FEATURES.map(
+            ([key, name, hint]) => `<div class="feature"><div class="seg">
+              <span class="fname">${name}</span>
+              <button type="button" data-act="feature" data-k="${key}" data-v="on" aria-pressed="${s.features[key]}">Zapnuté</button>
+              <button type="button" data-act="feature" data-k="${key}" data-v="off" aria-pressed="${!s.features[key]}">Vypnuté</button>
+            </div><p class="hint">${hint}</p></div>`,
+          ).join('')}
+        </section>
         <section>
           <h3>Hlasitosť</h3>
           <input type="range" min="0" max="100" step="5" value="${Math.round(s.volume * 100)}" data-act="volume" aria-label="Hlasitosť" />
@@ -167,8 +194,9 @@ export class ParentMenu {
           <p class="hint">Teraz ${s.fps} snímok za sekundu, rozlíšenie ${s.pixelRatio.toFixed(2)}×. Automaticky sa kvalita zníži, keď je iPad pomalý.</p>
         </section>
         <section>
-          <h3>Objavené svety</h3>
-          <button type="button" class="wide danger" data-act="clear">${this.confirmClear ? 'Naozaj vymazať objavy?' : 'Vymazať objavy'}</button>
+          <h3>Postup v hre <small>${s.stickers} z ${s.stickersAll} nálepiek, ${s.trains} nových súprav</small></h3>
+          <p class="hint">Album, odomknuté súpravy a objavené svety sa ukladajú len v tomto zariadení a prežijú aj aktualizáciu hry.</p>
+          <button type="button" class="wide danger" data-act="clear">${this.confirmClear ? 'Naozaj vymazať celý postup?' : 'Vymazať postup (album, súpravy, svety)'}</button>
         </section>
         <footer>Ťuknutím na ✕ sa hra vráti dieťaťu. Verzia ${__APP_VERSION__}.</footer>
       </div>`;
@@ -200,6 +228,9 @@ export class ParentMenu {
       case 'voiceTest':
         this.h.testVoice();
         return;
+      case 'feature':
+        this.h.setFeature(el.dataset.k as keyof Features, el.dataset.v === 'on');
+        break;
       case 'newday':
         this.h.newDay();
         this.close();
@@ -210,7 +241,7 @@ export class ParentMenu {
           break;
         }
         this.confirmClear = false;
-        this.h.clearDiscoveries();
+        this.h.resetProgress();
         break;
       case 'rec':
         if (!w) break;

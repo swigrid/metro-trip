@@ -1,5 +1,6 @@
+import type { WorldId } from '../core/types';
 import type { TrainSet } from '../render/trainSets';
-import { steamIcon, trainIcon } from './icons';
+import { steamIcon, trainIcon, WORLD_ICON } from './icons';
 
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 export const iconFor = (t: TrainSet): string =>
@@ -15,34 +16,61 @@ export const iconFor = (t: TrainSet): string =>
         t.chimney,
         t.cowcatcher,
       )
-    : trainIcon(hex(t.body), hex(t.accent), hex(t.stripe));
+    : trainIcon(hex(t.body), hex(t.accent), hex(t.stripe), t.style);
 
-/** Pictogram train picker: one button opens the metro trains and the steam trains. */
+export interface DepotHandlers {
+  pick(id: string): void;
+  /** The child tapped a train that is still locked (it belongs to album page `world`). */
+  locked(id: string, world: WorldId): void;
+  opened(): void;
+}
+
+/** The depot closes by itself after this long without a tap. */
+const IDLE_CLOSE_MS = 12_000;
+
+/**
+ * The depot: one button opens a hall with every train standing on its own
+ * track, the metro trains, the steam trains and the special trains. A special
+ * train stays a dark silhouette with its album page's world on it until that
+ * page is full; a freshly unlocked one glows (and so does the depot button).
+ */
 export class TrainPicker {
   private readonly button: HTMLButtonElement;
   private readonly overlay: HTMLDivElement;
   private closeTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly picks = new Map<string, HTMLButtonElement>();
 
   constructor(
     parent: HTMLElement,
     private readonly sets: readonly TrainSet[],
     current: string,
-    private readonly onPick: (id: string) => void,
+    /** The album page that unlocks a train (null for those there from the start). */
+    private readonly pageOf: (id: string) => WorldId | null,
+    /** Can the child ride it now? And is it newly unlocked? */
+    private readonly owned: (id: string) => boolean,
+    private readonly fresh: (id: string) => boolean,
+    private readonly h: DepotHandlers,
   ) {
     this.button = document.createElement('button');
     this.button.type = 'button';
     this.button.className = 'ib train-btn';
-    this.button.setAttribute('aria-label', 'Vybrať súpravu');
+    this.button.setAttribute('aria-label', 'Depo: vybrať súpravu');
     this.button.addEventListener('pointerdown', (e) => {
       e.stopPropagation();
       this.open();
     });
+    this.button.addEventListener('click', (e) => {
+      if (e.detail === 0) this.open();
+    });
     parent.appendChild(this.button);
 
     this.overlay = document.createElement('div');
-    this.overlay.className = 'picker';
+    this.overlay.className = 'picker depot';
     this.overlay.hidden = true;
+    this.overlay.setAttribute('role', 'dialog');
+    this.overlay.setAttribute('aria-label', 'Depo');
     this.overlay.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
       if (e.target === this.overlay) this.close();
     });
     const row = document.createElement('div');
@@ -53,36 +81,85 @@ export class TrainPicker {
       b.className = `ib pick ${t.kind}`;
       b.dataset.train = t.id;
       b.setAttribute('aria-label', `Súprava ${t.id}`);
-      b.innerHTML = iconFor(t);
+      const page = pageOf(t.id);
+      b.innerHTML = iconFor(t) + (page ? `<span class="page">${WORLD_ICON[page]}</span>` : '');
       b.addEventListener('pointerdown', (e) => {
         e.stopPropagation();
-        this.select(t.id);
-        this.onPick(t.id);
-        this.close();
+        this.tapped(t.id);
+      });
+      b.addEventListener('click', (e) => {
+        if (e.detail === 0) this.tapped(t.id);
       });
       row.appendChild(b);
+      this.picks.set(t.id, b);
     }
     this.overlay.appendChild(row);
     parent.appendChild(this.overlay);
     this.select(current);
+    this.refresh();
+  }
+
+  private tapped(id: string): void {
+    if (!this.owned(id)) {
+      const b = this.picks.get(id)!;
+      b.classList.remove('nope');
+      void b.offsetWidth;
+      b.classList.add('nope');
+      this.touch();
+      this.h.locked(id, this.pageOf(id)!);
+      return;
+    }
+    this.select(id);
+    this.h.pick(id);
+    this.close();
   }
 
   select(id: string): void {
     const t = this.sets.find((s) => s.id === id) ?? this.sets[0]!;
-    this.button.innerHTML = iconFor(t);
-    for (const b of this.overlay.querySelectorAll<HTMLButtonElement>('.pick'))
-      b.setAttribute('aria-pressed', String(b.dataset.train === t.id));
+    this.button.innerHTML = iconFor(t) + '<span class="new-star" aria-hidden="true"></span>';
+    for (const b of this.picks.values()) b.setAttribute('aria-pressed', String(b.dataset.train === t.id));
+    this.refresh();
+  }
+
+  /** Show which trains are locked, and whether any is new (the depot button glows). */
+  refresh(): void {
+    let anyNew = false;
+    for (const [id, b] of this.picks) {
+      const own = this.owned(id);
+      const isNew = own && this.fresh(id);
+      anyNew ||= isNew;
+      b.classList.toggle('locked', !own);
+      b.classList.toggle('fresh', isNew);
+    }
+    this.button.classList.toggle('has-new', anyNew);
+  }
+
+  get isOpen(): boolean {
+    return !this.overlay.hidden;
   }
 
   open(): void {
+    this.refresh();
     this.overlay.hidden = false;
+    this.touch();
+    this.h.opened();
+  }
+
+  private touch(): void {
     if (this.closeTimer) clearTimeout(this.closeTimer);
-    this.closeTimer = setTimeout(() => this.close(), 9000);
+    this.closeTimer = setTimeout(() => this.close(), IDLE_CLOSE_MS);
   }
 
   close(): void {
     this.overlay.hidden = true;
     if (this.closeTimer) clearTimeout(this.closeTimer);
+    // What was new has been seen now.
+    this.refresh();
+  }
+
+  /** The depot button, for the unlocked train to fly to. */
+  get target(): HTMLElement {
+    return this.button;
   }
 
   setVisible(v: boolean): void {

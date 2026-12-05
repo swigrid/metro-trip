@@ -45,6 +45,12 @@ export interface RouteOptions {
    * not is planned again as plain track.
    */
   accept?: (piece: Piece, siblings?: readonly Piece[]) => boolean;
+  /**
+   * Worlds the travellers on board want to go to. A junction offers one of
+   * them as its branch now and then (`WANTED_CHANCE`), and at the latest at
+   * the junction after one that did not.
+   */
+  wanted?: () => readonly WorldId[];
 }
 
 export interface StopPoint {
@@ -55,6 +61,8 @@ export interface StopPoint {
 }
 
 const STATION_EVERY = 3;
+/** A junction leads into a world a traveller wants to go to this often (see `RouteOptions.wanted`). */
+export const WANTED_CHANCE = 0.6;
 /** The junction's buttons appear this far before it (metres). */
 export const JUNCTION_SHOW = 78;
 
@@ -69,10 +77,13 @@ export class Route {
   junctionsPassed = 0;
 
   private readonly rng: Rng;
-  private readonly opts: Required<Omit<RouteOptions, 'listener' | 'accept'>> & {
+  private readonly opts: Required<Omit<RouteOptions, 'listener' | 'accept' | 'wanted'>> & {
     listener: RouteListener;
     accept?: (piece: Piece, siblings?: readonly Piece[]) => boolean;
+    wanted?: () => readonly WorldId[];
   };
+  /** The last junction planned did not lead where a traveller wanted to go. */
+  private missedWanted = false;
   private nextId = 1;
   private depotRequested = false;
   /** Pieces since the last station, as it will be after each candidate is taken. */
@@ -239,10 +250,15 @@ export class Route {
     this.choice = 'straight';
   }
 
-  /** Pick the world behind the turning branch, preferring undiscovered worlds. */
+  /**
+   * Pick the world behind the turning branch: now and then one a traveller
+   * wants to go to, otherwise preferring undiscovered worlds.
+   */
   pickOtherWorld(current: WorldId, tried: ReadonlySet<WorldId> = new Set()): WorldId {
     const all = this.opts.worlds.filter((w) => w !== current);
     const others = all.some((w) => !tried.has(w)) ? all.filter((w) => !tried.has(w)) : all;
+    const want = (this.opts.wanted?.() ?? []).filter((w) => others.includes(w));
+    if (want.length && (this.missedWanted || this.rng.chance(WANTED_CHANCE))) return this.rng.pick(want);
     const unseen = others.filter((w) => !this.opts.isVisited(w));
     return this.rng.pick(unseen.length ? unseen : others);
   }
@@ -322,6 +338,8 @@ export class Route {
     }
     // Entering a new world: the next piece in it will be a station.
     this.sinceStation.set(turn.spec.id, this.opts.stations ? STATION_EVERY : 0);
+    const wanted = (this.opts.wanted?.() ?? []).filter((w) => w !== world);
+    this.missedWanted = wanted.length > 0 && !wanted.includes(turn.spec.world);
 
     this.candidates = { straight, turn };
     this.choice = 'straight';

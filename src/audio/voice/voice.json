@@ -45,6 +45,12 @@
       "speed": 0.9,
       "heard": "A cloud."
     },
+    "a-container": {
+      "text": "A container",
+      "say": "A container!",
+      "speed": 0.95,
+      "heard": "A container."
+    },
     "a-cow": {
       "text": "A cow",
       "say": "A cow!",
@@ -75,6 +81,12 @@
       "speed": 0.8,
       "heard": "A dog."
     },
+    "a-flower": {
+      "text": "A flower",
+      "say": "A flower,",
+      "speed": 0.95,
+      "heard": "A flower."
+    },
     "a-frog": {
       "text": "A frog",
       "say": "A frog",
@@ -99,6 +111,12 @@
       "speed": 0.9,
       "heard": "A monkey."
     },
+    "a-palm-tree": {
+      "text": "A palm tree",
+      "say": "A palm tree",
+      "speed": 0.95,
+      "heard": "A palm tree."
+    },
     "a-parrot": {
       "text": "A parrot",
       "say": "A parrot",
@@ -110,6 +128,12 @@
       "say": "A pyramid.",
       "speed": 0.85,
       "heard": "A pyramid."
+    },
+    "a-rainbow": {
+      "text": "A rainbow",
+      "say": "A rainbow!",
+      "speed": 0.95,
+      "heard": "A rainbow."
     },
     "a-seagull": {
       "text": "A seagull",
@@ -231,6 +255,12 @@
       "speed": 0.9,
       "heard": "From above."
     },
+    "golden-train": {
+      "text": "Golden train",
+      "say": "Golden train!",
+      "speed": 0.8,
+      "heard": "Golden Train"
+    },
     "green-steam-train": {
       "text": "Green steam train",
       "say": "Green steam train",
@@ -249,6 +279,12 @@
       "speed": 0.95,
       "heard": "Haber."
     },
+    "harbour-train": {
+      "text": "Harbour train",
+      "say": "Harbour train.",
+      "speed": 0.8,
+      "heard": "Harbor Trains"
+    },
     "hello": {
       "text": "Hello!",
       "say": "Hello.",
@@ -266,6 +302,12 @@
       "say": "Jungle,",
       "speed": 0.9,
       "heard": "JUNGLE"
+    },
+    "jungle-train": {
+      "text": "Jungle train",
+      "say": "Jungle train.",
+      "speed": 0.95,
+      "heard": "Jungle Train"
     },
     "left": {
       "text": "Left!",
@@ -297,6 +339,18 @@
       "speed": 0.85,
       "heard": "Mountains and snow."
     },
+    "night-train": {
+      "text": "Night train",
+      "say": "Night train",
+      "speed": 0.95,
+      "heard": "Night train."
+    },
+    "old-tram": {
+      "text": "Old tram",
+      "say": "Old tram",
+      "speed": 0.95,
+      "heard": "Old tram."
+    },
     "open-the-doors": {
       "text": "Open the doors!",
       "say": "Open the doors.",
@@ -308,6 +362,12 @@
       "say": "Rainbow,",
       "speed": 0.9,
       "heard": "Rainbow."
+    },
+    "rainbow-train": {
+      "text": "Rainbow train",
+      "say": "Rainbow train!",
+      "speed": 0.85,
+      "heard": "Rainbow train."
     },
     "red-steam-train": {
       "text": "Red steam train",
@@ -333,11 +393,23 @@
       "speed": 0.9,
       "heard": "Sea and beach."
     },
+    "seaside-train": {
+      "text": "Seaside train",
+      "say": "Seaside train.",
+      "speed": 0.9,
+      "heard": "Seaside train"
+    },
     "side-view": {
       "text": "Side view",
       "say": "Side view,",
       "speed": 0.9,
       "heard": "Side view."
+    },
+    "snowplough": {
+      "text": "Snowplough",
+      "say": "Snowplough",
+      "speed": 0.95,
+      "heard": "Snowplough."
     },
     "stop": {
       "text": "Stop!",
@@ -350,6 +422,12 @@
       "say": "Straight on,",
       "speed": 0.9,
       "heard": "Straight on."
+    },
+    "thank-you": {
+      "text": "Thank you!",
+      "say": "Thank you,",
+      "speed": 0.95,
+      "heard": "Thank you."
     },
     "tunnel": {
       "text": "Tunnel!",

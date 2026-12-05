@@ -66,8 +66,27 @@ svete. V hre nie je ani jedno písmeno.
 - **Kamery** (dole vpravo): za vlakom, zboku, z kabíny a z výšky. Záber sa sám prispôsobí tvaru obrazovky
   (iPhone na šírku či na výšku, iPad, monitor), aby bol vždy vidieť celý vlak, trať a výhybka pred ním a nič
   z toho nebolo pod tlačidlami.
-- **Súprava** (hore vpravo): štyri súpravy metra (zelená, žltá, červená, modrá) a štyri staré parné vlaky
-  (zelený, červený, modrý a čierny). Parné vlaky dymia z komína, čuchcú a nemajú zberač, takže neiskria.
+- **Depo** (hore vpravo, tlačidlo s vlakom): hala, kde každá súprava stojí na vlastnej koľaji. Od začiatku sú
+  tu štyri súpravy metra (zelená, žltá, červená, modrá) a štyri staré parné vlaky (zelený, červený, modrý a
+  čierny). Parné vlaky dymia z komína, čuchcú a nemajú zberač, takže neiskria. Pod nimi čaká osem zvláštnych
+  súprav ako tmavé siluety s obrázkom sveta: každú odomkne plná strana albumu toho sveta (lúka: stará
+  električka, hory: snežný pluh, more: prímorský parný vlak, mesto: nočný vlak, púšť: zlatý parný vlak,
+  džungľa: džungľový parný vlak, prístav: prístavný parný vlak, dúha: dúhový vlak). Všetky sú vlastný dizajn.
+- **Cestujúci s cieľom:** na stanici čaká cestujúci s klobúkom a batohom. Keď zastaví vlak, podíde k dverám a
+  nad ním sa ukáže bublina s obrázkom sveta, kam chce ísť. Po otvorení dverí nastúpi a bublina odletí hore do
+  jeho odznaku (hore v strede, na iPhone na výšku pod tlačidlami vpravo). Keď príde výhybka, cestujúci
+  poskočia, aby dieťa vedelo, kam chcú. Keď dieťa ťukne na svet cestujúceho, cestujúci sa poteší. Pri vjazde do
+  jeho sveta jeho odznak zažiari a na najbližšej stanici tam cestujúci vystúpi ako prvý, zamáva, povie „Thank
+  you!“ a z ruky mu vyletí nálepka do albumu (hlas povie jej slovo). Keď dieťa vyberie iný svet alebo
+  nič, nič zlé sa nestane: cestujúci ostane vo vlaku a počká na ďalšiu výhybku. Výhybka do jeho sveta príde
+  často, najneskôr na každej druhej. Naraz jazdia nanajvýš dvaja. Ťuknutie na odznak povie, kam cestujúci chce
+  ísť („Mountains and snow“).
+- **Album nálepiek** (hore vpravo, kniha): strana pre každý svet so štyrmi nálepkami vecí z toho sveta.
+  Chýbajúce sú tmavé siluety. Ťuknutie na nálepku povie jej anglické slovo („A snowman“). Dole na strane čaká
+  súprava, ktorú plná strana odomkne. Keď sa strana zaplní, príde slávnostná animácia bez textu (lúče,
+  konfety, fanfára, súprava a jej meno) a súprava odíde do depa, ktorého tlačidlo potom svieti, kým ho dieťa
+  neotvorí. Album aj depo sa zatvoria ťuknutím vedľa, krížikom alebo samy po chvíli. Jazda sa pri nich
+  nezastaví.
 - **Ťukanie:** vlak (klaksón alebo píšťala, iskra či obláčik), kravy, ovce, kačky, veterný mlyn, balóny, snehuliak, chata, srnky, loďky,
   maják, čajky, kraby, domy, autá, ohňostroj, kaktusy, ťavy, pyramída, papagáje, opice, žeriav, loď, remorkér,
   žaby, dáždniky, mraky, cestujúci a železničné priecestia.
@@ -75,7 +94,8 @@ svete. V hre nie je ani jedno písmeno.
   („Green train“, „Black steam train“, až po klaksóne), štart a stop („Let's go!“, „Stop!“), výhybku („Left!“, „Right!“, „Straight on!“), kameru („Behind the train“, „Side view“, „In the cab“,
   „From above“), nový svet („Meadow and river“, „Mountains and snow“, „Sea and beach“, „City at night“, „Desert“,
   „Jungle“, „Harbour“, „Rainbow“), dvere v stanici („Open the doors!“, „Doors opening“, „Close the doors!“,
-  „Doors closing“) a každú ťukaciu vec („A cow“, „A lighthouse“, „Hello!“ pri cestujúcich…). Občas aj „Tunnel!“ a
+  „Doors closing“), každú ťukaciu vec („A cow“, „A lighthouse“, „Hello!“ pri cestujúcich…), nálepky („A palm
+  tree“), poďakovanie cestujúceho („Thank you!“) a nové súpravy („Snowplough“, „Old tram“). Občas aj „Tunnel!“ a
   „Bridge!“. Pri trúbení ani iskrách hlas nehovorí, tie sú jasné samy o sebe. Rýchle ťukanie sa nehromadí: nové slovo preruší staré a to isté slovo sa hneď
   neopakuje. Hovorí nahratý ženský hlas s britskou angličtinou (vopred nahrané klipy, nie hlas zariadenia),
   takže znie všade rovnako a funguje aj bez internetu. Všetky frázy sú na jednom mieste v
@@ -95,9 +115,13 @@ nastavíš:
   podľa hlasitosti hry,
 - **hlásenia staníc** nahraté tvojím hlasom, pre každý svet jedno, najviac 8 sekúnd. Nahrávky ostávajú len v
   iPade (IndexedDB), nikam sa neposielajú,
-- **vymazanie objavených svetov**.
+- **novinky v hre**: každú sa dá zapnúť a vypnúť (zatiaľ **Cestujúci a nálepky**; vypnuté = nikto nový
+  nenastúpi a tí, čo jazdia, vystúpia),
+- **vymazanie postupu**: album, odomknuté súpravy a objavené svety (nastavenia ostanú).
 
-Hra si pamätá objavené svety, vybranú súpravu a nastavenia. Nepoužíva sieť, analytiku ani reklamy.
+Hra si pamätá album, odomknuté súpravy, objavené svety, vybranú súpravu a nastavenia (localStorage v
+zariadení). Postup prežije reštart aj aktualizáciu hry a funguje bez internetu. Nepoužíva sieť, analytiku ani
+reklamy.
 
 ## Inštalácia na iPad a iPhone
 
@@ -171,7 +195,9 @@ Ladenie: `?seed=123` zopakuje rovnakú trať, `?world=desert` začne v inom svet
 `__metro.trainOnScreen()` (kde je vlak na obrazovke), `__metro.shotOnScreen()` (kde sú body, ktoré musí mať
 kamera v zábere, napríklad dvere v stanici), `__metro.scene()` (kusy trate a výhybky v scéne aj s ich svetom),
 `__metro.lookBack(true)` (pohľad späť na snímky), `__metro.tapCrossing()` (ťuknutie na najbližšie priecestie),
-`__metro.resetStats()` a `__metro.programs()` (počet shaderov).
+`__metro.resetStats()` a `__metro.programs()` (počet shaderov), `__metro.addStickers(['cow'])` (nálepky
+rovno do albumu), `__metro.rideTo('sea')` (nastúpi cestujúci do daného sveta, bez argumentu do sveta za
+najbližšou výhybkou), `__metro.turnWorld()` a `__metro.setFeature('passengers', false)`.
 E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný cez `E2E_PORT=4291 npm run test:e2e`.
 
 ### Štruktúra
@@ -179,7 +205,8 @@ E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný ce
 - `src/core`: čistá logika bez grafiky. Generovanie trate (`trackPlan`, `path`, `route`), pohyb vlaku a stanice
   (`trainSim`: v stanici stavový automat príchod → čaká na otvorenie → nástup → čaká na zatvorenie → odchod),
   trolejové vedenie (`catenary`), priecestia (`crossing`: druh podľa cesty a stavový automat pokoj → výstraha →
-  závory dole → vlak prešiel → závory hore; `roadTraffic`: autá na ceste, rad pred priecestím), svety a prechody (`worlds`, `env`, `transition`: obloha a počasie podľa
+  závory dole → vlak prešiel → závory hore; `roadTraffic`: autá na ceste, rad pred priecestím), album a súpravy, ktoré odomyká (`album`), cestujúci s cieľom (`passengers`; trať
+  podľa nich častejšie ponúka výhybku do ich sveta, `route`), svety a prechody (`worlds`, `env`, `transition`: obloha a počasie podľa
   polohy vlaku; `groundField`: ktorému svetu patrí ktoré miesto zeme), časovač (`session`) a ukladanie
   (`save`). Všetko je pokryté testami v `tests/`.
 - `src/render`: Three.js grafika. Kusy trate sa stavajú po malých kúskoch (najviac 3 ms za snímku, aj krajina
@@ -196,7 +223,8 @@ E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný ce
 - `src/audio`: zvuky syntetizované cez Web Audio (aj klaksóny a píšťaly každej súpravy), nahrávky hlásení a
   anglické slová: frázy (`phrases`), kedy čo povedať (`speech`: debounce, rušenie predchádzajúceho slova, ticho
   počas hlásenia na stanici) a prehrávanie nahratých klipov (`voice`).
-- `src/ui`: piktogramové ovládanie, výber súpravy, rodičovské menu a noc v depe.
+- `src/ui`: piktogramové ovládanie, depo (výber súpravy), album a nálepky (`album`, `stickers`), bublina nad
+  cestujúcim, odznaky cestujúcich, let nálepky a oslava odomknutia (`rewards`), rodičovské menu a noc v depe.
 
 Výkon: rozlíšenie je obmedzené na 1,5× a automaticky klesá až na 1×, prípadne sa vypnú tiene, keď hra beží pod
 50 fps. Na iPade sa to dá skontrolovať v rodičovskom menu v časti Grafika.
