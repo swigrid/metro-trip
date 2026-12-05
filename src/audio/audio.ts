@@ -607,6 +607,31 @@ export class AudioEngine {
       case 'butterfly':
         [1568, 2093, 2637].forEach((f, i) => this.bell(f, i * 0.08, 0.4, 0.04));
         break;
+      case 'rabbit':
+        [880, 1175].forEach((f, i) => t(f, i * 0.09, 0.09, 'sine', 0.06, f * 1.5));
+        break;
+      case 'whale':
+        t(160, 0, 1.4, 'sine', 0.09, 90);
+        t(240, 0.3, 1.1, 'sine', 0.05, 320);
+        break;
+      case 'kite':
+      case 'sledge':
+        this.burst(0.7, 0.05, 1400, 'bandpass', 0, 1);
+        [784, 988, 1175].forEach((f, i) => this.bell(f, i * 0.08, 0.3, 0.04));
+        break;
+      case 'snowBlower':
+        for (let i = 0; i < 8; i++) this.burst(0.06, 0.07, 300, 'lowpass', i * 0.08, 2);
+        break;
+      case 'surfer':
+      case 'waterfall':
+        this.burst(1.2, 0.08, 900, 'lowpass', 0, 1);
+        break;
+      case 'bigWheel':
+        [523, 659, 784, 1047, 784, 659].forEach((f, i) => this.bell(f, i * 0.14, 0.4, 0.05));
+        break;
+      case 'airship':
+        t(110, 0, 1.2, 'sawtooth', 0.04, 120);
+        break;
       case 'signal':
         // The relay of a signal: a dry "clack" and a soft electric hum.
         this.burst(0.05, 0.12, 900, 'bandpass', 0, 3);

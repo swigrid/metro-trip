@@ -77,6 +77,40 @@ const FEATURES: [keyof Features, string, string][] = [
   ],
 ];
 
+/** The switches of the luring into other worlds (see core/lure.ts). */
+const LURE: [keyof Features, string, string][] = [
+  [
+    'peek',
+    'Záblesk sveta',
+    'Keď výhybka vedie do iného sveta, spoza jej tlačidla vykukne okienko v tvare tunela s kúskom toho sveta (vyskakujúci delfín, kývajúca sa palma, opica na liane…). Ťuknutie naň vyberie tú cestu.',
+  ],
+  [
+    'friend',
+    'Kamarát z obľúbeného sveta',
+    'Občas na nástupišti namiesto cestujúceho čaká kamarát zo sveta, kde dieťa jazdí najviac (snehuliak z hôr, ovečka z lúky, krab z mora…). Chce sa pozrieť do sveta, kam dieťa chodí málo; keď ho tam dieťa dovezie, poskakuje od radosti a dá nálepku.',
+  ],
+  [
+    'pull',
+    'Plný album ťahá inam',
+    'Keď je strana albumu niektorého sveta plná, cestujúci tam chcú ísť už len zriedka a radšej volia svety, kde v albume ešte chýbajú nálepky. V ich bubline je silueta nálepky, ktorú prinesú.',
+  ],
+  [
+    'grow',
+    'Obľúbený svet rastie',
+    'Vo svete, kde dieťa jazdí najviac, pribúdajú nové veci: v horách sánkujúce deti, snežná fréza a polárna žiara, na lúke šarkany, balóny a zajace, pri mori surferi, regata a veľryba, a tak ďalej v každom svete.',
+  ],
+];
+
+/** One switch: its name, on and off, and what it does. */
+const feature =
+  (on: Features) =>
+  ([key, name, hint]: [keyof Features, string, string]) =>
+    `<div class="feature"><div class="seg">
+              <span class="fname">${name}</span>
+              <button type="button" data-act="feature" data-k="${key}" data-v="on" aria-pressed="${on[key]}">Zapnuté</button>
+              <button type="button" data-act="feature" data-k="${key}" data-v="off" aria-pressed="${!on[key]}">Vypnuté</button>
+            </div><p class="hint">${hint}</p></div>`;
+
 const QUALITY: [Quality, string][] = [
   ['auto', 'Automaticky'],
   ['high', 'Vysoká'],
@@ -184,13 +218,12 @@ export class ParentMenu {
         </section>
         <section class="features">
           <h3>Novinky v hre</h3>
-          ${FEATURES.map(
-            ([key, name, hint]) => `<div class="feature"><div class="seg">
-              <span class="fname">${name}</span>
-              <button type="button" data-act="feature" data-k="${key}" data-v="on" aria-pressed="${s.features[key]}">Zapnuté</button>
-              <button type="button" data-act="feature" data-k="${key}" data-v="off" aria-pressed="${!s.features[key]}">Vypnuté</button>
-            </div><p class="hint">${hint}</p></div>`,
-          ).join('')}
+          ${FEATURES.map(feature(s.features)).join('')}
+        </section>
+        <section class="features lure">
+          <h3>Lákanie do svetov</h3>
+          <p class="hint">Jemné pozvánky do svetov, kam dieťa chodí menej. Nič nenúti: na každej výhybke stále vyberá dieťa a v obľúbenom svete nič nestratí.</p>
+          ${LURE.map(feature(s.features)).join('')}
         </section>
         <section>
           <h3>Hlasitosť</h3>

@@ -4,11 +4,14 @@ import type { Piece, PiecePath } from '../core/path';
 import { Rng } from '../core/rng';
 import { WORLDS } from '../core/worlds';
 import { decorate, riverDucks, type DecorCtx } from './decor';
+import { growDecor } from './grow';
 import { GeoBuilder } from './kit';
 import { MAT, shade } from './materials';
 import { boundsOf } from './recycler';
 import { Crowd, type Alighting } from './crowd';
 import { travellerLook, type TravellerLook } from '../core/passengers';
+import type { GrowThing } from '../core/lure';
+import type { WorldId } from '../core/types';
 import type { Fx } from './fx';
 import {
   buildDepot,
@@ -212,6 +215,10 @@ export interface PieceViewDeps {
   site: SiteMap;
   /** The child's own station from the workshop, if built (it turns up at every third station or so). */
   ownStation?: () => (OwnStation & { color: number }) | null;
+  /** Who waits on a platform: the traveller `look`, or a friend instead (lure.ts). */
+  travellerLook?: (piece: Piece, look: TravellerLook) => TravellerLook;
+  /** What has grown in a world (only the favourite one grows, lure.ts). */
+  grow?: (world: WorldId) => GrowThing[];
 }
 
 type Highlight = 'none' | 'on' | 'off';
@@ -235,6 +242,8 @@ export class PieceView {
   signal: SignalView | null = null;
   /** This piece's station is the child's own (from the workshop). */
   ownStation = false;
+  /** What grew on this piece (its world is the favourite, see grow.ts). */
+  readonly grown: GrowThing[] = [];
   /** The cars on the city's avenue, on a piece that has one. */
   streetCars: StreetCars | null = null;
   /** Every road laid on this piece and how its ends end (tests). */
@@ -433,6 +442,8 @@ export class PieceView {
       offTracks,
       block: (x, z, r, kind = 'prop') => take(x, z, r, kind),
       clear: (x, z, r) => this.clearFor(piece, deps, x, z, r),
+      grow: piece.spec.kind === 'depot' ? [] : (deps.grow?.(piece.spec.world) ?? []),
+      grown: this.grown,
     };
     const blockers: [number, number, number][] = [];
 
@@ -490,7 +501,8 @@ export class PieceView {
         }
         const h = piece.path.headingAt(info.centre);
         const face = Math.atan2(info.side * Math.cos(h), info.side * Math.sin(h));
-        const look = travellerLook(new Rng((piece.spec.seed ^ 0x7a1e5) >>> 0));
+        const base = travellerLook(new Rng((piece.spec.seed ^ 0x7a1e5) >>> 0));
+        const look = deps.travellerLook?.(piece, base) ?? base;
         this.crowd = new Crowd(
           this.group,
           deps.taps,
@@ -508,8 +520,10 @@ export class PieceView {
     yield;
 
     for (const [x, z, r] of blockers) take(x, z, r, 'room');
+    yield* growDecor(ctx, true);
     yield* decorate(ctx);
     yield;
+    yield* growDecor(ctx, false);
     if (ctx.avenue) {
       this.roads.push(...ctx.avenue.roads);
       if (ctx.avenue.trips.length)

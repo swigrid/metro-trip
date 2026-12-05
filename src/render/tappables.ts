@@ -46,7 +46,17 @@ export type TapKind =
   | 'jeep'
   | 'elephant'
   | 'seaplane'
-  | 'butterfly';
+  | 'butterfly'
+  /** What grows in the favourite world (see grow.ts). */
+  | 'sledge'
+  | 'snowBlower'
+  | 'kite'
+  | 'rabbit'
+  | 'surfer'
+  | 'whale'
+  | 'bigWheel'
+  | 'airship'
+  | 'waterfall';
 
 export type Motion = 'jump' | 'spin' | 'wiggle' | 'pulse' | 'none';
 

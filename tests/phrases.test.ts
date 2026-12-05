@@ -50,6 +50,15 @@ const TAP_KINDS = [
   'elephant',
   'seaplane',
   'butterfly',
+  'sledge',
+  'snowBlower',
+  'kite',
+  'rabbit',
+  'surfer',
+  'whale',
+  'bigWheel',
+  'airship',
+  'waterfall',
 ] as const satisfies readonly TapKind[];
 // Fails to compile when a new TapKind is not listed above.
 type Missing = Exclude<TapKind, 'train' | 'oncoming' | (typeof TAP_KINDS)[number]>;
@@ -63,6 +72,7 @@ describe('English phrasebook', () => {
     for (const t of SPECIAL_SETS) expect(phrase('train', t.id), t.id).toMatch(ENGLISH);
     expect(phrase('train', 'plough')).toBe('Snowplough');
     expect(phrase('passenger', 'thanks')).toBe('Thank you!');
+    expect(phrase('passenger', 'hooray')).toBe('Hooray!');
   });
 
   it('names every train set, metro and steam, by its colour', () => {

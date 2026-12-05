@@ -15,6 +15,12 @@
       "speed": 0.9,
       "heard": "a bench."
     },
+    "a-big-wheel": {
+      "text": "A big wheel",
+      "say": "A big wheel.",
+      "speed": 0.95,
+      "heard": "A big wheel."
+    },
     "a-boat": {
       "text": "A boat",
       "say": "A boat.",
@@ -141,6 +147,12 @@
       "speed": 0.95,
       "heard": "A Jeep."
     },
+    "a-kite": {
+      "text": "A kite",
+      "say": "A kite.",
+      "speed": 0.95,
+      "heard": "A kite."
+    },
     "a-lamp": {
       "text": "A lamp",
       "say": "A lamp",
@@ -177,6 +189,12 @@
       "speed": 0.85,
       "heard": "A pyramid."
     },
+    "a-rabbit": {
+      "text": "A rabbit",
+      "say": "A rabbit!",
+      "speed": 0.9,
+      "heard": "A rabbit."
+    },
     "a-rainbow": {
       "text": "A rainbow",
       "say": "A rainbow!",
@@ -207,6 +225,18 @@
       "speed": 0.95,
       "heard": "A ship."
     },
+    "a-sledge": {
+      "text": "A sledge",
+      "say": "A sledge,",
+      "speed": 0.95,
+      "heard": "A sledge."
+    },
+    "a-snow-blower": {
+      "text": "A snow blower",
+      "say": "A snow blower",
+      "speed": 0.95,
+      "heard": "A snow blower."
+    },
     "a-snowman": {
       "text": "A snowman",
       "say": "A snowman,",
@@ -231,11 +261,29 @@
       "speed": 0.85,
       "heard": "A tugboat."
     },
+    "a-waterfall": {
+      "text": "A waterfall",
+      "say": "A waterfall",
+      "speed": 0.95,
+      "heard": "A waterfall."
+    },
+    "a-whale": {
+      "text": "A whale",
+      "say": "A whale!",
+      "speed": 0.9,
+      "heard": "A whale!"
+    },
     "a-windmill": {
       "text": "A windmill",
       "say": "A windmill!",
       "speed": 0.9,
       "heard": "A windmill."
+    },
+    "an-airship": {
+      "text": "An airship",
+      "say": "An airship.",
+      "speed": 0.95,
+      "heard": "An airship."
     },
     "an-eagle": {
       "text": "An eagle",
@@ -405,6 +453,12 @@
       "speed": 0.9,
       "heard": "Hello?"
     },
+    "hooray": {
+      "text": "Hooray!",
+      "say": "Hooray,",
+      "speed": 0.8,
+      "heard": "Hooray!"
+    },
     "in-the-cab": {
       "text": "In the cab",
       "say": "In the cab",
@@ -572,6 +626,12 @@
       "say": "Straight on,",
       "speed": 0.9,
       "heard": "Straight on."
+    },
+    "surfing": {
+      "text": "Surfing!",
+      "say": "Surfing.",
+      "speed": 0.95,
+      "heard": "Surfing"
     },
     "thank-you": {
       "text": "Thank you!",

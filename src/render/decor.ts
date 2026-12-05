@@ -17,6 +17,7 @@ import type { Rng } from '../core/rng';
 import { EDGE_STEP, SHORE_SLOPE, type SiteKind, type SiteMap } from '../core/site';
 import { buildAvenue, AVENUE, type AvenueBuild } from './avenue';
 import type { WorldId } from '../core/types';
+import type { GrowThing } from '../core/lure';
 import type { Fx } from './fx';
 import type { GeoBuilder } from './kit';
 import { MAT, paintWater } from './materials';
@@ -53,6 +54,10 @@ export interface DecorCtx {
   /** Persistent side of the current world run (where the sea or harbour is). */
   side: 1 | -1;
   fx: Fx;
+  /** What has grown in this world (it is the child's favourite, see lure.ts and grow.ts)... */
+  grow: readonly GrowThing[];
+  /** ...and what of it found a place on this piece. */
+  grown: GrowThing[];
 }
 
 export interface Spot {
@@ -130,7 +135,7 @@ function* scatter(
  * real outline (measured from what was built) stands on free ground of its
  * own world, which it then takes; otherwise it is taken away again.
  */
-function put(ctx: DecorCtx, at: P.At, fn: (bb: GeoBuilder) => void, kind: SiteKind = 'prop'): boolean {
+export function put(ctx: DecorCtx, at: P.At, fn: (bb: GeoBuilder) => void, kind: SiteKind = 'prop'): boolean {
   const m = ctx.b.mark();
   const g = ctx.glow.mark();
   P.placed(ctx.b, at, fn);
@@ -154,7 +159,7 @@ const SCATTER_SLICE = 2;
  * on purpose (`free`), it is measured like everything else and stays only
  * where its outline finds free ground of its own world; returns null then.
  */
-function addTap(
+export function addTap(
   ctx: DecorCtx,
   obj: Object3D,
   at: Spot | P.At,
@@ -269,7 +274,7 @@ function waterSide(
 /** Where the water begins at a junction, the shore reaches the line this far along (metres). */
 const BAY = 45;
 
-function birdsCircling(ctx: DecorCtx, n: number, height: number, kind: 'seagull' | 'parrot'): void {
+export function birdsCircling(ctx: DecorCtx, n: number, height: number, kind: 'seagull' | 'parrot'): void {
   const { rng, piece } = ctx;
   for (let i = 0; i < n; i++) {
     const s = spotAt(piece, rng.range(20, piece.path.length - 20), rng.sign() * rng.range(10, 26));

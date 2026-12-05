@@ -5,21 +5,38 @@
  * sticker that flies from a traveller to the album, and the celebration when
  * a full page unlocks a train.
  */
+import type { FriendKind } from '../core/lure';
 import type { TravellerLook } from '../core/passengers';
 import type { WorldId } from '../core/types';
 import { personIcon, WORLD_ICON } from './icons';
+import { STICKER_ART } from './stickers';
+import { ITEM_ART } from './workshop';
 
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 
+/** A friend from the favourite world in a rider's badge: its sticker (or the workshop's picture). */
+const FRIEND_ART: Record<FriendKind, string> = {
+  sheep: STICKER_ART.sheep,
+  snowman: STICKER_ART.snowman,
+  crab: STICKER_ART.crab,
+  dog: ITEM_ART.dog,
+  camel: STICKER_ART.camel,
+  monkey: STICKER_ART.monkey,
+  cat: ITEM_ART.cat,
+  duck: STICKER_ART.duck,
+};
+
 export const travellerIcon = (l: TravellerLook): string =>
-  personIcon({
-    shirt: hex(l.shirt),
-    trousers: hex(l.trousers),
-    hat: hex(l.hat),
-    bag: hex(l.bag),
-    skin: hex(l.skin),
-    hair: hex(l.hair),
-  });
+  l.friend
+    ? FRIEND_ART[l.friend]
+    : personIcon({
+        shirt: hex(l.shirt),
+        trousers: hex(l.trousers),
+        hat: hex(l.hat),
+        bag: hex(l.bag),
+        skin: hex(l.skin),
+        hair: hex(l.hair),
+      });
 
 export interface RiderView {
   id: number;
@@ -64,7 +81,6 @@ export class RewardsUi {
   private readonly bubble: HTMLDivElement;
   /** The seek-and-find: a thought cloud at the top with what is coming along the line. */
   private readonly seek: HTMLDivElement;
-  private bubbleWorld: WorldId | null = null;
   private readonly layer: HTMLDivElement;
 
   constructor(
@@ -130,6 +146,7 @@ export class RewardsUi {
       b.type = 'button';
       b.dataset.rider = String(r.id);
       b.dataset.dest = r.dest;
+      if (r.look.friend) b.dataset.friend = r.look.friend;
       b.setAttribute('aria-label', `Cestujúci do sveta ${r.dest}`);
       b.innerHTML = `<span class="who">${travellerIcon(r.look)}</span><span class="want">${WORLD_ICON[r.dest]}</span>`;
       b.addEventListener('pointerdown', (e) => {
@@ -166,13 +183,23 @@ export class RewardsUi {
     for (const b of this.badges.values()) b.classList.toggle('here', b.dataset.dest === world);
   }
 
-  /** A traveller on the platform wants to go to `world`: a bubble over them (placed by `placeBubble`). */
-  showBubble(world: WorldId): void {
-    if (this.bubbleWorld !== world) this.bubble.innerHTML = WORLD_ICON[world];
-    this.bubbleWorld = world;
-    this.bubble.className = 'bubble';
+  /**
+   * A traveller on the platform wants to go to `world`: a bubble over them
+   * (placed by `placeBubble`). `gap` is the art of the sticker they will
+   * bring, shown as its silhouette (a gap in the album, see lure.ts).
+   */
+  showBubble(world: WorldId, gap: { id: string; art: string } | null = null): void {
+    this.bubble.innerHTML =
+      WORLD_ICON[world] + (gap ? `<span class="gap" data-sticker="${gap.id}">${gap.art}</span>` : '');
+    this.bubble.classList.toggle('has-gap', !!gap);
+    this.bubble.className = gap ? 'bubble has-gap' : 'bubble';
     this.bubble.hidden = false;
     restart(this.bubble, 'appear');
+  }
+
+  /** The silhouette shown in the bubble: the art's sticker, if any (for tests, by its data attribute). */
+  get bubbleGap(): string | null {
+    return this.bubble.querySelector<HTMLElement>('.gap')?.dataset.sticker ?? null;
   }
 
   get bubbleShown(): boolean {
@@ -199,7 +226,6 @@ export class RewardsUi {
     this.bubble.hidden = true;
     this.bubble.className = 'bubble';
     this.bubble.style.transition = '';
-    this.bubbleWorld = null;
   }
 
   /** A sticker flies from a point on screen to `to` (the album button), then `done`. */
