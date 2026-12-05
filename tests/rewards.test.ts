@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  SEEK,
   ALL_STICKERS,
   missing,
   PAGE_TRAIN,
@@ -20,9 +21,13 @@ const LOOK: TravellerLook = travellerLook(new Rng(1));
 const WORLDS4: WorldId[] = ['meadow', 'mountains', 'sea', 'city'];
 
 describe('album pages and stickers', () => {
-  it('has a page of four different stickers for every world, each with its English word', () => {
+  it('has a page of five different stickers for every world, each with its English word', () => {
     expect(Object.keys(STICKERS).sort()).toEqual([...ALL_WORLDS].sort());
-    for (const w of ALL_WORLDS) expect(STICKERS[w]).toHaveLength(4);
+    for (const w of ALL_WORLDS) {
+      expect(STICKERS[w]).toHaveLength(5);
+      // The last one is the world's seek-and-find thing.
+      expect(STICKERS[w][4]).toBe(SEEK[w]);
+    }
     expect(new Set(ALL_STICKERS).size).toBe(ALL_STICKERS.length);
     for (const id of ALL_STICKERS) {
       expect(phrase('sticker', id), id).toMatch(/^[A-Z][A-Za-z' ]*[a-z]!?$/);
@@ -34,13 +39,18 @@ describe('album pages and stickers', () => {
     const rng = new Rng(7);
     const have = new Set<string>(['cow', 'sheep', 'duck']);
     for (let i = 0; i < 20; i++) expect(stickerFor('meadow', have, rng)).toBe('windmill');
-    expect(missing('meadow', have)).toEqual(['windmill']);
+    expect(missing('meadow', have)).toEqual(['windmill', 'tractor']);
     expect(pageFull('meadow', have)).toBe(false);
     have.add('windmill');
-    expect(pageFull('meadow', have)).toBe(true);
+    // The tractor comes only from spotting it on the way; a traveller gives one of the others again.
+    expect(pageFull('meadow', have)).toBe(false);
     const again = new Set<string>();
-    for (let i = 0; i < 40; i++) again.add(stickerFor('meadow', have, rng));
-    expect([...again].sort()).toEqual([...STICKERS.meadow].sort());
+    for (let i = 0; i < 60; i++) again.add(stickerFor('meadow', have, rng));
+    expect([...again].sort()).toEqual(['cow', 'duck', 'sheep', 'windmill']);
+    // With the seek-and-find switched off, travellers give it too.
+    for (let i = 0; i < 20; i++) expect(stickerFor('meadow', have, rng, false)).toBe('tractor');
+    have.add('tractor');
+    expect(pageFull('meadow', have)).toBe(true);
   });
 
   it('unlocks a different special train with every page, each one built, named and not coming the other way', () => {

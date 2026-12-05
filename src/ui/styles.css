@@ -696,7 +696,7 @@ body {
 }
 
 .album-book {
-  --slot: clamp(64px, min(19vmin, (100vw - var(--safe-l) - var(--safe-r) - 120px) / 4), 168px);
+  --slot: clamp(56px, min(17vmin, (100vw - var(--safe-l) - var(--safe-r) - 140px) / 5), 150px);
   position: relative;
   display: grid;
   justify-items: center;
@@ -758,17 +758,17 @@ body {
 
 .album-page {
   display: grid;
-  grid-template-columns: repeat(4, var(--slot));
+  grid-template-columns: repeat(5, var(--slot));
   gap: clamp(8px, 2.4vmin, 24px);
 }
 
 @media (orientation: portrait) {
   .album-book {
-    --slot: clamp(72px, 30vmin, 168px);
+    --slot: clamp(64px, 25vmin, 150px);
   }
 
   .album-page {
-    grid-template-columns: repeat(2, var(--slot));
+    grid-template-columns: repeat(3, var(--slot));
   }
 }
 
@@ -1040,6 +1040,121 @@ body {
 .fly-sticker svg {
   width: 100%;
   height: 100%;
+}
+
+/* The seek-and-find: a thought cloud at the top, left of the travellers' badges. */
+.seek {
+  --c: clamp(60px, 13vmin, 110px);
+  position: absolute;
+  top: calc(var(--edge) + var(--safe-t));
+  left: calc(50% - var(--c) - var(--train-btn) * 1.4 - var(--gap));
+  width: var(--c);
+  height: var(--c);
+  pointer-events: none;
+}
+
+.hud > .seek {
+  pointer-events: none;
+}
+
+@media (orientation: portrait) and (max-width: 600px) {
+  .seek {
+    left: auto;
+    right: calc(var(--corner) + 20px + var(--safe-r) + var(--train-btn) * 2.4 + var(--gap));
+    top: calc(var(--edge) + var(--safe-t) + var(--train-btn) + var(--gap));
+  }
+}
+
+.seek[hidden] {
+  display: none;
+}
+
+.seek .cloud {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 46% 54% 50% 50% / 55% 50% 50% 45%;
+  background: #fff;
+  border: 4px solid #151a22;
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.3),
+    0 0 0 6px rgba(127, 211, 255, 0.55);
+}
+
+.seek .cloud svg {
+  width: 74%;
+  height: 74%;
+}
+
+.seek .dots i {
+  position: absolute;
+  border-radius: 50%;
+  background: #fff;
+  border: 3px solid #151a22;
+}
+
+.seek .dots i:nth-child(1) {
+  width: 22%;
+  height: 22%;
+  right: -16%;
+  bottom: -10%;
+}
+
+.seek .dots i:nth-child(2) {
+  width: 13%;
+  height: 13%;
+  right: -30%;
+  bottom: -26%;
+}
+
+.seek.appear .cloud {
+  animation: pop 0.7s ease;
+}
+
+.seek.look .cloud {
+  animation: wiggle 1.4s ease-in-out infinite;
+}
+
+.seek.found {
+  animation: found 0.6s ease-in forwards;
+}
+
+.seek.gone {
+  opacity: 0;
+  transition: opacity 1.2s;
+}
+
+@keyframes found {
+  40% {
+    transform: scale(1.35);
+  }
+  100% {
+    transform: scale(0);
+    opacity: 0;
+  }
+}
+
+/* Worlds not open yet: a dark silhouette in the row, the album's tab too. */
+.world.locked {
+  opacity: 0.18;
+  filter: grayscale(1) brightness(0.4);
+}
+
+.world.opened {
+  animation: opened 1.6s ease 2;
+}
+
+@keyframes opened {
+  30% {
+    transform: scale(1.7);
+    box-shadow: 0 0 0 8px rgba(255, 210, 63, 0.8);
+  }
+}
+
+.album-tab.locked svg {
+  filter: brightness(0);
+  opacity: 0.25;
 }
 
 /* ---------- a train unlocked ---------- */

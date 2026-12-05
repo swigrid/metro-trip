@@ -81,6 +81,15 @@ const TAP: Record<Exclude<TapKind, 'train' | 'oncoming'>, string> = {
   crossing: 'Level crossing',
   // A light signal shows green after a tap (in the driver mode a red one lets the train go).
   signal: 'Green light!',
+  // The seek-and-find: things that come along the line now and then.
+  tractor: 'A tractor',
+  eagle: 'An eagle',
+  dolphin: 'A dolphin',
+  helicopter: 'A helicopter',
+  jeep: 'A jeep',
+  elephant: 'An elephant',
+  seaplane: 'A seaplane',
+  butterfly: 'A butterfly',
 };
 
 /** The driver mode: the train stops at a red signal, or before a junction, and waits for the child. */
@@ -123,6 +132,14 @@ const STICKER: Record<StickerId, string> = {
   umbrella: TAP.umbrella,
   cloud: TAP.cloud,
   balloon: TAP.balloon,
+  tractor: TAP.tractor,
+  eagle: TAP.eagle,
+  dolphin: TAP.dolphin,
+  helicopter: TAP.helicopter,
+  jeep: TAP.jeep,
+  elephant: TAP.elephant,
+  seaplane: TAP.seaplane,
+  butterfly: TAP.butterfly,
 };
 
 /** A traveller who got to their world waves and gives the child a sticker. */

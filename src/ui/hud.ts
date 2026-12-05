@@ -273,11 +273,25 @@ export class Hud {
     }
   }
 
-  setWorlds(visited: (w: WorldId) => boolean, current: WorldId): void {
+  setWorlds(
+    visited: (w: WorldId) => boolean,
+    current: WorldId,
+    open: (w: WorldId) => boolean = () => true,
+  ): void {
     for (const [w, s] of this.worldEls) {
       s.classList.toggle('on', visited(w));
       s.classList.toggle('here', w === current);
+      s.classList.toggle('locked', !open(w));
     }
+  }
+
+  /** A world has just opened: its icon in the row grows and glows. */
+  openWorld(w: WorldId): void {
+    const s = this.worldEls.get(w);
+    if (!s) return;
+    s.classList.remove('opened');
+    void s.offsetWidth;
+    s.classList.add('opened');
   }
 
   popWorld(w: WorldId): void {

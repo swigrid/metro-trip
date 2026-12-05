@@ -37,7 +37,16 @@ export type TapKind =
   /** A level crossing: its lamps flash and its bell rings. */
   | 'crossing'
   /** A light signal beside the track (in the driver mode a red one lets the train go). */
-  | 'signal';
+  | 'signal'
+  /** Things that come along the line to spot and tap (the seek-and-find, see core/seek.ts). */
+  | 'tractor'
+  | 'eagle'
+  | 'dolphin'
+  | 'helicopter'
+  | 'jeep'
+  | 'elephant'
+  | 'seaplane'
+  | 'butterfly';
 
 export type Motion = 'jump' | 'spin' | 'wiggle' | 'pulse' | 'none';
 
