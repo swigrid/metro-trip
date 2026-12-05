@@ -125,6 +125,17 @@ describe('moving a focus over buttons', () => {
     expect(nextInDirection(boxes, 0, 'left')).toBe(0);
   });
 
+  it('a wide button half under a small one is down from it, not beside it', () => {
+    const album = [
+      { left: 0, top: 0, right: 36, bottom: 36 }, // a tab
+      { left: 40, top: 0, right: 76, bottom: 36 }, // the next tab
+      { left: 0, top: 44, right: 70, bottom: 114 }, // a sticker under the first tab
+    ];
+    expect(nextInDirection(album, 0, 'right')).toBe(1);
+    expect(nextInDirection(album, 0, 'down')).toBe(2);
+    expect(nextInDirection(album, 2, 'up')).toBe(0);
+  });
+
   it('from a wide button, down goes to the nearest button under any part of it', () => {
     const menu = [
       { left: 0, top: 0, right: 600, bottom: 40 }, // a wide button
