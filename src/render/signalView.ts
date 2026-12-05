@@ -10,14 +10,18 @@ import type { Piece } from '../core/path';
 import { GeoBuilder } from './kit';
 import { MAT } from './materials';
 
-/** The signal stands this far to the right of our track (metres), away from the second track. */
-export const SIGNAL_LAT = 2.7;
+/**
+ * The signal stands this far to the right of our track (metres), away from
+ * the second track, and its lamps hang lower than the camera behind the
+ * train: the camera, which rides on that side, passes beside and above it.
+ */
+export const SIGNAL_LAT = 4.8;
 /** Height of the lamps above the rail (metres). */
-export const SIGNAL_HEAD = 4.1;
+export const SIGNAL_HEAD = 3.1;
 
 export type Aspect = 'red' | 'green';
 
-const SIGNAL_SCALE = 1.25;
+const SIGNAL_SCALE = 1.15;
 
 const LIT = { red: 0xff2d1f, green: 0x2ee86a } as const;
 const DARK = { red: 0x4a1612, green: 0x123d22 } as const;
