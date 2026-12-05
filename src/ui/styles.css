@@ -1119,6 +1119,139 @@ body {
   }
 }
 
+/* ---------- game controller ---------- */
+
+/* Each button shows the controller's button that does the same (padHints.ts). */
+.has-pad .stopgo::after,
+.has-pad .horn::after,
+.has-pad .doorbtn::after,
+.has-pad .album-btn::after,
+.has-pad .train-btn::after,
+.has-pad .junction::after,
+.has-pad .album-close::after,
+.has-pad .cams::before,
+.has-pad .cams::after {
+  content: '';
+  position: absolute;
+  width: clamp(30px, 7vmin, 52px);
+  height: clamp(30px, 7vmin, 52px);
+  right: -10%;
+  bottom: -10%;
+  border-radius: 50%;
+  background: rgba(15, 20, 28, 0.82) center / 86% no-repeat;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+}
+
+.has-pad .stopgo::after {
+  background-image: var(--pad-west);
+}
+
+.has-pad .horn::after,
+.has-pad .album-close::after {
+  background-image: var(--pad-east);
+}
+
+.has-pad .doorbtn::after {
+  background-image: var(--pad-south);
+  width: clamp(40px, 10vmin, 70px);
+  height: clamp(40px, 10vmin, 70px);
+  right: -4%;
+  bottom: -4%;
+  animation: breathe 1s ease-in-out infinite;
+}
+
+.has-pad .album-btn::after {
+  background-image: var(--pad-north);
+  bottom: -30%;
+}
+
+.has-pad .train-btn::after {
+  background-image: var(--pad-menu);
+  bottom: -30%;
+}
+
+.has-pad .junction.left::after {
+  background-image: var(--pad-dpadLeft);
+  right: auto;
+  left: -6%;
+  bottom: auto;
+  top: -14%;
+  width: clamp(40px, 10vmin, 70px);
+  height: clamp(40px, 10vmin, 70px);
+}
+
+.has-pad .junction.right::after {
+  background-image: var(--pad-dpadRight);
+  right: -6%;
+  bottom: auto;
+  top: -14%;
+  width: clamp(40px, 10vmin, 70px);
+  height: clamp(40px, 10vmin, 70px);
+}
+
+/* The bumpers at both ends of the camera row. */
+.has-pad .cams::before {
+  background-image: var(--pad-lb);
+  right: auto;
+  left: -6px;
+  bottom: auto;
+  top: -60%;
+}
+
+.has-pad .cams::after {
+  background-image: var(--pad-rb);
+  right: -6px;
+  bottom: auto;
+  top: -60%;
+}
+
+/* The controller's focus in a menu: a thick white ring that pulses (a chosen train has a yellow one). */
+.pad-focus {
+  outline: 6px solid #fff !important;
+  outline-offset: 5px;
+  animation: pad-focus 1s ease-in-out infinite !important;
+}
+
+@keyframes pad-focus {
+  50% {
+    outline-color: #7fd3ff;
+    outline-offset: 9px;
+  }
+}
+
+/* The controller's focus on a thing in the scene to tap, with the button that taps it. */
+.thing-focus {
+  --f: clamp(56px, 13vmin, 110px);
+  position: absolute;
+  left: calc(var(--f) / -2);
+  top: calc(var(--f) / -2);
+  width: var(--f);
+  height: var(--f);
+  border-radius: 50%;
+  border: 5px solid var(--yellow);
+  box-shadow:
+    0 0 0 4px rgba(21, 26, 34, 0.5),
+    0 0 22px rgba(255, 210, 63, 0.8);
+  pointer-events: none;
+  animation: breathe 1.2s ease-in-out infinite;
+}
+
+.thing-focus[hidden] {
+  display: none;
+}
+
+.thing-focus i {
+  position: absolute;
+  right: -30%;
+  bottom: -30%;
+  width: 55%;
+  height: 55%;
+  border-radius: 50%;
+  background: rgba(15, 20, 28, 0.82) center / 86% no-repeat;
+  background-image: var(--pad-south);
+}
+
 /* ---------- parent corner and menu ---------- */
 
 .parent-corner {
