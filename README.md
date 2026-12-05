@@ -123,6 +123,33 @@ Hra si pamätá album, odomknuté súpravy, objavené svety, vybranú súpravu a
 zariadení). Postup prežije reštart aj aktualizáciu hry a funguje bez internetu. Nepoužíva sieť, analytiku ani
 reklamy.
 
+## Herný ovládač
+
+Hra sa dá hrať celá len ovládačom (Xbox, PlayStation DualShock alebo DualSense, MFi), bez jediného dotyku, a
+dotyk popri ňom funguje ďalej. Rýchlosť ostáva automatická.
+
+| Ovládač                                          | Čo urobí                                                                                       |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| spodné tlačidlo (Xbox A, PlayStation ✕)          | potvrdenie: dvere v stanici, pustiť vlak po zastavení, ťuknúť na vec v krúžku, tlačidlo v menu |
+| pravé tlačidlo (Xbox B, PlayStation ○)           | trúbenie; v albume, depe a menu späť                                                           |
+| ľavé tlačidlo (Xbox X, PlayStation □)            | zastaviť a pustiť                                                                              |
+| horné tlačidlo (Xbox Y, PlayStation △)           | album                                                                                          |
+| tlačidlo menu (≡, Options)                       | depo                                                                                           |
+| bočné tlačidlá LB/RB, pravá páčka doľava/doprava | kamera, pohľad po pohľade                                                                      |
+| smerový kríž, ľavá páčka                         | na výhybke doľava či doprava; inak žltý krúžok cez veci na ťukanie; v menu pohyb po tlačidlách |
+| zobrazenie (⧉, Share/Create) + menu, držať 3 s   | rodičovské menu (gesto pre dospelého)                                                          |
+
+Keď je ovládač pripojený, pri tlačidlách v hre je nakreslené tlačidlo ovládača, ktoré urobí to isté, bez písmen:
+Xbox farebným kruhom (zelený, červený, modrý, žltý), PlayStation tvarom (✕ ○ □ △), iný ovládač polohou v
+kosoštvorci tlačidiel. Výhybky ukazujú smerový kríž, kamery bočné tlačidlá, depo tlačidlo menu. Po odpojení
+nápovedy zmiznú. Vibrácia pri trúbení a iskre funguje tam, kde ju prehliadač podporuje (Safari na iPade zatiaľ
+nie).
+
+**Spárovanie s iPadom:** Nastavenia → Bluetooth. Xbox: podrž párovacie tlačidlo navrchu ovládača, kým logo
+rýchlo bliká. DualSense/DualShock: podrž PS a Create (Share), kým svetelný pruh bliká. Potom ťukni na ovládač v
+zozname. Safari ukáže ovládač hre až po prvom stlačení jeho tlačidla (aj v hre spustenej z plochy). Zvuk a
+hlas sa zapnú až po prvom dotyku obrazovky, stlačenie ovládača Safari za gesto používateľa nepovažuje.
+
 ## Inštalácia na iPad a iPhone
 
 1. V Safari otvor <https://swigrid.github.io/metro-trip/>.
@@ -197,7 +224,8 @@ kamera v zábere, napríklad dvere v stanici), `__metro.scene()` (kusy trate a v
 `__metro.lookBack(true)` (pohľad späť na snímky), `__metro.tapCrossing()` (ťuknutie na najbližšie priecestie),
 `__metro.resetStats()` a `__metro.programs()` (počet shaderov), `__metro.addStickers(['cow'])` (nálepky
 rovno do albumu), `__metro.rideTo('sea')` (nastúpi cestujúci do daného sveta, bez argumentu do sveta za
-najbližšou výhybkou), `__metro.turnWorld()` a `__metro.setFeature('passengers', false)`.
+najbližšou výhybkou), `__metro.turnWorld()` a `__metro.setFeature('passengers', false)`. E2E testy ovládača podstrčia hre
+falošný ovládač (`e2e/fakePad.ts`).
 E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný cez `E2E_PORT=4291 npm run test:e2e`.
 
 ### Štruktúra
@@ -223,7 +251,10 @@ E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný ce
 - `src/audio`: zvuky syntetizované cez Web Audio (aj klaksóny a píšťaly každej súpravy), nahrávky hlásení a
   anglické slová: frázy (`phrases`), kedy čo povedať (`speech`: debounce, rušenie predchádzajúceho slova, ticho
   počas hlásenia na stanici) a prehrávanie nahratých klipov (`voice`).
-- `src/ui`: piktogramové ovládanie, depo (výber súpravy), album a nálepky (`album`, `stickers`), bublina nad
+- `src/input`: herný ovládač (`gamepad`: druh ovládača podľa mena, tlačidlá na akcie hry, opakovanie smeru,
+  gesto rodiča, pohyb fokusu; `padInput`: čítanie cez Gamepad API a vibrácia).
+- `src/ui`: piktogramové ovládanie, nakreslené tlačidlá ovládača (`padGlyphs`, `padHints`), fokus v menu
+  (`focusNav`), depo (výber súpravy), album a nálepky (`album`, `stickers`), bublina nad
   cestujúcim, odznaky cestujúcich, let nálepky a oslava odomknutia (`rewards`), rodičovské menu a noc v depe.
 
 Výkon: rozlíšenie je obmedzené na 1,5× a automaticky klesá až na 1×, prípadne sa vypnú tiene, keď hra beží pod
