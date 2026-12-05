@@ -84,6 +84,14 @@ rodič v rodičovskom menu.
 - **Kamery** (dole vpravo): za vlakom, zboku, z kabíny a z výšky. Záber sa sám prispôsobí tvaru obrazovky
   (iPhone na šírku či na výšku, iPad, monitor), aby bol vždy vidieť celý vlak, trať a výhybka pred ním a nič
   z toho nebolo pod tlačidlami.
+- **Dielňa** (v depe tlačidlo so štetcom): dve strany bez písmen. **Vlak:** veľký obrázok vybranej súpravy; veľké
+  farebné bodky vyfarbia jej telo, malé pruh (aj dvere a čelo), hlas povie farbu po anglicky („Red“). Ťuknutím na
+  nálepku z albumu ju dieťa nalepí na vlak (najviac štyri, jedna na každý vozeň, piata zloží najstaršiu), ťuknutím
+  na nálepku na vlaku ju odlepí. Šípka v kruhu vráti pôvodné farby. **Stanica:** tri strechy (rovná, oblúková,
+  špicatá), farba strechy a veci na nástupište: lavička, kvety, lampa, strom, mačka a pes (najviac šesť, hlas
+  povie ich meno; ťuknutím na vec na obrázku ju dieťa odoberie). Po zatvorení dielne jazdí vlak v nových
+  farbách s nálepkami na bokoch vozňov a asi každá tretia stanica na trati je tá jeho (strecha v jeho farbe a
+  tvare, jeho veci vzadu na nástupišti). Ovláda sa dotykom aj ovládačom.
 - **Depo** (hore vpravo, tlačidlo s vlakom): hala, kde každá súprava stojí na vlastnej koľaji. Od začiatku sú
   tu štyri súpravy metra (zelená, žltá, červená, modrá) a štyri staré parné vlaky (zelený, červený, modrý a
   čierny). Parné vlaky dymia z komína, čuchcú a nemajú zberač, takže neiskria. Pod nimi čaká osem zvláštnych
@@ -137,8 +145,10 @@ rodič v rodičovskom menu.
 **Rodičovské menu** sa otvorí, keď **podržíš pravý horný roh obrazovky 3 sekundy** (objaví sa krúžok). V menu
 nastavíš:
 
-- **dĺžku hrania** (10, 15, 20 alebo 30 minút, prípadne bez limitu; predvolene 15 minút). Po uplynutí času metro
-  dôjde do depa, zhasnú svetlá, zaznie uspávanka a obrazovka prejde do noci. Ďalšiu jazdu spustíš tlačidlom
+- **koniec dňa: čas hrania** (10, 15, 20 alebo 30 minút, prípadne vypnuté; predvolene 15 minút). Keď čas uplynie,
+  na trati sa počas cesty domov postupne zotmie (aj na snehu či v púšti, svetlá vlaku a okná sa rozsvietia), vlak
+  odíde do depa, zhasnú mu svetlá, potom svetlá v hale, jemne povie „Good night!“, zaznie uspávanka a obrazovka
+  prejde do noci s mesiacom, hviezdami a spiacim vlakom. Rituál je bez textu. Ďalšiu jazdu spustíš tlačidlom
   **Nový deň**,
 - **režim hry**: Výlet alebo Strojvodca (dieťa ho vyberá aj samo na začiatku hry),
 - **hlasitosť** a **kvalitu grafiky**,
@@ -148,8 +158,10 @@ nastavíš:
   iPade (IndexedDB), nikam sa neposielajú,
 - **novinky v hre**: každú sa dá zapnúť a vypnúť: **Cestujúci a nálepky** (vypnuté = nikto nový nenastúpi a tí,
   čo jazdia, vystúpia), **Hľadačka** (vypnuté = nič nepríde a nálepku hľadačky dajú aj cestujúci) a
-  **Odomykanie svetov** (vypnuté = všetky svety hneď; po zapnutí platia znova odomknuté svety),
-- **vymazanie postupu**: album, odomknuté súpravy, odomknuté a objavené svety (nastavenia ostanú).
+  **Odomykanie svetov** (vypnuté = všetky svety hneď; po zapnutí platia znova odomknuté svety) a **Dielňa**
+  (vypnuté = vlaky aj stanice ako pôvodne, vyfarbenie ostane uložené na neskôr),
+- **vymazanie postupu**: album, odomknuté súpravy, odomknuté a objavené svety, farby vlakov a vlastná stanica
+  (nastavenia ostanú).
 
 Hra si pamätá album, odomknuté súpravy, objavené svety, vybranú súpravu a nastavenia (localStorage v
 zariadení). Postup prežije reštart aj aktualizáciu hry a funguje bez internetu. Nepoužíva sieť, analytiku ani
@@ -271,7 +283,8 @@ E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný ce
   v režime Strojvodca „brány“ štart, návestidlo a výhybka: plynulé zastavenie → čaká na dieťa → nápoveda →
   pokračuje),
   trolejové vedenie (`catenary`), priecestia (`crossing`: druh podľa cesty a stavový automat pokoj → výstraha →
-  závory dole → vlak prešiel → závory hore; `roadTraffic`: autá na ceste, rad pred priecestím), album a súpravy, ktoré odomyká (`album`), hľadačka (`seek`: kedy príde ďalšia vec), cestujúci s cieľom
+  závory dole → vlak prešiel → závory hore; `roadTraffic`: autá na ceste, rad pred priecestím), album a súpravy, ktoré odomyká (`album`), dielňa (`workshop`: farby, nálepky na vlaku, vlastná stanica),
+  koniec dňa (`dusk`: stmievanie cestou domov), hľadačka (`seek`: kedy príde ďalšia vec), cestujúci s cieľom
   (`passengers`; trať
   podľa nich častejšie ponúka výhybku do ich sveta, `route`), svety a prechody (`worlds`, `env`, `transition`: obloha a počasie podľa
   polohy vlaku; `groundField`: ktorému svetu patrí ktoré miesto zeme), časovač (`session`) a ukladanie
