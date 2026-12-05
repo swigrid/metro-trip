@@ -40,7 +40,7 @@ import {
 } from '../core/oncoming';
 import { inRange, type Piece } from '../core/path';
 import { JUNCTION_SHOW, Route, type Branch, type RemoveReason } from '../core/route';
-import { SaveStore, type Features, type Quality } from '../core/save';
+import { SaveStore, type Features, type Quality, type RideMode } from '../core/save';
 import {
   ALL_STICKERS,
   isStickerId,
@@ -54,7 +54,7 @@ import {
 import { Passengers, travellerLook, type Rider } from '../core/passengers';
 import { Rng } from '../core/rng';
 import { PlaySession } from '../core/session';
-import { TrainSim, type SimEvent } from '../core/trainSim';
+import { TrainSim, type Gate, type SimEvent } from '../core/trainSim';
 import { WorldTransition } from '../core/transition';
 import type { WorldId } from '../core/types';
 import { ENABLED_WORLDS, START_WORLD } from '../core/worlds';
@@ -63,6 +63,8 @@ import { nextInDirection, type PadAction, type PadKind } from '../input/gamepad'
 import { PadInput } from '../input/padInput';
 import { FocusNav, type NavDir } from '../ui/focusNav';
 import { PadHints } from '../ui/padHints';
+import { ModePicker } from '../ui/modePicker';
+import type { BigPrompt } from '../ui/hud';
 import { CarFleet } from '../render/cars';
 import type { CrossingFocus, CrossingView } from '../render/crossingView';
 import { screenFrame } from '../render/framing';
@@ -86,6 +88,7 @@ import {
   type TrainTrack,
 } from '../render/train';
 import { SteamTrain } from '../render/steamTrain';
+import type { SignalView } from '../render/signalView';
 import { ALL_SETS, TRAIN_IDS, TRAIN_SETS, trainSet } from '../render/trainSets';
 import { Weather } from '../render/weather';
 import { Fx } from '../render/fx';
@@ -106,6 +109,8 @@ export interface GameOptions {
   seed?: number;
   /** Start in another world (debugging and screenshots). */
   world?: WorldId;
+  /** Start right away in this mode, without the start screen (tests, debugging). */
+  mode?: RideMode;
 }
 
 const GROUND_TILE = 30;
@@ -152,6 +157,11 @@ const TRAVELLER_OUT = 1.3;
 const TRAVELLER_ASIDE = 0.95;
 /** A sticker leaves a waving traveller's hand at this height (metres). */
 const HAND_UP = 2.2;
+/** The driver mode: the front of the train stops this far before a red signal and before a junction (metres). */
+const SIGNAL_STOP_M = 9;
+const JUNCTION_STOP_M = 16;
+/** The camera keeps a red signal in the picture from this far before it (metres). */
+const SIGNAL_SHOT_M = 60;
 /** The controller's focus on a thing in the scene fades after this long without a press (seconds). */
 const THING_FOCUS_S = 6;
 /** Things farther than this from the camera are not offered to the controller's focus (metres). */
@@ -283,6 +293,15 @@ interface DebugState {
   features: Features;
   /** How far ahead the train's front stops at the next station (metres), if one is planned. */
   stationAhead: number | null;
+  /** The mode, the start screen, the gate the train waits at and the next one (driver mode). */
+  mode: RideMode;
+  modePicker: boolean;
+  gate: string | null;
+  gateHints: number;
+  nextGate: { kind: string; ahead: number } | null;
+  /** Light signals in the scene and what they show. */
+  signals: { piece: number; s: number; aspect: string }[];
+  prompt: string | null;
   /** The game controller in use (its kind), the thing its focus is on, presses so far, things tapped. */
   pad: PadKind | null;
   thingFocus: string | null;
@@ -418,9 +437,14 @@ export class Game {
   /** A game controller: its input, the drawn hints, the focus in menus and on things in the scene. */
   private readonly pad: PadInput;
   private readonly padHints: PadHints;
-  private readonly navs: { album: FocusNav; depot: FocusNav; parent: FocusNav };
+  private readonly navs: { album: FocusNav; depot: FocusNav; parent: FocusNav; mode: FocusNav };
   private readonly thingRing: HTMLDivElement;
   private thingFocus: Tappable | null = null;
+  /** How the train goes (trip or driver), the start screen, and the start the train waits for. */
+  private mode: RideMode;
+  private readonly modePicker: ModePicker;
+  private startGate: Gate | null = null;
+  private gateId = 0;
   private thingFocusLeft = 0;
   private padActions = 0;
   private tapped = 0;
@@ -444,6 +468,7 @@ export class Game {
     this.opts = opts;
     this.save = new SaveStore(localStorageOrNull(), START_WORLD, TRAIN_IDS);
     this.session = new PlaySession(this.save.data.settings.playMinutes);
+    this.mode = opts.mode ?? this.save.data.settings.mode;
     const rewardSeed = (opts.seed ?? Math.floor(Math.random() * 1e9)) ^ 0x51ce7a;
     this.rewardRng = new Rng(rewardSeed);
     this.passengers = new Passengers(new Rng(rewardSeed ^ 0x3a7));
@@ -569,6 +594,7 @@ export class Game {
         this.applyQuality(q);
       },
       setFeature: (key, on) => this.setFeature(key, on),
+      setMode: (m) => this.setMode(m),
       resetProgress: () => {
         const train = this.save.data.trainId;
         this.save.resetProgress(this.transition.world);
@@ -618,6 +644,10 @@ export class Game {
         () => container.querySelector<HTMLElement>('.depot .pick[aria-pressed="true"]'),
       ),
       parent: new FocusNav(() => this.parentMenu.controls()),
+      mode: new FocusNav(
+        () => this.modePicker.buttons,
+        () => this.modePicker.lastButton,
+      ),
     };
     this.pad = new PadInput({
       connected: (kind) => this.padConnected(kind),
@@ -631,8 +661,10 @@ export class Game {
       },
     });
 
+    this.modePicker = new ModePicker(this.hud.root, (m) => this.modePicked(m));
     this.buildRoute(opts.seed ?? Math.floor(Math.random() * 1e9), opts.world ?? START_WORLD);
     this.setTrain(this.save.data.trainId);
+    this.offerModes();
     this.warmUp();
 
     this.renderer.domElement.addEventListener('pointerdown', (e) => this.onPointer(e));
@@ -750,6 +782,7 @@ export class Game {
       quality: st.quality,
       voice: st.voice,
       features: { ...st.features },
+      mode: this.mode,
       stickers: this.save.data.stickers.length,
       stickersAll: ALL_STICKERS.length,
       trains: this.save.data.trains.length,
@@ -794,6 +827,7 @@ export class Game {
     this.buildRoute(Math.floor(Math.random() * 1e9), this.transition.world);
     this.hud.setStopped(false);
     void this.keepAwake(true);
+    this.offerModes();
   }
 
   /** Keep the iPad screen awake while the metro rides (released when it sleeps). */
@@ -878,6 +912,8 @@ export class Game {
       v.age = LAND_FADE_S;
     }
     this.sim.reset(40);
+    this.startGate = null;
+    if (this.mode === 'driver') this.waitForStart();
     this.offeredAt = -1;
     this.hud.showDoor(null);
     this.prefetchedStation = -1;
@@ -974,6 +1010,8 @@ export class Game {
 
   private onStop(): void {
     this.unlockAudio();
+    // The driver mode: the train waits for a start, and the big round button is the go too.
+    if (this.sim.gate?.kind === 'start') return this.go();
     const held = this.sim.toggleHold();
     this.hud.setStopped(held);
     // At a station the train waits for the doors anyway: no "Let's go!" before they close.
@@ -983,6 +1021,9 @@ export class Game {
   /** The child tapped the door button at a station: open the doors, or close them. */
   private onDoor(): void {
     this.unlockAudio();
+    const gate = this.sim.gate?.kind;
+    if (!this.sim.doorPrompt && gate === 'start') return this.go();
+    if (!this.sim.doorPrompt && gate === 'signal') return this.greenLight();
     const prompt = this.sim.doorPrompt;
     const events = prompt === 'open' ? this.sim.openDoors() : prompt === 'close' ? this.sim.closeDoors() : [];
     for (const ev of events) this.onSimEvent(ev);
@@ -1061,6 +1102,8 @@ export class Game {
       this.junction?.view.set(this.route.choice === 'turn');
     }
     if (this.route.choice === branch) this.say('junction', this.arrowOf(branch));
+    // The driver mode: the child picked, the train rides on over the junction.
+    if (this.sim.gate?.kind === 'junction') for (const ev of this.sim.releaseGate()) this.onSimEvent(ev);
     // The traveller who wants to go there is happy.
     const world = this.route.chosenCandidate()?.spec.world;
     if (branch === 'turn' && world && this.passengers.destinations.includes(world)) {
@@ -1095,6 +1138,14 @@ export class Game {
     this.fx.sparkle(over.add(new Vector3(0, tp.radius + 0.5, 0)));
     if (tp.kind === 'oncoming') {
       if (other) this.tapOncoming(other);
+    } else if (tp.kind === 'signal') {
+      // A red signal the train waits at turns green; any other one just says its colour.
+      const own = this.sim.gate?.kind === 'signal' && this.signalOf(this.sim.gate)?.group === tp.obj;
+      if (own) this.greenLight();
+      else {
+        const len = this.audio.tap('signal');
+        this.say('tap', 'signal', { delay: len });
+      }
     } else if (tp.kind === 'crossing') {
       this.tappedCrossing(this.crossingOf(tp));
     } else if (tp.kind === 'train') {
@@ -1142,6 +1193,11 @@ export class Game {
     this.padActions++;
     this.unlockAudio();
     const dir = a === 'left' || a === 'right' || a === 'up' || a === 'down' ? (a as NavDir) : null;
+    if (this.modePicker.isOpen && !this.parentMenu.isOpen) {
+      if (dir) this.navs.mode.move(dir);
+      else if (a === 'confirm') this.navs.mode.press();
+      return;
+    }
     if (this.parentMenu.isOpen) {
       const nav = this.navs.parent;
       const f = nav.focused;
@@ -1174,8 +1230,9 @@ export class Game {
     if (this.session.state === 'asleep') return;
     switch (a) {
       case 'confirm':
-        // The station doors first, then going again after stop, else the thing in focus.
-        if (this.sim.doorPrompt) this.onDoor();
+        // The station doors or the driver mode's go and red signal first, then going again
+        // after stop, else the thing in focus.
+        if (this.bigPrompt()) this.onDoor();
         else if (this.sim.held) this.onStop();
         else if (this.thingFocus) {
           this.tapThing(this.thingFocus);
@@ -1275,6 +1332,129 @@ export class Game {
     const p = this.toScreen(this.thingCentre(tp, tmpV));
     if (!p.on) return this.setThingFocus(null);
     this.thingRing.style.transform = `translate(${p.x.toFixed(1)}px, ${p.y.toFixed(1)}px)`;
+  }
+
+  // ---------- the two modes ----------
+
+  /** The start screen with the two modes, unless the mode was given (tests). */
+  private offerModes(): void {
+    if (this.opts.mode) return;
+    this.paused = true;
+    this.modePicker.show(this.save.data.settings.mode);
+  }
+
+  private modePicked(m: RideMode): void {
+    this.unlockAudio();
+    this.setMode(m);
+    this.paused = this.parentMenu.isOpen;
+    this.timer.reset();
+    this.navs.mode.clear();
+  }
+
+  /** The trip (everything by itself) or the driver (the train waits for the child at events). */
+  private setMode(m: RideMode): void {
+    this.mode = m;
+    this.save.updateSettings({ mode: m });
+    if (m === 'trip') {
+      // Nothing waits for the child any more.
+      for (const ev of this.sim.releaseGate()) this.onSimEvent(ev);
+      this.startGate = null;
+    } else if (!this.sim.dwelling && this.sim.stopped && !this.sim.held) this.waitForStart();
+  }
+
+  /** The train stands and waits for the child's go (the beginning of a ride, after a station). */
+  private waitForStart(): void {
+    this.startGate = { id: `start-${++this.gateId}`, kind: 'start', s: this.sim.s };
+  }
+
+  /** The next gate ahead in the driver mode: a start, a red signal or a junction. */
+  private nextGate(): Gate | null {
+    if (this.session.state === 'asleep') return null;
+    if (this.startGate && !this.sim.passed(this.startGate.id)) return this.startGate;
+    const s = this.sim.s;
+    let best: Gate | null = null;
+    const consider = (g: Gate) => {
+      if (this.sim.passed(g.id) || g.s < s - 2) return;
+      if (!best || g.s < best.s) best = g;
+    };
+    const pieces = [...this.route.chain];
+    const cand = this.route.chosenCandidate();
+    if (cand) pieces.push(cand);
+    for (const p of pieces)
+      if (p.signalS !== undefined)
+        consider({ id: `sig-${p.spec.id}`, kind: 'signal', s: p.s0 + p.signalS - SIGNAL_STOP_M });
+    const j = this.route.junctionS;
+    const c = this.route.candidates;
+    if (j !== null && c?.turn && this.session.state === 'playing')
+      consider({ id: `jn-${c.turn.spec.id}`, kind: 'junction', s: j - JUNCTION_STOP_M });
+    return best;
+  }
+
+  /** What the big button at the bottom asks for now. */
+  private bigPrompt(): BigPrompt | null {
+    if (this.sim.doorPrompt) return this.sim.doorPrompt;
+    const k = this.sim.gate?.kind;
+    return k === 'start' ? 'go' : k === 'signal' ? 'signal' : null;
+  }
+
+  /** The train stopped at a gate: what the child sees and hears. */
+  private atGate(g: Gate): void {
+    if (g.kind === 'signal') {
+      this.say('driver', 'redLight', { polite: true });
+      // With a controller, its focus goes straight onto the signal.
+      const sig = this.signalOf(g);
+      const tp = sig && this.taps.list.find((t) => t.obj === sig.group);
+      if (tp && this.pad.kind) this.setThingFocus(tp);
+    } else if (g.kind === 'junction') this.say('driver', 'leftOrRight', { polite: true });
+  }
+
+  /** The child's go at a start. */
+  private go(): void {
+    for (const ev of this.sim.releaseGate()) this.onSimEvent(ev);
+    this.hud.setStopped(false);
+    this.steamHiss(1.8);
+    this.say('control', 'go');
+  }
+
+  /** The child turned a red signal green: it shows green, and the train rides on. */
+  private greenLight(): void {
+    const g = this.sim.gate;
+    const sig = g && this.signalOf(g);
+    if (sig) {
+      sig.setAspect('green');
+      sig.flash();
+    }
+    const len = this.audio.tap('signal');
+    this.say('tap', 'signal', { delay: len });
+    for (const ev of this.sim.releaseGate()) this.onSimEvent(ev);
+  }
+
+  /** The signal of a signal gate. */
+  private signalOf(g: Gate): SignalView | null {
+    if (g.kind !== 'signal') return null;
+    const id = Number(g.id.slice('sig-'.length));
+    return (
+      this.views.get(id)?.signal ?? [...this.leftViews].find((v) => v.piece.spec.id === id)?.signal ?? null
+    );
+  }
+
+  /** Signals show red for the train in the driver mode until the child lets it go; otherwise green. */
+  private paintSignals(): void {
+    for (const v of this.views.values()) {
+      if (!v.signal) continue;
+      const red = this.mode === 'driver' && !this.sim.passed(`sig-${v.piece.spec.id}`);
+      v.signal.setAspect(red ? 'red' : 'green');
+    }
+  }
+
+  /** The red signal the train comes up to or waits at, for the camera to keep in the picture. */
+  private signalInShot(sFront: number): Vector3[] | undefined {
+    if (this.mode !== 'driver') return undefined;
+    const g = this.sim.gate?.kind === 'signal' ? this.sim.gate : null;
+    const next = g ?? this.nextGate();
+    if (!next || next.kind !== 'signal' || next.s - sFront > SIGNAL_SHOT_M) return undefined;
+    const sig = this.signalOf(next);
+    return sig ? [sig.head(), sig.position.clone()] : undefined;
   }
 
   // ---------- travellers and the album ----------
@@ -1510,8 +1690,24 @@ export class Game {
       case 'depart':
         // A traveller who had not quite got on by now rides along all the same.
         if (this.boardingRider) this.riderIn();
+        // The driver mode: the doors are shut, now the child starts the train.
+        if (this.mode === 'driver') {
+          this.waitForStart();
+          break;
+        }
         this.steamHiss(1.8);
         this.say('control', 'go', { polite: true });
+        break;
+      case 'awaitGate':
+        this.atGate(e.gate);
+        break;
+      case 'gateHint':
+        if (e.gate.kind === 'signal') this.say('driver', 'redLight', { polite: true });
+        if (e.gate.kind === 'junction') this.say('driver', 'leftOrRight', { polite: true });
+        break;
+      case 'gateGo':
+        if (e.gate === this.startGate) this.startGate = null;
+        if (this.thingFocus?.kind === 'signal') this.setThingFocus(null);
         break;
       case 'resume':
         this.hud.setStopped(false);
@@ -1633,6 +1829,7 @@ export class Game {
     // With a controller, the menu open now shows where its focus is.
     if (this.pad.kind) {
       if (this.parentMenu.isOpen) this.navs.parent.refresh();
+      else if (this.modePicker.isOpen) this.navs.mode.refresh();
       else if (this.album.isOpen) this.navs.album.refresh();
       else if (this.picker.isOpen) this.navs.depot.refresh();
     }
@@ -1656,9 +1853,12 @@ export class Game {
     }
     const stop = this.route.nextStop(this.sim.s - this.train.length / 2);
     this.approachStation(stop);
-    for (const ev of this.sim.update(dt, stop, this.train.length / 2)) this.onSimEvent(ev);
+    const gate = this.mode === 'driver' ? this.nextGate() : null;
+    for (const ev of this.sim.update(dt, stop, this.train.length / 2, gate)) this.onSimEvent(ev);
     this.checkBoarded();
-    this.hud.showDoor(this.sim.doorPrompt, this.sim.reminders > 0);
+    this.hud.showDoor(this.bigPrompt(), this.sim.reminders > 0 || this.sim.gateHints > 0);
+    this.hud.junctionUrgent(this.sim.gate?.kind === 'junction');
+    this.paintSignals();
     const tc = performance.now();
     this.route.update(this.sim.s);
     this.maxCommitMs = Math.max(this.maxCommitMs, performance.now() - tc);
@@ -1735,6 +1935,7 @@ export class Game {
       front,
       junction: showJunction && j !== null && c?.turn ? { s: j, branches: [c.straight, c.turn] } : null,
       doors: this.doorFocus(sFront),
+      extra: this.signalInShot(sFront),
       crossing: this.crossingFocus(sFront),
     });
     if (this.lookBack) this.aimBack(sFront);
@@ -2244,6 +2445,18 @@ export class Game {
       stickersGiven: this.stickersGiven,
       celebrations: this.celebrations,
       features: { ...this.save.data.settings.features },
+      mode: this.mode,
+      modePicker: this.modePicker.isOpen,
+      gate: this.sim.gate?.kind ?? null,
+      gateHints: this.sim.gateHints,
+      nextGate: (() => {
+        const g = this.mode === 'driver' ? (this.sim.gate ?? this.nextGate()) : null;
+        return g ? { kind: g.kind, ahead: g.s - this.sim.s } : null;
+      })(),
+      signals: [...this.views.values()]
+        .filter((v) => v.signal)
+        .map((v) => ({ piece: v.piece.spec.id, s: v.piece.s0 + v.signal!.at, aspect: v.signal!.aspect })),
+      prompt: this.bigPrompt(),
       pad: this.pad.kind,
       thingFocus: this.thingFocus?.kind ?? null,
       padActions: this.padActions,
@@ -2284,6 +2497,17 @@ export class Game {
       /** The world behind the upcoming junction's branch. */
       turnWorld: () => this.route.candidates?.turn?.spec.world ?? null,
       setFeature: (key: keyof Features, on: boolean) => this.setFeature(key, on),
+      setMode: (m: RideMode) => this.setMode(m),
+      /** Tap the light signal the train waits at, as a finger would. */
+      tapSignal: () => {
+        const g = this.sim.gate;
+        const sig = g && this.signalOf(g);
+        const tp = sig && this.taps.list.find((t) => t.obj === sig.group);
+        if (!tp) return false;
+        this.unlockAudio();
+        this.tapThing(tp);
+        return true;
+      },
       /** Let the next train coming the other way come soon (it still appears only out of sight). */
       oncomingSoon: (seconds = 0.5) => {
         this.traffic.due = Math.min(this.traffic.due, seconds);

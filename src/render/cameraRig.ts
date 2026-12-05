@@ -27,6 +27,8 @@ export interface RigInput {
   front: Vector3;
   /** The upcoming junction while its buttons are shown, so the split is in the picture too. */
   junction: { s: number; branches: readonly Piece[] } | null;
+  /** More points every view keeps in the picture (the red signal the train waits at). */
+  extra?: readonly Vector3[];
   /** At a station: the doors on the platform side. While set, the camera shows them close up. */
   doors?: DoorFocus | null;
   /**
@@ -276,6 +278,7 @@ export class CameraRig {
         }
     };
     const junction = () => {
+      for (const p of inp.extra ?? []) pts.push(p.clone());
       const j = inp.junction;
       // Right before the switch the train itself shows where it goes.
       if (!j || j.s - sFront < 16) return;
@@ -322,6 +325,7 @@ export class CameraRig {
           train(1.3, WIRE);
           at(sFront + 6, 0, 0);
         }
+        for (const p of inp.extra ?? []) pts.push(p.clone());
         break;
       }
       case 'doors': {

@@ -91,7 +91,7 @@ test('a whole station by taps: open the doors, everyone gets on, close them, off
   const errors: string[] = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./?e2e&nosw&seed=7');
+  await page.goto('./?e2e&mode=trip&nosw&seed=7');
   await expect(page.locator('.hud')).toHaveText('');
   await expect.poll(async () => (await state(page)).speed, { timeout: 30_000 }).toBeGreaterThan(4);
   // Pick the side view (a tap also lets the game speak, as on iOS).
@@ -176,7 +176,7 @@ test('the train never leaves by itself; at the end of the day it sleeps at the p
 }, info) => {
   test.skip(info.project.name !== 'ipad-webkit', 'one screen is enough for the timing');
   test.setTimeout(150_000);
-  await page.goto('./?e2e&nosw&seed=7');
+  await page.goto('./?e2e&mode=trip&nosw&seed=7');
   await expect.poll(async () => (await state(page)).speed, { timeout: 30_000 }).toBeGreaterThan(4);
   await page.locator('[data-cam="bird"]').tap();
   await page.evaluate(() => (window as unknown as Debug).__metro.warp(150));

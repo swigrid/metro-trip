@@ -24,10 +24,12 @@ if (!hasWebGL()) fallback();
 else {
   const seed = params.get('seed');
   const world = params.get('world');
+  const mode = params.get('mode');
   const game = new Game(app, {
     e2e: params.has('e2e'),
     ...(seed ? { seed: Number(seed) } : {}),
     ...(isWorldId(world) ? { world } : {}),
+    ...(mode === 'trip' || mode === 'driver' ? { mode } : {}),
   });
   game.start();
 }

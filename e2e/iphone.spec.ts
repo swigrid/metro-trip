@@ -73,7 +73,7 @@ test('rides on an iPhone: every camera shows the whole train and buttons fit', a
   const errors: string[] = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./?e2e&nosw&seed=7');
+  await page.goto('./?e2e&mode=trip&nosw&seed=7');
   await expect(page.locator('.hud')).toHaveText('');
   await expect.poll(async () => (await state(page)).speed, { timeout: 30_000 }).toBeGreaterThan(4);
   await checkLayout(page, { l: 0, r: 0, t: 0, b: 0 });
@@ -100,7 +100,7 @@ test('as a home-screen app the buttons stay clear of the notch and the home bar'
   // Full screen without Safari's bars, with the insets of an iPhone with a Dynamic Island.
   await page.setViewportSize(portrait ? { width: 393, height: 852 } : { width: 852, height: 393 });
   const safe = portrait ? { l: 0, r: 0, t: 59, b: 34 } : { l: 59, r: 59, t: 0, b: 21 };
-  await page.goto('./?e2e&nosw&seed=7');
+  await page.goto('./?e2e&mode=trip&nosw&seed=7');
   // Desktop WebKit has no notch, so set the insets iOS would report (and let the game re-measure).
   await page.evaluate((s) => {
     const root = document.documentElement.style;
@@ -117,7 +117,7 @@ test('as a home-screen app the buttons stay clear of the notch and the home bar'
 });
 
 test('horn button sounds the train horn without piling up', async ({ page }) => {
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   await expect.poll(async () => (await state(page)).speed, { timeout: 30_000 }).toBeGreaterThan(1);
   const before = (await state(page)).horns;
   await page.locator('.horn').tap();

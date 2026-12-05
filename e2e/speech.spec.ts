@@ -59,7 +59,7 @@ test('says in English what the child picked, after the sound and without piling 
   const errors: string[] = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
   page.on('pageerror', (e) => errors.push(e.message));
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   await expect.poll(() => speed(page), { timeout: 30_000 }).toBeGreaterThan(4);
 
   // The horn speaks for itself: no word after it.
@@ -102,7 +102,7 @@ test('says in English what the child picked, after the sound and without piling 
 test('tapping stop and go like mad: one word, never cut off, the train does what the last tap said', async ({
   page,
 }) => {
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   await expect.poll(() => speed(page), { timeout: 30_000 }).toBeGreaterThan(4);
   // A real tap unlocks the sound (the horn has no word).
   await page.locator('.horn').tap();
@@ -155,7 +155,7 @@ test('a save from the device-voice days does not keep the recorded voice quiet',
     localStorage.setItem('metro-na-vylete:v1', JSON.stringify(save));
   }, old);
   const saved = () => page.evaluate(() => JSON.parse(localStorage.getItem('metro-na-vylete:v1') ?? '{}'));
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   await expect.poll(() => speed(page), { timeout: 30_000 }).toBeGreaterThan(4);
 
   // The very first tap (sound still locked, as on iOS) already gets its word.
@@ -182,7 +182,7 @@ test('a save from the device-voice days does not keep the recorded voice quiet',
 });
 
 test('the parent can switch the words off; the sample plays in the menu', async ({ page }) => {
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   await expect.poll(() => speed(page), { timeout: 30_000 }).toBeGreaterThan(4);
   await page.locator('[data-cam="side"]').tap();
   await page.locator('.parent-corner').dispatchEvent('pointerdown');
@@ -208,7 +208,7 @@ test('the parent can switch the words off; the sample plays in the menu', async 
 });
 
 test('every clip decodes in WebKit and is precached for offline play', async ({ page, request }) => {
-  await page.goto('./?e2e&nosw&seed=3');
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
   await expect.poll(() => speed(page), { timeout: 30_000 }).toBeGreaterThan(1);
   const urls = await page.evaluate(() => (window as unknown as W).__metro.voiceUrls());
   // One clip for every phrase the game can say.

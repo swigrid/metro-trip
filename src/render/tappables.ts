@@ -35,7 +35,9 @@ export type TapKind =
   | 'tree'
   | 'cloud'
   /** A level crossing: its lamps flash and its bell rings. */
-  | 'crossing';
+  | 'crossing'
+  /** A light signal beside the track (in the driver mode a red one lets the train go). */
+  | 'signal';
 
 export type Motion = 'jump' | 'spin' | 'wiggle' | 'pulse' | 'none';
 
@@ -97,6 +99,7 @@ const DEFAULT_MOTION: Partial<Record<TapKind, Motion>> = {
   train: 'none',
   oncoming: 'none',
   crossing: 'none',
+  signal: 'none',
 };
 
 const ray = new Raycaster();

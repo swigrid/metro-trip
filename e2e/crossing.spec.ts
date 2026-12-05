@@ -115,7 +115,7 @@ test('full barriers: the camera watches the barriers come down, the bell, the wa
 }) => {
   test.setTimeout(150_000);
   // Seed 1 in the city: the first crossing after the first station, with full barriers.
-  const { seen, st, errors, x0 } = await rideOver(page, './?e2e&nosw&seed=1&world=city', 'side');
+  const { seen, st, errors, x0 } = await rideOver(page, './?e2e&mode=trip&nosw&seed=1&world=city', 'side');
   expect(x0.kind).toBe('full');
   expect(seen.phases).toEqual(['idle', 'warning', 'lowering', 'down', 'raising']);
   // The bell really rang (Web Audio running), and both lamps flashed in turn.
@@ -153,7 +153,7 @@ test('a field track with only a cross: a car waits for the train, no bell, and a
 }) => {
   test.setTimeout(150_000);
   // Seed 8 in the meadow: the first crossing is a field track with only the warning cross.
-  const { seen, st, errors, x0 } = await rideOver(page, './?e2e&nosw&seed=8', null);
+  const { seen, st, errors, x0 } = await rideOver(page, './?e2e&mode=trip&nosw&seed=8', null);
   expect(x0.kind).toBe('cross');
   expect(seen.maxWaiting).toBeGreaterThanOrEqual(1);
   expect(seen.lamps.size).toBe(0);

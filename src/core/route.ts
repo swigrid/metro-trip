@@ -350,6 +350,12 @@ export class Route {
   private plan(world: WorldId, kind: PieceKind, bias: number, s0: number, side: 1 | -1, retry = 0): Piece {
     const id = this.nextId++;
     const rng = this.rng.fork(id + retry * 7919);
-    return makePiece(planPiece({ id, world, kind, start: { ...this.last.spec.end }, bias, side, rng }), s0);
+    const piece = makePiece(
+      planPiece({ id, world, kind, start: { ...this.last.spec.end }, bias, side, rng }),
+      s0,
+    );
+    // Never a light signal right after another one: at most one every two pieces.
+    if (this.last.signalS !== undefined) delete piece.signalS;
+    return piece;
   }
 }

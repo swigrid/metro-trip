@@ -580,6 +580,12 @@ export class AudioEngine {
         break;
       case 'crossing':
         return this.crossingTap(true);
+      case 'signal':
+        // The relay of a signal: a dry "clack" and a soft electric hum.
+        this.burst(0.05, 0.12, 900, 'bandpass', 0, 3);
+        t(220, 0.04, 0.35, 'square', 0.025);
+        t(440, 0.04, 0.35, 'sine', 0.03);
+        break;
       default:
         t(660, 0, 0.2, 'triangle', 0.08);
     }

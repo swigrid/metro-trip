@@ -92,7 +92,7 @@ test('a traveller rides to their world and gives a sticker; a full page unlocks 
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
   });
-  await page.goto('./?e2e&nosw&seed=7');
+  await page.goto('./?e2e&mode=trip&nosw&seed=7');
   await page.waitForFunction(() => (window as unknown as Debug).__metro?.state !== undefined);
   // A new game: an empty album, no special trains, travellers on.
   let st = await state(page);
@@ -210,7 +210,7 @@ test('a traveller rides to their world and gives a sticker; a full page unlocks 
 });
 
 test('the parent switches the travellers off (and on) in the parent menu', async ({ page }) => {
-  await page.goto('./?e2e&nosw&seed=7');
+  await page.goto('./?e2e&mode=trip&nosw&seed=7');
   await page.waitForFunction(() => (window as unknown as Debug).__metro?.state !== undefined);
   // Hold the corner for three seconds.
   await page.locator('.parent-corner').dispatchEvent('pointerdown');

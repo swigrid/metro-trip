@@ -81,6 +81,18 @@ export const ICON = {
   album: svg(
     '<path d="M24 12 Q15 7 5 9 V40 Q15 38 24 42 Q33 38 43 40 V9 Q33 7 24 12Z" fill="#fff" stroke="#151a22" stroke-width="2.4" stroke-linejoin="round"/><path d="M24 12 V42" stroke="#151a22" stroke-width="2"/><path d="M14 17 l2 4.3 4.6 .5 -3.5 3.1 1 4.6 -4.1 -2.4 -4.1 2.4 1 -4.6 -3.5 -3.1 4.6 -.5Z" fill="#ffd23f" stroke="#151a22" stroke-width="1.2" stroke-linejoin="round"/><rect x="28" y="17" width="10" height="10" rx="2" fill="#ff5aa8" stroke="#151a22" stroke-width="1.2" transform="rotate(8 33 22)"/><rect x="9" y="31" width="10" height="4" rx="1" fill="#2e86de"/><rect x="29" y="31" width="10" height="4" rx="1" fill="#2ea84f"/>',
   ),
+  /** The driver mode: a train driver's face under a peaked cap with a wheel badge. */
+  driver: svg(
+    '<circle cx="24" cy="44" r="16" fill="#2e86de"/><path d="M14 36 L24 42 L34 36" stroke="#fff" stroke-width="2.5" fill="none"/><circle cx="24" cy="25" r="11" fill="#f1c6a5" stroke="#151a22" stroke-width="2"/><circle cx="20" cy="25" r="1.6" fill="#151a22"/><circle cx="28" cy="25" r="1.6" fill="#151a22"/><path d="M19.5 30 q4.5 3.5 9 0" stroke="#151a22" stroke-width="1.8" fill="none" stroke-linecap="round"/><path d="M9 17 Q10 6 24 6 Q38 6 39 17Z" fill="#1d2a5a" stroke="#151a22" stroke-width="2" stroke-linejoin="round"/><path d="M8 17 H40 Q41 21 36 21 H12 Q7 21 8 17Z" fill="#151a22"/><circle cx="24" cy="12" r="3.6" fill="#ffd23f" stroke="#151a22" stroke-width="1.2"/><path d="M24 8.4 V15.6 M20.4 12 H27.6" stroke="#151a22" stroke-width="1"/>',
+  ),
+  /** The trip mode: the train riding along by itself under a cloud and the sun. */
+  trip: svg(
+    '<circle cx="36" cy="10" r="6" fill="#ffc93c"/><g fill="#fff" stroke="#9aa3ad" stroke-width="1.2"><circle cx="13" cy="11" r="5"/><circle cx="20" cy="8" r="6"/><circle cx="27" cy="12" r="4.5"/></g><rect x="12" y="18" width="24" height="23" rx="7" fill="#eef1f4" stroke="#151a22" stroke-width="2"/><rect x="15" y="21" width="18" height="9" rx="2" fill="#1d2633"/><rect x="12" y="32" width="24" height="3.5" fill="#1f9d55"/><circle cx="17" cy="37.5" r="1.6" fill="#fff6c8"/><circle cx="31" cy="37.5" r="1.6" fill="#fff6c8"/><path d="M17 41 L13 46 M31 41 L35 46" stroke="#151a22" stroke-width="2.6" stroke-linecap="round"/><path d="M4 46 H44" stroke="#6b4a2a" stroke-width="2"/>',
+  ),
+  /** A light signal on red: tap it and it turns green. */
+  signal: svg(
+    '<rect x="21.5" y="30" width="5" height="16" fill="#3b4250"/><rect x="14" y="3" width="20" height="30" rx="6" fill="#1d2129" stroke="#fff" stroke-width="2"/><circle cx="24" cy="12" r="6" fill="#ff2d1f"/><circle cx="24" cy="12" r="2.2" fill="#ffb3a8"/><circle cx="24" cy="25" r="6" fill="#123d22"/>',
+  ),
   /** Close an overlay: a cross (a sign, not a letter). */
   close: svg('<path d="M14 14 L34 34 M34 14 L14 34" stroke="#fff" stroke-width="5" stroke-linecap="round"/>'),
   moon: svg(

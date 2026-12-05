@@ -3,7 +3,7 @@
  * Short Slovak labels are fine here: it is for the parent, not the child.
  */
 import { recordClip, VoiceRecorder } from '../audio/recordings';
-import { PLAY_MINUTE_OPTIONS, type Features, type Quality } from '../core/save';
+import { PLAY_MINUTE_OPTIONS, type Features, type Quality, type RideMode } from '../core/save';
 import type { WorldId } from '../core/types';
 import { WORLD_ICON } from './icons';
 
@@ -19,6 +19,7 @@ export interface ParentState {
   voice: boolean;
   /** The parent's switches for new parts of the game. */
   features: Features;
+  mode: RideMode;
   /** Stickers in the album and special trains unlocked (for the parent's overview). */
   stickers: number;
   stickersAll: number;
@@ -41,6 +42,7 @@ export interface ParentHandlers {
   /** Say a sample word so the parent hears the voice. */
   testVoice(): void;
   setFeature(key: keyof Features, on: boolean): void;
+  setMode(m: RideMode): void;
   /** Forget the album, the unlocked trains and the discovered worlds. */
   resetProgress(): void;
   newDay(): void;
@@ -157,6 +159,14 @@ export class ParentMenu {
           <p class="hint">Keď čas uplynie, metro dôjde do depa a ide spať.</p>
           <button type="button" class="wide" data-act="newday">${s.asleep ? 'Nový deň: pustiť metro znova' : 'Začať odznova (nový deň)'}</button>
         </section>
+        <section>
+          <h3>Režim hry</h3>
+          <div class="seg">
+            <button type="button" data-act="mode" data-v="trip" aria-pressed="${s.mode === 'trip'}">Výlet</button>
+            <button type="button" data-act="mode" data-v="driver" aria-pressed="${s.mode === 'driver'}">Strojvodca</button>
+          </div>
+          <p class="hint">Výlet: všetko ide samo. Strojvodca: vlak ide medzi udalosťami sám, ale na štarte, pred červeným návestidlom a pred výhybkou zastaví a trpezlivo čaká, kým dieťa ťukne (zelené tlačidlo, návestidlo, smer výhybky). Po chvíli jemne napovie. Na začiatku hry si režim vyberá dieťa dvoma obrázkami.</p>
+        </section>
         <section class="features">
           <h3>Novinky v hre</h3>
           ${FEATURES.map(
@@ -238,6 +248,9 @@ export class ParentMenu {
       case 'voiceTest':
         this.h.testVoice();
         return;
+      case 'mode':
+        this.h.setMode(el.dataset.v as RideMode);
+        break;
       case 'feature':
         this.h.setFeature(el.dataset.k as keyof Features, el.dataset.v === 'on');
         break;

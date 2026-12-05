@@ -1,4 +1,7 @@
 import type { DoorPrompt } from '../core/trainSim';
+
+/** What the big button at the bottom asks for: the doors, or in the driver mode go and a red signal. */
+export type BigPrompt = DoorPrompt | 'go' | 'signal';
 import type { WorldId } from '../core/types';
 import { CAM_MODES, type CamMode } from '../render/cameraRig';
 import type { PxInsets, PxRect } from '../render/framing';
@@ -12,6 +15,19 @@ export interface JunctionChoice {
   arrow: 'left' | 'right' | 'straight';
   selected: boolean;
 }
+
+const PROMPT_LABEL: Record<BigPrompt, string> = {
+  open: 'Otvoriť dvere',
+  close: 'Zatvoriť dvere',
+  go: 'Pustiť vlak',
+  signal: 'Návestidlo na zelenú',
+};
+const PROMPT_ICON: Record<BigPrompt, string> = {
+  open: ICON.doorsOpen,
+  close: ICON.doorsClose,
+  go: ICON.go,
+  signal: ICON.signal,
+};
 
 export interface HudHandlers {
   stop(): void;
@@ -193,7 +209,7 @@ export class Hud {
    * The door button for a station: `open`, `close` or hidden (`null`).
    * `urgent` makes it shake harder after the child has not tapped for a while.
    */
-  showDoor(prompt: DoorPrompt | null, urgent = false): void {
+  showDoor(prompt: BigPrompt | null, urgent = false): void {
     const key = prompt ? `${prompt}:${urgent}` : '';
     if (key === this.doorKey) return;
     const kindChanged = key.split(':')[0] !== this.doorKey.split(':')[0];
@@ -207,16 +223,20 @@ export class Hud {
       return;
     }
     b.dataset.door = prompt;
-    b.classList.toggle('open', prompt === 'open');
-    b.classList.toggle('close', prompt === 'close');
+    for (const k of ['open', 'close', 'go', 'signal'] as const) b.classList.toggle(k, prompt === k);
     b.classList.toggle('urgent', urgent);
-    b.setAttribute('aria-label', prompt === 'open' ? 'Otvoriť dvere' : 'Zatvoriť dvere');
-    if (kindChanged) this.doorDisc.innerHTML = prompt === 'open' ? ICON.doorsOpen : ICON.doorsClose;
+    b.setAttribute('aria-label', PROMPT_LABEL[prompt]);
+    if (kindChanged) this.doorDisc.innerHTML = PROMPT_ICON[prompt];
     b.hidden = false;
   }
 
   setCamera(mode: CamMode): void {
     for (const [m, b] of this.camBtns) b.setAttribute('aria-pressed', String(m === mode));
+  }
+
+  /** The driver mode: the train waits at the junction for the child, its buttons wiggle harder. */
+  junctionUrgent(on: boolean): void {
+    for (const b of Object.values(this.junction)) b.classList.toggle('urgent', on);
   }
 
   /** The junction's two buttons are showing. */
