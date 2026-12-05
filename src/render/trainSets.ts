@@ -1,7 +1,8 @@
 /**
  * Our own train designs: four metro trains whose colours nod to the Prague
- * metro lines (green, yellow, red) and four old-fashioned steam trains. None
- * of them copies a real vehicle, livery or logo.
+ * metro lines (green, yellow, red) and four old-fashioned steam trains, there
+ * from the start, and eight special trains a full album page unlocks in the
+ * depot (see core/album.ts). None of them copies a real vehicle, livery or logo.
  */
 export type NoseShape = 'round' | 'wedge' | 'flat' | 'bullet';
 export type ChimneyShape = 'stack' | 'balloon' | 'capped' | 'bell';
@@ -30,8 +31,18 @@ interface SetBase {
   horn: HornSound;
 }
 
+/**
+ * Extras of a special electric train: an old tram (clerestory roof, one round
+ * lamp), a snowplough (plough blade, amber beacon), a night train (stars,
+ * windows always lit) and a rainbow train (every car its own colour).
+ */
+export type MetroStyle = 'tram' | 'plough' | 'night' | 'rainbow';
+
 export interface MetroSet extends SetBase {
   kind: 'metro';
+  style?: MetroStyle;
+  /** Body colour of each car (the rainbow train); otherwise every car is `body`. */
+  carBodies?: readonly number[];
   body: number;
   /** Front mask / lower body colour. */
   accent: number;
@@ -61,6 +72,8 @@ export interface SteamSet extends SetBase {
   cowcatcher: boolean;
   /** Driving wheels per side: two big ones with a leading bogie, or three smaller ones. */
   drivers: 2 | 3;
+  /** A band of this colour along the coaches' windows (the seaside train). */
+  coachBand?: number;
 }
 
 export type TrainSet = MetroSet | SteamSet;
@@ -233,6 +246,186 @@ export const TRAIN_SETS: readonly TrainSet[] = [
   },
 ];
 
-export const TRAIN_IDS = TRAIN_SETS.map((t) => t.id);
+/** Special trains, unlocked one by one by full album pages (see core/album.ts PAGE_TRAIN). */
+export const SPECIAL_SETS: readonly TrainSet[] = [
+  {
+    id: 'tram',
+    kind: 'metro',
+    style: 'tram',
+    body: 0xc8362d,
+    accent: 0xf4e6c4,
+    stripe: 0xf4e6c4,
+    roof: 0x5b4a3a,
+    doors: 0x8a2a22,
+    skirt: 0x2b2b2e,
+    nose: 'round',
+    cars: 2,
+    // A bright two-stroke "ding-ding" like a tram's bell.
+    horn: {
+      kind: 'horn',
+      tone: 3200,
+      blasts: [
+        { at: 0, len: 0.16, notes: [1047, 1319] },
+        { at: 0.28, len: 0.3, notes: [1047, 1319] },
+      ],
+    },
+  },
+  {
+    id: 'plough',
+    kind: 'metro',
+    style: 'plough',
+    body: 0xf28c28,
+    accent: 0x26282e,
+    stripe: 0xffd23f,
+    roof: 0x6b7480,
+    doors: 0x26282e,
+    skirt: 0x26282e,
+    nose: 'flat',
+    cars: 3,
+    // Deep, strong single note: the plough clears the way.
+    horn: { kind: 'horn', tone: 1200, blasts: [{ at: 0, len: 1.1, notes: [233, 294] }] },
+  },
+  {
+    id: 'steam-seaside',
+    kind: 'steam',
+    boiler: 0x2bb3c0,
+    smokebox: 0x26272b,
+    cab: 0x2bb3c0,
+    roof: 0xf7f7f2,
+    trim: 0xf7f7f2,
+    wheels: 0xe0453a,
+    coach: 0xf7f7f2,
+    coachLower: 0x2bb3c0,
+    coachRoof: 0xe0453a,
+    coachBand: 0xe0453a,
+    chimney: 'balloon',
+    tender: false,
+    cowcatcher: false,
+    drivers: 3,
+    cars: 4,
+    // Cheerful rising "toot-toot".
+    horn: {
+      kind: 'whistle',
+      tone: 0.3,
+      blasts: [
+        { at: 0, len: 0.3, notes: [659, 831] },
+        { at: 0.4, len: 0.6, notes: [784, 988] },
+      ],
+    },
+  },
+  {
+    id: 'night',
+    kind: 'metro',
+    style: 'night',
+    body: 0x1d2a5a,
+    accent: 0xf2c94c,
+    stripe: 0xf2c94c,
+    roof: 0x2c3566,
+    doors: 0x2c3566,
+    skirt: 0x15182a,
+    nose: 'bullet',
+    cars: 4,
+    // Soft, low chord: not to wake anybody.
+    horn: { kind: 'horn', tone: 1000, blasts: [{ at: 0, len: 1.0, notes: [262, 330, 392] }] },
+  },
+  {
+    id: 'steam-gold',
+    kind: 'steam',
+    boiler: 0xd4a537,
+    smokebox: 0x3a2a1a,
+    cab: 0x8a3b26,
+    roof: 0x3a2a1a,
+    trim: 0xfff1c0,
+    wheels: 0x8a3b26,
+    coach: 0xe8cf8a,
+    coachLower: 0x8a3b26,
+    coachRoof: 0x5e3a20,
+    chimney: 'bell',
+    tender: true,
+    cowcatcher: true,
+    drivers: 2,
+    cars: 4,
+    horn: { kind: 'whistle', tone: 0.4, blasts: [{ at: 0, len: 1.2, notes: [523, 659, 784] }] },
+  },
+  {
+    id: 'steam-jungle',
+    kind: 'steam',
+    boiler: 0x2f7a35,
+    smokebox: 0x2b2b2e,
+    cab: 0x7a5236,
+    roof: 0x2f7a35,
+    trim: 0xf2c230,
+    wheels: 0xf2c230,
+    coach: 0xb5d16a,
+    coachLower: 0x7a5236,
+    coachRoof: 0x2f7a35,
+    chimney: 'stack',
+    tender: true,
+    cowcatcher: true,
+    drivers: 3,
+    cars: 4,
+    horn: {
+      kind: 'whistle',
+      tone: 0.5,
+      blasts: [
+        { at: 0, len: 0.25, notes: [392, 494] },
+        { at: 0.32, len: 0.25, notes: [392, 494] },
+        { at: 0.64, len: 0.6, notes: [440, 554] },
+      ],
+    },
+  },
+  {
+    id: 'steam-harbour',
+    kind: 'steam',
+    boiler: 0x23395b,
+    smokebox: 0x1a1d24,
+    cab: 0x23395b,
+    roof: 0xd8342b,
+    trim: 0xd8342b,
+    wheels: 0xd8342b,
+    coach: 0xf7f7f2,
+    coachLower: 0x23395b,
+    coachRoof: 0xd8342b,
+    chimney: 'capped',
+    tender: true,
+    cowcatcher: false,
+    drivers: 2,
+    cars: 4,
+    // A deep ship-like hoot.
+    horn: { kind: 'whistle', tone: 0.6, blasts: [{ at: 0, len: 1.4, notes: [196, 247] }] },
+  },
+  {
+    id: 'rainbow',
+    kind: 'metro',
+    style: 'rainbow',
+    body: 0xe8453c,
+    carBodies: [0xe8453c, 0xf39c12, 0xf6c218, 0x2ea84f, 0x2e86de],
+    accent: 0xffffff,
+    stripe: 0xffffff,
+    roof: 0xdfe4ea,
+    doors: 0xffffff,
+    skirt: 0x2c3545,
+    nose: 'round',
+    cars: 5,
+    // A happy run up the scale.
+    horn: {
+      kind: 'horn',
+      tone: 2400,
+      blasts: [
+        { at: 0, len: 0.16, notes: [523] },
+        { at: 0.18, len: 0.16, notes: [659] },
+        { at: 0.36, len: 0.45, notes: [784] },
+      ],
+    },
+  },
+];
 
-export const trainSet = (id: string): TrainSet => TRAIN_SETS.find((t) => t.id === id) ?? TRAIN_SETS[0]!;
+/** Every train: those there from the start, then the special ones. */
+export const ALL_SETS: readonly TrainSet[] = [...TRAIN_SETS, ...SPECIAL_SETS];
+
+/** The trains there from the start (they also come the other way). */
+export const TRAIN_IDS = TRAIN_SETS.map((t) => t.id);
+export const SPECIAL_IDS = SPECIAL_SETS.map((t) => t.id);
+export const ALL_TRAIN_IDS = ALL_SETS.map((t) => t.id);
+
+export const trainSet = (id: string): TrainSet => ALL_SETS.find((t) => t.id === id) ?? TRAIN_SETS[0]!;

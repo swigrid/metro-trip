@@ -333,6 +333,8 @@ export abstract class TrainBase {
   private readonly haloMat: SpriteMaterial | null;
   private readonly halos: Sprite[] = [];
   protected flash = 0;
+  /** Windows glow at least this much, day or night (the night train's are always lit). */
+  protected windowGlow = 0;
   protected readonly owned: { dispose(): void }[] = [];
   private leafGeo: BoxGeometry | null = null;
   private doorSpec: DoorSpec | null = null;
@@ -460,7 +462,7 @@ export abstract class TrainBase {
     }
     this.animate(u);
     this.setDoors(u.doors, u.doorSide);
-    this.windowMat.emissiveIntensity = u.night * 0.85 + u.tunnel * 0.5;
+    this.windowMat.emissiveIntensity = Math.max(this.windowGlow, u.night * 0.85 + u.tunnel * 0.5);
     if (this.flash > 0) this.flash = Math.max(0, this.flash - u.dt);
     const blink = this.flash > 0 && Math.floor(u.time * 12) % 2 === 0;
     this.headMat.color.set(blink ? 0xffffff : 0xfff3c0).multiplyScalar(blink ? 1.6 : 1);
@@ -554,9 +556,17 @@ export abstract class TrainBase {
 /** The metro: cars with sliding doors, pantographs on the roof and lights. */
 export class TrainModel extends TrainBase {
   readonly electric = true;
+  /** The snowplough's amber beacon on the roof, which turns (blinks) while it rides. */
+  private readonly beacon: MeshBasicMaterial | null = null;
 
   constructor(set: MetroSet, look: TrainLook = {}) {
     super(set, look);
+    const style = set.style;
+    if (style === 'night') this.windowGlow = 0.45;
+    if (style === 'plough') {
+      this.beacon = new MeshBasicMaterial({ color: 0xffa51f });
+      this.owned.push(this.beacon);
+    }
     const doorSpec: DoorSpec = {
       leafW: LEAF_W,
       leafH: LEAF_H,
@@ -581,7 +591,8 @@ export class TrainModel extends TrainBase {
         curveSegments: 4,
       });
       body.translate(0, 0, -depth / 2);
-      b.add(body, set.body);
+      const color = set.carBodies?.[i] ?? set.body;
+      b.add(body, color);
       // Front mask in the accent colour.
       if (first) b.box(0.7, 1.2, CAR_WIDTH * 0.96, set.accent, { x: CAR_LENGTH / 2 + 0.05, y: 1.15 });
       if (last) b.box(0.7, 1.2, CAR_WIDTH * 0.96, set.accent, { x: -CAR_LENGTH / 2 - 0.05, y: 1.15 });
@@ -602,6 +613,7 @@ export class TrainModel extends TrainBase {
       }
       // Gangway bellows between cars.
       if (!last) b.box(0.5, 2.1, 1.8, 0x2b2f36, { x: -CAR_LENGTH / 2 - CAR_GAP / 2, y: 1.75 });
+      if (style) addStyleExtras(b, set, first);
       // Dark door openings (visible when the leaves slide apart).
       for (const dx of DOOR_X)
         for (const z of [-1, 1])
@@ -630,12 +642,29 @@ export class TrainModel extends TrainBase {
 
       // Head and tail lights.
       const lights = new GeoBuilder();
-      for (const z of [-0.78, 0.78]) {
-        if (first) lights.box(0.08, 0.2, 0.36, 0xffffff, { x: CAR_LENGTH / 2 + 0.42, y: 0.98, z });
+      // The old tram has one big round lamp in the middle of its front.
+      const lamps = style === 'tram' ? [0] : [-0.78, 0.78];
+      for (const z of lamps) {
+        if (first && style === 'tram')
+          lights.cyl(
+            0.24,
+            0.24,
+            0.1,
+            0xffffff,
+            { x: CAR_LENGTH / 2 + 0.44, y: 1.15, z, rz: Math.PI / 2 },
+            12,
+          );
+        else if (first) lights.box(0.08, 0.2, 0.36, 0xffffff, { x: CAR_LENGTH / 2 + 0.42, y: 0.98, z });
         if (last && !first) lights.box(0.08, 0.16, 0.3, 0xffffff, { x: -CAR_LENGTH / 2 - 0.42, y: 0.98, z });
       }
       if (lights.size) g.add(new Mesh(lights.build()!, first ? this.headMat : this.tailMat));
-      if (first) for (const z of [-0.78, 0.78]) this.addHalo(g, CAR_LENGTH / 2 + 0.6, 0.98, z);
+      if (first)
+        for (const z of lamps) this.addHalo(g, CAR_LENGTH / 2 + 0.6, style === 'tram' ? 1.15 : 0.98, z);
+      if (first && this.beacon) {
+        const lamp = new GeoBuilder();
+        lamp.cyl(0.16, 0.2, 0.3, 0xffffff, { x: 1.9, y: ROOF + 0.25 }, 8);
+        g.add(new Mesh(lamp.build()!, this.beacon));
+      }
 
       const doors = this.makeDoors(doorSpec, set.doors, DOOR_X.length);
       g.add(doors);
@@ -652,6 +681,7 @@ export class TrainModel extends TrainBase {
   }
 
   protected animate(u: TrainUpdate): void {
+    if (this.beacon) this.beacon.color.set(Math.sin(u.time * 9) > 0 ? 0xffc43d : 0x8a4a10);
     for (let i = 0; i < this.cars.length; i++) {
       const car = this.cars[i]!;
       if (!car.pantograph) continue;
@@ -665,6 +695,53 @@ export class TrainModel extends TrainBase {
     wire.y -= 0.035;
     car.group.worldToLocal(wire);
     p.setHeight(wire.y - p.group.position.y);
+  }
+}
+
+/**
+ * What makes a special electric train special: the old tram's cream lower
+ * panels and raised clerestory roof, the snowplough's blade with warning
+ * chevrons, the night train's golden stars.
+ */
+function addStyleExtras(b: GeoBuilder, set: MetroSet, first: boolean): void {
+  const L = CAR_LENGTH / 2;
+  switch (set.style) {
+    case 'tram': {
+      for (const z of [-1, 1])
+        b.box(CAR_LENGTH - 0.3, 0.42, 0.045, set.accent, { y: 0.92, z: z * (CAR_WIDTH / 2 + 0.008) });
+      b.box(CAR_LENGTH - 1.4, 0.34, 1.1, set.roof, { y: ROOF + 0.17 });
+      for (const z of [-1, 1])
+        for (let x = -L + 1.1; x <= L - 1.1; x += 0.8)
+          b.box(0.45, 0.16, 0.03, 0x1f2a36, { x, y: ROOF + 0.19, z: z * 0.56 });
+      break;
+    }
+    case 'plough': {
+      if (!first) break;
+      // A V-shaped blade low in front, in yellow with black chevrons.
+      const a = 0.62;
+      for (const z of [-1, 1]) {
+        b.box(1.75, 0.68, 0.12, 0xffd23f, { x: L + 0.95, y: 0.5, z: z * 0.62, ry: z * a });
+        // Chevrons along the blade (k metres from its middle).
+        for (const k of [-0.5, 0.1])
+          b.box(0.2, 0.62, 0.13, 0x26282e, {
+            x: L + 0.95 + k * Math.cos(a),
+            y: 0.5,
+            z: z * (0.62 - k * Math.sin(a)),
+            ry: z * a,
+            rz: 0.5,
+          });
+      }
+      b.box(0.5, 0.3, 1.9, 0x26282e, { x: L + 0.35, y: 0.5 });
+      break;
+    }
+    case 'night': {
+      for (const z of [-1, 1])
+        for (const x of [-2.55, 0, 2.55])
+          b.box(0.16, 0.16, 0.03, 0xf2c94c, { x, y: 2.52, z: z * (CAR_WIDTH / 2 + 0.01), rz: Math.PI / 4 });
+      break;
+    }
+    default:
+      break;
   }
 }
 

@@ -40,13 +40,25 @@ import {
 } from '../core/oncoming';
 import { inRange, type Piece } from '../core/path';
 import { JUNCTION_SHOW, Route, type Branch, type RemoveReason } from '../core/route';
-import { SaveStore, type Quality } from '../core/save';
+import { SaveStore, type Features, type Quality } from '../core/save';
+import {
+  ALL_STICKERS,
+  isStickerId,
+  pageFull,
+  PAGE_TRAIN,
+  stickerFor,
+  stickerWorld,
+  trainPage,
+  type StickerId,
+} from '../core/album';
+import { Passengers, travellerLook, type Rider } from '../core/passengers';
+import { Rng } from '../core/rng';
 import { PlaySession } from '../core/session';
 import { TrainSim, type SimEvent } from '../core/trainSim';
 import { WorldTransition } from '../core/transition';
 import type { WorldId } from '../core/types';
 import { ENABLED_WORLDS, START_WORLD } from '../core/worlds';
-import { CameraRig, type CamMode, type DoorFocus } from '../render/cameraRig';
+import { CameraRig, focusDoors, type CamMode, type DoorFocus } from '../render/cameraRig';
 import { CarFleet } from '../render/cars';
 import type { CrossingFocus, CrossingView } from '../render/crossingView';
 import { screenFrame } from '../render/framing';
@@ -70,7 +82,7 @@ import {
   type TrainTrack,
 } from '../render/train';
 import { SteamTrain } from '../render/steamTrain';
-import { TRAIN_IDS, TRAIN_SETS, trainSet } from '../render/trainSets';
+import { ALL_SETS, TRAIN_IDS, TRAIN_SETS, trainSet } from '../render/trainSets';
 import { Weather } from '../render/weather';
 import { Fx } from '../render/fx';
 import { JunctionView } from '../render/junctionView';
@@ -78,7 +90,10 @@ import { PLATFORM_Y } from '../render/structures';
 import { Hud, type JunctionChoice, type JunctionSide } from '../ui/hud';
 import { ParentMenu, type ParentState } from '../ui/parentMenu';
 import { SleepOverlay } from '../ui/sleepOverlay';
-import { TrainPicker } from '../ui/trainPicker';
+import { iconFor, TrainPicker } from '../ui/trainPicker';
+import { Album } from '../ui/album';
+import { RewardsUi } from '../ui/rewards';
+import { STICKER_ART } from '../ui/stickers';
 import { RecordingStore } from '../audio/recordings';
 
 export interface GameOptions {
@@ -126,6 +141,13 @@ const ONCOMING_POOL = TRAIN_SETS.length;
 const ONCOMING_PREPARE_S = 12;
 /** Sparks of a train coming the other way are heard only this close (metres). */
 const ONCOMING_SPARK_HEARD_M = 35;
+/** The bubble with a traveller's destination floats this high over their feet (metres). */
+const BUBBLE_UP = 2.75;
+/** The traveller waits this far out from the door and this far beside it (metres), not in the way. */
+const TRAVELLER_OUT = 1.3;
+const TRAVELLER_ASIDE = 0.95;
+/** A sticker leaves a waving traveller's hand at this height (metres). */
+const HAND_UP = 2.2;
 /** A crossing's bell is heard in full up to this far from the camera, and fades out by `BELL_FAR` (metres). */
 const BELL_NEAR = 30;
 const BELL_FAR = 120;
@@ -236,6 +258,23 @@ interface DebugState {
   crossingShots: number;
   /** Cars drawn at crossings. */
   cars: number;
+  /** Travellers riding along (where they want to go), and the bubble over one waiting on the platform. */
+  riders: { id: number; dest: WorldId }[];
+  bubble: WorldId | null;
+  /** Stickers in the album, special trains unlocked, and what the album and the depot show. */
+  stickers: string[];
+  trainsUnlocked: string[];
+  newTrains: string[];
+  albumOpen: boolean;
+  albumPage: WorldId;
+  depotOpen: boolean;
+  /** Stickers given and trains unlocked since the start (celebrations). */
+  stickersGiven: number;
+  celebrations: number;
+  /** The parent's switches. */
+  features: Features;
+  /** How far ahead the train's front stops at the next station (metres), if one is planned. */
+  stationAhead: number | null;
 }
 
 /** A switch or a piece the train has left, waiting until it is out of sight. */
@@ -345,6 +384,21 @@ export class Game {
   private pixelRatio: number;
   private maxPixelRatio: number;
   private readonly picker: TrainPicker;
+  private readonly album: Album;
+  private readonly rewards: RewardsUi;
+  /** Travellers with a destination riding along, and the one getting on at this station. */
+  private readonly passengers: Passengers;
+  private boardingRider: Rider | null = null;
+  /** The junction's buttons were showing last frame. */
+  private junctionShown = false;
+  /** The station whose traveller was offered a ride already (one chance per stop). */
+  private offeredAt = -1;
+  private readonly rewardRng: Rng;
+  private stickersGiven = 0;
+  private celebrations = 0;
+  /** Train unlocks waiting for their celebration (one at a time). */
+  private readonly unlockQueue: string[] = [];
+  private celebrating = false;
   private readonly parentMenu: ParentMenu;
   private readonly sleepOverlay: SleepOverlay;
   private readonly recordings = new RecordingStore();
@@ -365,6 +419,10 @@ export class Game {
     this.opts = opts;
     this.save = new SaveStore(localStorageOrNull(), START_WORLD, TRAIN_IDS);
     this.session = new PlaySession(this.save.data.settings.playMinutes);
+    const rewardSeed = (opts.seed ?? Math.floor(Math.random() * 1e9)) ^ 0x51ce7a;
+    this.rewardRng = new Rng(rewardSeed);
+    this.passengers = new Passengers(new Rng(rewardSeed ^ 0x3a7));
+    this.passengers.enabled = this.save.data.settings.features.passengers;
     this.audio.setVolume(this.save.data.settings.volume);
     this.applyVoice();
 
@@ -417,9 +475,53 @@ export class Game {
     });
 
     this.sleepOverlay = new SleepOverlay(this.hud.root);
-    this.picker = new TrainPicker(this.hud.root, TRAIN_SETS, this.save.data.trainId, (id) =>
-      this.pickTrain(id),
+    this.picker = new TrainPicker(
+      this.hud.root,
+      ALL_SETS,
+      this.save.data.trainId,
+      trainPage,
+      (id) => this.save.hasTrain(id),
+      (id) => this.save.data.newTrains.includes(id),
+      {
+        pick: (id) => this.pickTrain(id),
+        locked: () => {
+          this.unlockAudio();
+          this.audio.clack();
+        },
+        opened: () => {
+          this.unlockAudio();
+          this.save.seenTrains();
+          this.album.close();
+        },
+      },
     );
+    this.album = new Album(
+      this.hud.root,
+      ENABLED_WORLDS,
+      () => ({
+        have: this.save.stickers,
+        train: (w) => {
+          const id = PAGE_TRAIN[w];
+          return { icon: iconFor(trainSet(id)), unlocked: this.save.hasTrain(id) };
+        },
+      }),
+      {
+        sticker: (id) => this.say('sticker', id),
+        train: (w) => {
+          const id = PAGE_TRAIN[w];
+          if (this.save.hasTrain(id)) this.say('train', id);
+        },
+        opened: () => {
+          this.unlockAudio();
+          this.picker.close();
+        },
+        closed: () => undefined,
+      },
+    );
+    this.rewards = new RewardsUi(this.hud.root, (dest) => {
+      this.unlockAudio();
+      this.say('world', dest);
+    });
     this.parentMenu = new ParentMenu(container, ENABLED_WORLDS, {
       state: () => this.parentState(),
       setPlayMinutes: (m) => {
@@ -440,9 +542,14 @@ export class Game {
         this.save.updateSettings({ quality: q });
         this.applyQuality(q);
       },
-      clearDiscoveries: () => {
-        this.save.clearDiscoveries(this.transition.world);
+      setFeature: (key, on) => this.setFeature(key, on),
+      resetProgress: () => {
+        const train = this.save.data.trainId;
+        this.save.resetProgress(this.transition.world);
         this.hud.setWorlds((w) => this.save.isVisited(w), this.transition.world);
+        if (this.save.data.trainId !== train) this.setTrain(this.save.data.trainId);
+        this.picker.select(this.save.data.trainId);
+        this.album.refresh();
       },
       newDay: () => this.newDay(),
       saveRecording: (w, blob) => this.recordings.put(w, blob),
@@ -582,6 +689,10 @@ export class Game {
       volume: st.volume,
       quality: st.quality,
       voice: st.voice,
+      features: { ...st.features },
+      stickers: this.save.data.stickers.length,
+      stickersAll: ALL_STICKERS.length,
+      trains: this.save.data.trains.length,
       remaining: this.session.remaining,
       asleep: this.session.state === 'asleep',
       recorded: await this.recordings.list(),
@@ -618,6 +729,8 @@ export class Game {
     this.sleepOverlay.hide();
     this.hud.root.classList.remove('asleep');
     this.picker.setVisible(true);
+    this.album.setVisible(true);
+    this.dropRiders();
     this.buildRoute(Math.floor(Math.random() * 1e9), this.transition.world);
     this.hud.setStopped(false);
     void this.keepAwake(true);
@@ -649,6 +762,7 @@ export class Game {
     this.hud.root.classList.add('asleep');
     this.hud.showJunction(null);
     this.picker.setVisible(false);
+    this.album.setVisible(false);
     this.narrator.stop();
     this.rig.setMode('chase');
     this.hud.setCamera('chase');
@@ -688,6 +802,7 @@ export class Game {
       isVisited: (w) => this.save.isVisited(w),
       stations: true,
       accept: (p, sib) => pieceFits(p, this.site, sib),
+      wanted: () => this.passengers.destinations,
       listener: {
         added: (p) => (ready ? this.addView(p) : pending.push(p)),
         removed: (p, why) => this.removeView(p, why),
@@ -703,12 +818,14 @@ export class Game {
       v.age = LAND_FADE_S;
     }
     this.sim.reset(40);
+    this.offeredAt = -1;
     this.hud.showDoor(null);
     this.prefetchedStation = -1;
     this.inTunnel = this.onBridge = false;
     this.transition.reset(startWorld);
     this.save.visit(startWorld);
     this.hud.setWorlds((w) => this.save.isVisited(w), startWorld);
+    this.album.show(startWorld);
   }
 
   private addView(piece: Piece): void {
@@ -771,6 +888,7 @@ export class Game {
   }
 
   setTrain(id: string): void {
+    if (!this.save.hasTrain(id)) id = this.save.data.trainId;
     if (this.train) {
       this.train.dispose();
       if (this.trainTap) this.taps.remove(this.trainTap);
@@ -882,6 +1000,12 @@ export class Game {
       this.junction?.view.set(this.route.choice === 'turn');
     }
     if (this.route.choice === branch) this.say('junction', this.arrowOf(branch));
+    // The traveller who wants to go there is happy.
+    const world = this.route.chosenCandidate()?.spec.world;
+    if (branch === 'turn' && world && this.passengers.destinations.includes(world)) {
+      this.rewards.cheer(world);
+      this.audio.cheer();
+    }
   }
 
   private onPointer(e: PointerEvent): void {
@@ -934,10 +1058,150 @@ export class Game {
     this.say('tap', 'crossing', { delay: len });
   }
 
+  // ---------- travellers and the album ----------
+
+  /** The parent switched a new part of the game on or off. */
+  private setFeature(key: keyof Features, on: boolean): void {
+    this.save.setFeature(key, on);
+    if (key === 'passengers') {
+      this.passengers.enabled = on;
+      if (!on) this.dropRiders();
+    }
+  }
+
+  /** Everyone leaves (a new day, travellers switched off). */
+  private dropRiders(): void {
+    this.passengers.clear();
+    this.boardingRider = null;
+    this.rewards.hideBubble();
+    this.showRiders();
+  }
+
+  private showRiders(): void {
+    this.rewards.setRiders(this.passengers.riders);
+    this.hud.layoutChanged = true;
+  }
+
+  /**
+   * The door button shows at a station: the traveller waiting there may want
+   * to ride to another world. A bubble with that world pops up over them.
+   */
+  private offerRide(pieceId: number): void {
+    if (this.offeredAt === pieceId) return;
+    this.offeredAt = pieceId;
+    const v = this.stationView(pieceId);
+    const look = v?.travellerLook;
+    if (!v || !look || !v.travellerOutside || this.session.state !== 'playing') return;
+    const have = this.save.stickers;
+    const rider = this.passengers.board(v.piece.spec.world, look, ENABLED_WORLDS, (w) => pageFull(w, have));
+    if (!rider) return;
+    this.boardingRider = rider;
+    this.rewards.showBubble(rider.dest);
+    this.audio.bubble();
+  }
+
+  /** The traveller with the bubble walks into the train: the bubble flies up to their badge. */
+  private updateBoarding(): void {
+    const r = this.boardingRider;
+    if (!r) return;
+    const v = this.sim.stop ? this.stationView(this.sim.stop.pieceId) : undefined;
+    const who = v?.travellerOutside;
+    if (!v || v.travellerIn || !who) {
+      this.riderIn();
+      return;
+    }
+    const head = who.getWorldPosition(tmpV);
+    head.y += BUBBLE_UP;
+    const p = this.toScreen(head);
+    this.rewards.placeBubble(p.x, p.y, p.on);
+  }
+
+  private riderIn(): void {
+    const r = this.boardingRider;
+    this.boardingRider = null;
+    if (!r) return;
+    this.showRiders();
+    const badge = this.rewards.badge(r.id);
+    badge?.classList.add('waiting');
+    this.rewards.flyBubble(badge, () => badge?.classList.remove('waiting'));
+  }
+
+  /** A point in the scene on screen (CSS pixels), and whether it is in front of the camera and on screen. */
+  private toScreen(p: Vector3): { x: number; y: number; on: boolean } {
+    this.camera.updateMatrixWorld();
+    const v = p.clone().project(this.camera);
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    return {
+      x: rect.left + ((v.x + 1) / 2) * rect.width,
+      y: rect.top + ((1 - v.y) / 2) * rect.height,
+      on: v.z < 1 && Math.abs(v.x) < 1.05 && Math.abs(v.y) < 1.05,
+    };
+  }
+
+  /** The doorway the camera shows at a station (the first of those it frames). */
+  private mainDoor(doors: Vector3[]): number {
+    const focus = this.doorFocus(this.sim.s);
+    const s = focus ? focusDoors(focus, this.rig.screen.aspect)[0] : undefined;
+    const mid = this.route.pointAt(s ?? this.sim.s - this.train.length / 2);
+    let best = 0;
+    for (let i = 1; i < doors.length; i++)
+      if (doors[i]!.distanceToSquared(mid) < doors[best]!.distanceToSquared(mid)) best = i;
+    return best;
+  }
+
+  /**
+   * A traveller got off in their world and waves from the platform: "Thank
+   * you!", and a sticker of that world flies from their hand into the album.
+   */
+  private thanks(r: Rider, at: Vector3): void {
+    this.say('passenger', 'thanks', { polite: true });
+    const id = stickerFor(r.dest, this.save.stickers, this.rewardRng);
+    const p = this.toScreen(at.clone().setY(at.y + HAND_UP));
+    const from = p.on ? p : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+    this.audio.bubble();
+    this.rewards.flySticker(from.x, from.y, STICKER_ART[id], this.album.button, () => this.stickerLanded(id));
+  }
+
+  /** A sticker reached the album: in it goes, and a full page unlocks its train. */
+  private stickerLanded(id: StickerId): void {
+    const res = this.save.addSticker(id);
+    this.stickersGiven++;
+    if (!this.album.isOpen) this.album.show(stickerWorld(id));
+    this.album.bump();
+    this.album.refresh();
+    this.audio.sticker();
+    this.say('sticker', id, { polite: true });
+    if (res.unlocked) {
+      this.unlockQueue.push(res.unlocked);
+      this.nextCelebration();
+    }
+  }
+
+  /** A new train in the depot: rays, confetti, its horn and its name, then it drives into the depot. */
+  private nextCelebration(): void {
+    if (this.celebrating) return;
+    const id = this.unlockQueue.shift();
+    if (!id) return;
+    this.celebrating = true;
+    this.celebrations++;
+    this.picker.refresh();
+    this.audio.fanfare();
+    this.say('train', id, { delay: 1.6, polite: true });
+    this.rewards.celebrate(iconFor(trainSet(id)), this.picker.target, () => {
+      this.celebrating = false;
+      this.picker.refresh();
+      this.nextCelebration();
+    });
+  }
+
   // ---------- events ----------
 
   private onCommit(take: Piece, from: WorldId, branch: Branch): void {
     this.views.get(take.spec.id)?.setHighlight('none');
+    // Travellers heading for this world glow: they get off at its next station.
+    this.rewards.arriving(take.spec.kind === 'depot' ? null : take.spec.world);
+    // The album opens at the page of the world the train is in.
+    if (!this.album.isOpen) this.album.show(take.spec.world);
     this.spark(true, 0);
     if (branch === 'turn' && take.spec.world !== from) {
       this.transition.enter(take.spec.world, take.s0, this.sim.s);
@@ -959,7 +1223,21 @@ export class Game {
       case 'arrive': {
         // Standing at the platform: the camera turns to the doors (see doorFocus), the
         // chime plays, then the parent's recorded announcement for this world if there is one.
-        this.doorSide = this.stationView(e.stop.pieceId)?.station?.side ?? 1;
+        const sv = this.stationView(e.stop.pieceId);
+        this.doorSide = sv?.station?.side ?? 1;
+        // The traveller waiting there steps over beside the door the camera turns to.
+        if (sv?.station) {
+          const { doors, inside } = this.train.doorways(sv.station.side, PLATFORM_Y);
+          const k = this.mainDoor(doors);
+          if (doors[k]) {
+            const out = inside[k]!.clone().setY(0).normalize().negate();
+            sv.travellerTo(
+              doors[k]!.clone()
+                .addScaledVector(out, TRAVELLER_OUT)
+                .add(new Vector3(-out.z, 0, out.x).multiplyScalar(TRAVELLER_ASIDE)),
+            );
+          }
+        }
         const gong = this.audio.gong();
         const clip = this.clips.get(e.stop.pieceId);
         const len = clip ? this.audio.playBuffer(clip, gong - 0.3) : 0;
@@ -973,6 +1251,7 @@ export class Game {
       case 'awaitOpen':
         this.hud.showDoor('open');
         this.say('station', 'openDoors', { polite: true });
+        this.offerRide(e.stop.pieceId);
         break;
       case 'remind':
         this.say('station', e.prompt === 'open' ? 'openDoors' : 'closeDoors', { polite: true });
@@ -986,7 +1265,15 @@ export class Game {
         const v = this.stationView(e.stop.pieceId);
         if (v?.station) {
           const { doors, inside } = this.train.doorways(v.station.side, PLATFORM_Y);
-          v.board(doors, inside);
+          // Travellers who wanted to come here get off first, through the door the camera shows.
+          const off = this.passengers.alight(v.piece.spec.world);
+          if (off.length) this.showRiders();
+          v.board(
+            doors,
+            inside,
+            off.map((r) => ({ look: r.look, onWave: (at: Vector3) => this.thanks(r, at) })),
+            this.mainDoor(doors),
+          );
         }
         break;
       }
@@ -1000,6 +1287,8 @@ export class Game {
         this.say('station', 'doorsClosing');
         break;
       case 'depart':
+        // A traveller who had not quite got on by now rides along all the same.
+        if (this.boardingRider) this.riderIn();
         this.steamHiss(1.8);
         this.say('control', 'go', { polite: true });
         break;
@@ -1219,6 +1508,7 @@ export class Game {
     });
     if (this.lookBack) this.aimBack(sFront);
     this.trackCamera(front, dt);
+    this.updateBoarding();
     this.sky.update(env, this.camera.position, front, dt);
     this.weather.update(env, this.camera.position, front, this.route.headingAt(sFront), dt);
     this.updateOncoming(dt, sFront, dim < 1 ? 0 : env.night, fog.far);
@@ -1506,8 +1796,12 @@ export class Game {
     }
     if (!show || !c?.turn || !sides) {
       this.hud.showJunction(null);
+      this.junctionShown = false;
       return false;
     }
+    // The travellers hop when the junction's buttons come, to remind the child where they want to go.
+    if (!this.junctionShown && this.passengers.riders.length) this.rewards.remind();
+    this.junctionShown = true;
     const make = (b: Branch): JunctionChoice => ({
       world: b === 'turn' ? c.turn!.spec.world : c.straight.spec.world,
       arrow: this.arrowOf(b),
@@ -1707,6 +2001,21 @@ export class Game {
       bellsPlayed: this.audio.bellsPlayed,
       crossingShots: this.crossingShots,
       cars: this.fleet.count,
+      riders: this.passengers.riders.map((r) => ({ id: r.id, dest: r.dest })),
+      bubble: this.rewards.bubbleShown && this.boardingRider ? this.boardingRider.dest : null,
+      stickers: [...this.save.data.stickers],
+      trainsUnlocked: [...this.save.data.trains],
+      newTrains: [...this.save.data.newTrains],
+      albumOpen: this.album.isOpen,
+      albumPage: this.album.shownPage,
+      depotOpen: this.picker.isOpen,
+      stickersGiven: this.stickersGiven,
+      celebrations: this.celebrations,
+      features: { ...this.save.data.settings.features },
+      stationAhead: (() => {
+        const stop = this.route.nextStop(this.sim.s - this.train.length / 2);
+        return stop?.kind === 'station' ? stop.s + this.train.length / 2 - this.sim.s : null;
+      })(),
     });
     (window as unknown as { __metro: unknown }).__metro = {
       get state() {
@@ -1720,6 +2029,24 @@ export class Game {
         this.session.elapsed = this.session.limitMinutes * 60 - 0.1;
       },
       camera: (m: CamMode) => this.onCamera(m),
+      /** Put stickers straight into the album (setting up a test), without a traveller. */
+      addStickers: (ids: string[]) => {
+        for (const id of ids) if (isStickerId(id)) this.save.addSticker(id);
+        this.album.refresh();
+        this.picker.refresh();
+      },
+      /** A traveller boards right away with this destination (default: the world behind the next junction's branch). */
+      rideTo: (world?: WorldId) => {
+        const dest = world ?? this.route.candidates?.turn?.spec.world;
+        if (!dest) return null;
+        const from = ENABLED_WORLDS.find((w) => w !== dest)!;
+        const r = this.passengers.board(from, travellerLook(this.rewardRng), [dest]);
+        this.showRiders();
+        return r ? r.dest : null;
+      },
+      /** The world behind the upcoming junction's branch. */
+      turnWorld: () => this.route.candidates?.turn?.spec.world ?? null,
+      setFeature: (key: keyof Features, on: boolean) => this.setFeature(key, on),
       /** Let the next train coming the other way come soon (it still appears only out of sight). */
       oncomingSoon: (seconds = 0.5) => {
         this.traffic.due = Math.min(this.traffic.due, seconds);

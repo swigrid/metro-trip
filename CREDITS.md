@@ -5,7 +5,8 @@ Všetky 3D modely, ikony, piktogramy a zvuky v hre sú vlastné:
 - **3D modely** (vlaky, zberače, trolejové vedenie, mosty, tunely, zvieratá, domy, rastliny) sú
   generované kódom v `src/render` z jednoduchých geometrických tvarov. Nepoužívajú sa žiadne
   externé modely ani textúry.
-- **Piktogramy a ikona aplikácie** sú ručne písané SVG v `src/ui/icons.ts` a `scripts/icon.svg`.
+- **Piktogramy a ikona aplikácie** sú ručne písané SVG v `src/ui/icons.ts` a `scripts/icon.svg`, nálepky
+  albumu v `src/ui/stickers.ts`.
 - **Zvuky** sa syntetizujú za behu cez Web Audio API (`src/audio/audio.ts`). Jediné zvukové súbory sú
   anglické slová (nižšie). Hlásenia staníc si môže nahrať rodič, ukladajú sa len v zariadení.
 - **Anglické slová** (`src/audio/voice/*.mp3`) sme vygenerovali sami offline modelom
@@ -14,6 +15,8 @@ Všetky 3D modely, ikony, piktogramy a zvuky v hre sú vlastné:
   zvuku nijako neobmedzuje. Model sa do hry nebalí, je len v nástrojoch na generovanie.
 - Súpravy metra sú vlastný dizajn. Farby (zelená, žltá, červená) sú inšpirované linkami pražského
   metra, bez log a bez kópie skutočných vozidiel.
+- Zvláštne súpravy z albumu (stará električka, snežný pluh, nočný vlak, dúhový vlak a štyri parné vlaky) sú
+  vlastný dizajn z jednoduchých tvarov, bez kópie skutočných vozidiel.
 - Parné vlaky (rušne, tendre a vozne) sú vlastný hračkársky dizajn z jednoduchých tvarov, bez kópie
   skutočných rušňov či postavičiek. Ich dym a para sú obláčiky generované kódom.
 - Klaksóny metra, parné píšťaly a čuchtanie parných vlakov sú tiež syntetizované cez Web Audio API,

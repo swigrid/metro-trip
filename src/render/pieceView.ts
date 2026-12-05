@@ -7,7 +7,8 @@ import { decorate, riverDucks, type DecorCtx } from './decor';
 import { GeoBuilder } from './kit';
 import { MAT, shade } from './materials';
 import { boundsOf } from './recycler';
-import { Crowd } from './crowd';
+import { Crowd, type Alighting } from './crowd';
+import { travellerLook, type TravellerLook } from '../core/passengers';
 import type { Fx } from './fx';
 import {
   buildDepot,
@@ -468,7 +469,18 @@ export class PieceView {
         }
         const h = piece.path.headingAt(info.centre);
         const face = Math.atan2(info.side * Math.cos(h), info.side * Math.sin(h));
-        this.crowd = new Crowd(this.group, deps.taps, this.owned, rng, info.waiting, info.exit, face);
+        const look = travellerLook(new Rng((piece.spec.seed ^ 0x7a1e5) >>> 0));
+        this.crowd = new Crowd(
+          this.group,
+          deps.taps,
+          this.owned,
+          rng,
+          info.waiting,
+          info.exit,
+          face,
+          look,
+          info.travellerAt,
+        );
       }
     }
     if (piece.depotS !== undefined) buildDepot(piece, b, glow);
@@ -528,9 +540,28 @@ export class PieceView {
     return distanceToFutureBranch(piece, x, z) >= own;
   }
 
-  /** Doors open at this station: passengers get off and on. */
-  board(doors: Vector3[], inside: Vector3[]): void {
-    this.crowd?.board(doors, inside);
+  /** Doors open at this station: travellers who arrived and other passengers get off, others get on. */
+  board(doors: Vector3[], inside: Vector3[], alighting: readonly Alighting[] = [], mainDoor = 0): void {
+    this.crowd?.board(doors, inside, alighting, mainDoor);
+  }
+
+  /** The traveller waiting on this platform (null at other pieces). */
+  get travellerLook(): TravellerLook | null {
+    return this.crowd?.travellerLook ?? null;
+  }
+
+  /** The traveller while still on the platform (for the bubble over them). */
+  get travellerOutside(): Object3D | null {
+    return this.crowd?.travellerOutside ?? null;
+  }
+
+  /** The train has stopped: the traveller steps over beside the door at `spot`. */
+  travellerTo(spot: Vector3): void {
+    this.crowd?.travellerTo(spot);
+  }
+
+  get travellerIn(): boolean {
+    return this.crowd?.travellerIn ?? false;
   }
 
   /** Nobody is still on the way in or out of the train (true for a station without people). */

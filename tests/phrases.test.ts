@@ -4,7 +4,7 @@ import { ALL_WORLDS } from '../src/core/types';
 import { ENABLED_WORLDS } from '../src/core/worlds';
 import { CAM_MODES } from '../src/render/cameraRig';
 import type { TapKind } from '../src/render/tappables';
-import { TRAIN_SETS } from '../src/render/trainSets';
+import { ALL_SETS, SPECIAL_SETS, TRAIN_SETS } from '../src/render/trainSets';
 
 /**
  * Every tappable thing (kept in step with TapKind by the type check below)
@@ -50,6 +50,12 @@ const allListed: [Missing] extends [never] ? true : Missing = true;
 const ENGLISH = /^[A-Z][A-Za-z' ]*[a-z]!?$/;
 
 describe('English phrasebook', () => {
+  it('names every special train and says thank you', () => {
+    for (const t of SPECIAL_SETS) expect(phrase('train', t.id), t.id).toMatch(ENGLISH);
+    expect(phrase('train', 'plough')).toBe('Snowplough');
+    expect(phrase('passenger', 'thanks')).toBe('Thank you!');
+  });
+
   it('names every train set, metro and steam, by its colour', () => {
     for (const t of TRAIN_SETS) {
       const p = phrase('train', t.id);
@@ -60,7 +66,7 @@ describe('English phrasebook', () => {
     }
     expect(phrase('train', 'green')).toBe('Green train');
     expect(phrase('train', 'steam-black')).toBe('Black steam train');
-    expect(Object.keys(PHRASEBOOK.train).sort()).toEqual(TRAIN_SETS.map((t) => t.id).sort());
+    expect(Object.keys(PHRASEBOOK.train).sort()).toEqual(ALL_SETS.map((t) => t.id).sort());
   });
 
   it('names every world, including all the enabled ones', () => {

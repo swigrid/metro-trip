@@ -12,7 +12,7 @@ import {
 import { SYSTEM_HEIGHT } from '../core/catenary';
 import { outward, PLATFORM_HALF, PLATFORM_SIDE, SECOND_LAT, TRACK_GAP } from '../core/doubleTrack';
 import { inRange, type Piece } from '../core/path';
-import type { Rng } from '../core/rng';
+import { Rng } from '../core/rng';
 import { ARM_STEP, HORIZON, roadArm } from '../core/roads';
 import type { GeoBuilder } from './kit';
 import { MAT, paintWater } from './materials';
@@ -412,6 +412,8 @@ export interface StationInfo {
   waiting: Vector3[];
   /** Where passengers leave the platform. */
   exit: Vector3;
+  /** Where the traveller waits: near the middle of the platform, by the doors the camera shows. */
+  travellerAt: Vector3;
 }
 
 /** Platform with a roof, benches, lamps and the world's pictogram sign. */
@@ -532,10 +534,15 @@ export function buildStation(
     const s = c + rng.range(-9, 9);
     waiting.push(at(piece, s, side * (PLATFORM_EDGE + rng.range(1.3, 2.8)), PLATFORM_Y));
   }
+  // The traveller has a generator of its own, so the rest of the station stays as it was.
+  const tr = new Rng((piece.spec.seed ^ 0x5eed7) >>> 0);
+  // Beside the roof's middle column, not behind it (the camera shows the doors from in front of it).
+  const travellerAt = at(piece, c + tr.sign() * tr.range(1.1, 2.0), side * (PLATFORM_EDGE + 1.5), PLATFORM_Y);
   return {
     side,
     centre: c,
-    waiting,
+    waiting: waiting.filter((p) => p.distanceTo(travellerAt) > 0.9),
+    travellerAt,
     exit: at(piece, s1 - 5.6, side * (PLATFORM_EDGE + PLATFORM_WIDTH / 2), PLATFORM_Y),
   };
 }

@@ -315,6 +315,9 @@ export class SteamTrain extends TrainBase {
     b.box(CAR_LENGTH - 0.3, mid - bottom, 2.4, s.coachLower, { y: (bottom + mid) / 2 });
     b.box(CAR_LENGTH - 0.3, top - mid, 2.4, s.coach, { y: (mid + top) / 2 });
     for (const z of [-1, 1]) b.box(CAR_LENGTH - 0.28, 0.06, 0.04, s.trim, { y: mid, z: z * 1.21 });
+    // The seaside train's band of colour above the windows, like a beach hut's.
+    if (s.coachBand !== undefined)
+      for (const z of [-1, 1]) b.box(CAR_LENGTH - 0.28, 0.2, 0.04, s.coachBand, { y: 2.78, z: z * 1.215 });
     // Clerestory roof.
     b.box(CAR_LENGTH - 0.1, 0.14, 2.6, s.coachRoof, { y: top + 0.07 });
     b.box(CAR_LENGTH - 1.2, 0.3, 1.2, s.coachRoof, { y: top + 0.29 });

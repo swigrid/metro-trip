@@ -1,3 +1,4 @@
+import { isStickerId, PAGE_TRAIN, pageFull, stickerWorld, trainPage, type StickerId } from './album';
 import { isWorldId, type WorldId } from './types';
 
 export const SAVE_KEY = 'metro-na-vylete:v1';
@@ -8,10 +9,25 @@ export const SAVE_KEY = 'metro-na-vylete:v1';
  * stayed in the save and silenced the recorded voice too. A save without this
  * version (also from 0.5.0 to 0.7.0, which kept such an "off") gets the words
  * back on once; from then on the parent's choice holds.
+ *
+ * Later additions (the album and the depot's special trains in 0.10.0, the
+ * parent's switches for new features) need no new version: whatever an older
+ * save lacks starts empty or at its default.
  */
 export const SAVE_VERSION = 2;
 export const PLAY_MINUTE_OPTIONS = [10, 15, 20, 30, 0] as const;
 export type Quality = 'auto' | 'high' | 'low';
+
+/**
+ * New parts of the game the parent can switch off (and on again) in the
+ * parent menu, so whatever does not catch on can go without a new version.
+ */
+export interface Features {
+  /** Travellers with a destination, who give stickers for the album. */
+  passengers: boolean;
+}
+
+export const DEFAULT_FEATURES: Features = { passengers: true };
 
 export interface Settings {
   /** Minutes of play before the metro goes to sleep; 0 = no limit. */
@@ -21,6 +37,7 @@ export interface Settings {
   quality: Quality;
   /** Say in English what the child picked. */
   voice: boolean;
+  features: Features;
 }
 
 export interface SaveData {
@@ -29,6 +46,12 @@ export interface SaveData {
   visited: WorldId[];
   trainId: string;
   settings: Settings;
+  /** Stickers in the album (each once). */
+  stickers: StickerId[];
+  /** Special trains unlocked in the depot by full album pages; they stay even if a page grows. */
+  trains: string[];
+  /** Unlocked trains the child has not seen in the depot yet (the depot button glows). */
+  newTrains: string[];
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -36,6 +59,7 @@ export const DEFAULT_SETTINGS: Settings = {
   volume: 0.8,
   quality: 'auto',
   voice: true,
+  features: { ...DEFAULT_FEATURES },
 };
 export const DEFAULT_TRAIN = 'green';
 
@@ -43,7 +67,10 @@ export const defaultSave = (startWorld: WorldId): SaveData => ({
   version: SAVE_VERSION,
   visited: [startWorld],
   trainId: DEFAULT_TRAIN,
-  settings: { ...DEFAULT_SETTINGS },
+  settings: { ...DEFAULT_SETTINGS, features: { ...DEFAULT_FEATURES } },
+  stickers: [],
+  trains: [],
+  newTrains: [],
 });
 
 /** Minimal storage interface so tests can use an in-memory map. */
@@ -56,7 +83,15 @@ export interface KeyValueStore {
 const num = (v: unknown, min: number, max: number, fallback: number): number =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
 
-/** Parse stored data defensively; anything broken falls back to defaults. */
+const SPECIAL_TRAINS: readonly string[] = Object.values(PAGE_TRAIN);
+
+const list = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+
+/**
+ * Parse stored data defensively; anything broken falls back to defaults.
+ * `trainIds` are the trains there from the start; a special train counts
+ * only once it is unlocked.
+ */
 export function parseSave(raw: string | null, startWorld: WorldId, trainIds: readonly string[]): SaveData {
   const base = defaultSave(startWorld);
   if (!raw) return base;
@@ -68,14 +103,27 @@ export function parseSave(raw: string | null, startWorld: WorldId, trainIds: rea
   }
   if (!data || typeof data !== 'object') return base;
   const d = data as Record<string, unknown>;
-  const visited = Array.isArray(d.visited) ? [...new Set(d.visited.filter(isWorldId))] : [];
+  const visited = [...new Set(list(d.visited).filter(isWorldId))];
   if (!visited.includes(startWorld)) visited.unshift(startWorld);
-  const trainId = typeof d.trainId === 'string' && trainIds.includes(d.trainId) ? d.trainId : base.trainId;
+  const stickers = [...new Set(list(d.stickers).filter(isStickerId))];
+  const trains = [
+    ...new Set(
+      list(d.trains).filter((t): t is string => typeof t === 'string' && SPECIAL_TRAINS.includes(t)),
+    ),
+  ];
+  const newTrains = [...new Set(list(d.newTrains).filter((t): t is string => trains.includes(t as string)))];
+  const owned = (id: unknown): id is string =>
+    typeof id === 'string' && (trainIds.includes(id) || trains.includes(id));
+  const trainId = owned(d.trainId) ? d.trainId : base.trainId;
   const s = (d.settings && typeof d.settings === 'object' ? d.settings : {}) as Record<string, unknown>;
   const minutes = (PLAY_MINUTE_OPTIONS as readonly number[]).includes(s.playMinutes as number)
     ? (s.playMinutes as number)
     : DEFAULT_SETTINGS.playMinutes;
   const quality: Quality = s.quality === 'high' || s.quality === 'low' ? s.quality : 'auto';
+  const f = (s.features && typeof s.features === 'object' ? s.features : {}) as Record<string, unknown>;
+  const features: Features = {
+    passengers: typeof f.passengers === 'boolean' ? f.passengers : DEFAULT_FEATURES.passengers,
+  };
   // An "off" from the days of the device's speech voice does not silence the recorded one.
   const current = typeof d.version === 'number' && d.version >= SAVE_VERSION;
   return {
@@ -87,7 +135,11 @@ export function parseSave(raw: string | null, startWorld: WorldId, trainIds: rea
       volume: num(s.volume, 0, 1, DEFAULT_SETTINGS.volume),
       quality,
       voice: current && typeof s.voice === 'boolean' ? s.voice : DEFAULT_SETTINGS.voice,
+      features,
     },
+    stickers,
+    trains,
+    newTrains,
   };
 }
 
@@ -97,6 +149,14 @@ function readSafely(store: KeyValueStore | null): string | null {
   } catch {
     return null;
   }
+}
+
+/** What a new sticker did: whether it was new, filled its page and unlocked a train. */
+export interface StickerResult {
+  fresh: boolean;
+  full: boolean;
+  /** The special train the full page unlocked just now. */
+  unlocked: string | null;
 }
 
 export class SaveStore {
@@ -129,9 +189,41 @@ export class SaveStore {
     return this.data.visited.includes(world);
   }
 
+  /** May the child ride this train (there from the start, or unlocked)? */
+  hasTrain(id: string): boolean {
+    return this.trainIds.includes(id) || this.data.trains.includes(id);
+  }
+
   setTrain(id: string): void {
-    if (!this.trainIds.includes(id)) return;
+    if (!this.hasTrain(id)) return;
     this.data.trainId = id;
+    this.persist();
+  }
+
+  get stickers(): ReadonlySet<string> {
+    return new Set(this.data.stickers);
+  }
+
+  /** Put a sticker in the album; a page that gets full unlocks its train. */
+  addSticker(id: StickerId): StickerResult {
+    const fresh = !this.data.stickers.includes(id);
+    if (fresh) this.data.stickers.push(id);
+    const world = stickerWorld(id);
+    const full = pageFull(world, this.stickers);
+    const train = PAGE_TRAIN[world];
+    const unlocked = full && !this.data.trains.includes(train) ? train : null;
+    if (unlocked) {
+      this.data.trains.push(unlocked);
+      this.data.newTrains.push(unlocked);
+    }
+    this.persist();
+    return { fresh, full, unlocked };
+  }
+
+  /** The child opened the depot: the new trains are no longer new. */
+  seenTrains(): void {
+    if (!this.data.newTrains.length) return;
+    this.data.newTrains = [];
     this.persist();
   }
 
@@ -144,9 +236,25 @@ export class SaveStore {
     this.persist();
   }
 
+  setFeature<K extends keyof Features>(key: K, on: Features[K]): void {
+    this.updateSettings({ features: { ...this.data.settings.features, [key]: on } });
+  }
+
   /** Forget discovered worlds (keeps settings and the chosen train). */
   clearDiscoveries(current: WorldId): void {
     this.data.visited = [...new Set([this.startWorld, current])];
     this.persist();
+  }
+
+  /**
+   * Start over: no stickers, no special trains and only the worlds of now.
+   * Settings stay; a special train in use goes back to the first one.
+   */
+  resetProgress(current: WorldId): void {
+    this.data.stickers = [];
+    this.data.trains = [];
+    this.data.newTrains = [];
+    if (trainPage(this.data.trainId)) this.data.trainId = DEFAULT_TRAIN;
+    this.clearDiscoveries(current);
   }
 }

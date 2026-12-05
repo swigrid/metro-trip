@@ -395,6 +395,40 @@ export class AudioEngine {
     [523, 659, 784, 1047].forEach((f, i) => this.tone(f, i * 0.12, 0.4, 'triangle', 0.12));
   }
 
+  /** A bubble pops up over a traveller (and a sticker leaves a traveller's hand): a soft "blip". */
+  bubble(): void {
+    this.tone(880, 0, 0.09, 'sine', 0.08);
+    this.tone(1320, 0.07, 0.12, 'sine', 0.07);
+  }
+
+  /** A sticker lands in the album: a bright little "pop" with a sparkle. */
+  sticker(): void {
+    this.burst(0.04, 0.08, 1800, 'bandpass', 0, 2);
+    [1047, 1319, 1568].forEach((f, i) => this.tone(f, 0.03 + i * 0.06, 0.18, 'triangle', 0.06));
+  }
+
+  /** A traveller is happy about the junction the child picked: two quick rising notes. */
+  cheer(): void {
+    this.tone(659, 0, 0.12, 'triangle', 0.08);
+    this.tone(988, 0.1, 0.22, 'triangle', 0.08);
+  }
+
+  /** A full album page unlocked a train: a short fanfare. */
+  fanfare(): void {
+    const notes: [number, number, number][] = [
+      [523, 0, 0.18],
+      [659, 0.18, 0.18],
+      [784, 0.36, 0.18],
+      [1047, 0.54, 0.5],
+      [784, 0.98, 0.14],
+      [1047, 1.12, 0.7],
+    ];
+    for (const [f, at, len] of notes) {
+      this.tone(f, at, len, 'triangle', 0.11);
+      this.tone(f / 2, at, len, 'sine', 0.06);
+    }
+  }
+
   /** Station chime (our own three-note motif). */
   gong(): number {
     this.bell(659, 0, 1.4, 0.12);

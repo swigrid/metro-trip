@@ -166,6 +166,9 @@ export class Hud {
     add(this.cams);
     add(this.worldsEl);
     add(this.root.querySelector('.train-btn'));
+    add(this.root.querySelector('.album-btn'));
+    // Travellers riding along: their badges stay as long as they ride.
+    add(this.root.querySelector('.riders'));
     // The door button stays until it is tapped: the doors must never hide under it.
     if (!this.doorBtn.hidden) add(this.doorBtn);
     // Junction buttons show only for a few seconds: keep the view clear of them when possible.
@@ -238,6 +241,7 @@ export class Hud {
       const arrow =
         c.arrow === 'left' ? ICON.arrowLeft : c.arrow === 'right' ? ICON.arrowRight : ICON.arrowStraight;
       b.innerHTML = `${WORLD_ICON[c.world]}<span class="arrow">${arrow}</span>`;
+      b.dataset.world = c.world;
       b.classList.toggle('sel', c.selected);
       b.setAttribute('aria-pressed', String(c.selected));
       b.hidden = false;
