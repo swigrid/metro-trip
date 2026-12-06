@@ -114,24 +114,25 @@ describe('save data', () => {
   it('keeps the album, the unlocked trains and the parent switches across a restart', () => {
     const mem = memory();
     const a = new SaveStore(mem, 'meadow', TRAINS);
-    expect(a.addSticker('cow')).toEqual({ fresh: true, full: false, unlocked: null });
-    expect(a.addSticker('cow')).toEqual({ fresh: false, full: false, unlocked: null });
-    a.addSticker('sheep');
-    a.addSticker('duck');
-    expect(a.addSticker('windmill')).toEqual({ fresh: true, full: false, unlocked: null });
-    // The last sticker of the page unlocks its special train, once.
-    expect(a.addSticker('tractor')).toEqual({ fresh: true, full: true, unlocked: 'tram' });
-    expect(a.addSticker('tractor').unlocked).toBeNull();
+    expect(a.addSticker('cow')).toEqual({ fresh: true, full: false, unlocked: [] });
+    expect(a.addSticker('cow')).toEqual({ fresh: false, full: false, unlocked: [] });
+    // Two stickers: the first special train, that of the page the sticker went onto.
+    expect(a.addSticker('sheep')).toEqual({ fresh: true, full: false, unlocked: ['tram'] });
+    expect(a.addSticker('duck').unlocked).toEqual([]);
+    // Four: the second, of the page with most stickers still without its train (the first of equals).
+    expect(a.addSticker('windmill')).toEqual({ fresh: true, full: false, unlocked: ['plough'] });
+    // The page is full: its train is there already.
+    expect(a.addSticker('tractor')).toEqual({ fresh: true, full: true, unlocked: [] });
     expect(a.hasTrain('tram')).toBe(true);
-    expect(a.hasTrain('plough')).toBe(false);
-    a.setTrain('plough');
+    expect(a.hasTrain('steam-seaside')).toBe(false);
+    a.setTrain('steam-seaside');
     expect(a.data.trainId).toBe('green');
     a.setTrain('tram');
     a.setFeature('passengers', false);
     const b = new SaveStore(mem, 'meadow', TRAINS);
     expect(b.data.stickers.sort()).toEqual(['cow', 'duck', 'sheep', 'tractor', 'windmill']);
-    expect(b.data.trains).toEqual(['tram']);
-    expect(b.data.newTrains).toEqual(['tram']);
+    expect(b.data.trains).toEqual(['tram', 'plough']);
+    expect(b.data.newTrains).toEqual(['tram', 'plough']);
     expect(b.data.trainId).toBe('tram');
     expect(b.data.settings.features.passengers).toBe(false);
     b.seenTrains();

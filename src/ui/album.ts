@@ -2,7 +2,7 @@
  * The sticker album: a button in the top corner opens a book with a page for
  * every world. Stickers the child has are in colour, the others are dark
  * silhouettes; a tap on a sticker says its English word. At the foot of each
- * page waits the special train that the full page unlocks in the depot.
+ * page waits its special train (stickers unlock it, see save.ts TRAIN_AT).
  * Pictograms only. The ride goes on behind the open album.
  */
 import { STICKERS, type StickerId } from '../core/album';

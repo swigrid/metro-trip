@@ -3,12 +3,12 @@
  * single letter: the bubble with a destination over a traveller waiting on a
  * platform, the badges of travellers riding along (top of the screen), the
  * sticker that flies from a traveller to the album, and the celebration when
- * a full page unlocks a train.
+ * stickers unlock a train.
  */
 import type { FriendKind } from '../core/lure';
 import type { TravellerLook } from '../core/passengers';
 import type { WorldId } from '../core/types';
-import { personIcon, WORLD_ICON } from './icons';
+import { ICON, personIcon, WORLD_ICON } from './icons';
 import { STICKER_ART } from './stickers';
 import { ITEM_ART } from './workshop';
 
@@ -82,11 +82,17 @@ export class RewardsUi {
   /** The seek-and-find: a thought cloud at the top with what is coming along the line. */
   private readonly seek: HTMLDivElement;
   private readonly layer: HTMLDivElement;
+  /** On the thing to find, while it is in sight: a pulsing ring, and after a while a tapping finger. */
+  private readonly mark: HTMLDivElement;
+  /** A tap on the cloud: an arrow from it shows which way to look. */
+  private readonly arrow: HTMLDivElement;
 
   constructor(
     parent: HTMLElement,
     /** The child tapped a rider's badge: say where they want to go. */
     private readonly onBadge: (dest: WorldId) => void,
+    /** The child tapped the seek-and-find's cloud (it is only a hint): say what to find, show where. */
+    private readonly onSeek: () => void = () => undefined,
   ) {
     this.riders = el('div', 'riders', parent);
     this.riders.setAttribute('role', 'group');
@@ -96,13 +102,30 @@ export class RewardsUi {
     this.bubble.hidden = true;
     this.seek = el('div', 'seek', parent);
     this.seek.hidden = true;
-    this.seek.setAttribute('role', 'img');
+    this.seek.setAttribute('role', 'button');
     this.seek.setAttribute('aria-label', 'Hľadaj');
+    this.seek.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      restart(this.seek, 'asked');
+      this.onSeek();
+    });
+    this.mark = el('div', 'seek-mark', parent);
+    this.mark.hidden = true;
+    this.mark.innerHTML = `<span class="hand">${ICON.hand}</span>`;
+    this.arrow = el('div', 'seek-arrow', parent);
+    this.arrow.hidden = true;
+    this.arrow.innerHTML = ICON.arrowStraight;
   }
 
-  /** Something is coming along the line: its picture in a thought cloud at the top. */
+  /**
+   * Something is coming along the line: its picture in a thought cloud at the
+   * top, with a magnifying glass, so it reads "look for this" (not a button).
+   */
   showSeek(art: string): void {
-    this.seek.innerHTML = `<span class="dots"><i></i><i></i></span><span class="cloud">${art}</span>`;
+    this.seek.innerHTML =
+      `<span class="dots"><i></i><i></i></span><span class="cloud">${art}</span>` +
+      `<span class="find">${ICON.magnifier}</span>`;
     this.seek.className = 'seek';
     this.seek.hidden = false;
     restart(this.seek, 'appear');
@@ -113,8 +136,55 @@ export class RewardsUi {
     this.seek.classList.toggle('look', on);
   }
 
+  /**
+   * The ring on the thing to find (screen point, CSS pixels): shown while it
+   * is in sight and not found; `hand` adds a finger tapping it.
+   */
+  markSeek(x: number, y: number, shown: boolean, hand: boolean): void {
+    this.mark.hidden = !shown;
+    if (!shown) return;
+    this.mark.classList.toggle('hint', hand);
+    this.mark.style.transform = `translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+  }
+
+  get seekMarked(): boolean {
+    return !this.mark.hidden;
+  }
+
+  get seekHand(): boolean {
+    return !this.mark.hidden && this.mark.classList.contains('hint');
+  }
+
+  /**
+   * Show which way to look: an arrow glides from the cloud towards the point
+   * (x, y) on screen (or towards the edge of the screen, the way it will come).
+   */
+  pointSeek(x: number, y: number): void {
+    const c = centre(this.seek);
+    const dx = x - c.x;
+    const dy = y - c.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const angle = Math.atan2(dy, dx) + Math.PI / 2;
+    this.arrow.style.left = `${c.x}px`;
+    this.arrow.style.top = `${c.y}px`;
+    this.arrow.style.setProperty('--a', `${angle}rad`);
+    this.arrow.style.setProperty('--d', `${Math.max(60, len - 50).toFixed(0)}px`);
+    this.arrow.hidden = false;
+    restart(this.arrow, 'go');
+    clearTimeout(this.arrowTimer);
+    this.arrowTimer = setTimeout(() => (this.arrow.hidden = true), 2600);
+  }
+
+  private arrowTimer: ReturnType<typeof setTimeout> | undefined;
+
+  get seekPointing(): boolean {
+    return !this.arrow.hidden;
+  }
+
   /** Found (it pops) or gone by (it fades away). */
   hideSeek(found: boolean): void {
+    this.mark.hidden = true;
+    this.arrow.hidden = true;
     if (this.seek.hidden) return;
     this.seek.classList.add(found ? 'found' : 'gone');
     setTimeout(
@@ -206,11 +276,36 @@ export class RewardsUi {
     return !this.bubble.hidden && !this.bubble.classList.contains('flying');
   }
 
-  /** Put the bubble at a point on screen (CSS pixels; its tail points there), or hide it off screen. */
+  /**
+   * Put the bubble at a point on screen (CSS pixels; its tail points there),
+   * or hide it off screen. It never covers the buttons and pictures at the
+   * top (the worlds, the album, the depot, the badges, the seek cloud): when
+   * the traveller stands high in the picture, the bubble floats just below them.
+   */
   placeBubble(x: number, y: number, onScreen: boolean): void {
     if (this.bubble.classList.contains('flying')) return;
     this.bubble.style.visibility = onScreen ? 'visible' : 'hidden';
-    place(this.bubble, x, y);
+    place(this.bubble, x, this.belowTop(x, y));
+  }
+
+  /** The lowest of `y` and where the bubble's top clears every top element above it. */
+  private belowTop(x: number, y: number): number {
+    const b = this.bubble.offsetWidth || 90;
+    // The bubble (and the gap at its corner) from its tail point at (x, y).
+    const left = x - b / 2;
+    const right = x + b * 0.82;
+    const up = b * 1.42;
+    let top = y - up;
+    for (let pass = 0; pass < 2; pass++)
+      for (const sel of ['.worlds', '.album-btn', '.train-btn', '.riders', '.seek']) {
+        const e = document.querySelector<HTMLElement>(sel);
+        if (!e || e.hidden || !e.childElementCount) continue;
+        const r = e.getBoundingClientRect();
+        if (!r.width || right < r.left || left > r.right) continue;
+        // (A badge's bubble sticks out above and right of it.)
+        if (top < r.bottom + 8) top = r.bottom + 8;
+      }
+    return top + up;
   }
 
   /** The traveller got on: the bubble flies up to their new badge. */

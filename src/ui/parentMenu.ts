@@ -58,7 +58,7 @@ const FEATURES: [keyof Features, string, string][] = [
   [
     'passengers',
     'Cestujúci a nálepky',
-    'Na stanici nastúpi cestujúci s bublinou sveta, kam chce ísť. Keď dieťa na výhybke vyberie jeho svet, na najbližšej stanici tam vystúpi, zamáva a dá nálepku do albumu. Plná strana albumu odomkne v depe novú súpravu.',
+    'Na stanici nastúpi cestujúci s bublinou sveta, kam chce ísť. Keď dieťa na výhybke vyberie jeho svet, na najbližšej stanici tam vystúpi, zamáva a dá nálepku do albumu. Nálepky odomykajú v depe nové súpravy: prvú už po 2 nálepkách (pár minút hrania), druhú po 4, potom vždy po 3; plná strana odomkne svoju súpravu.',
   ],
   [
     'seek',
