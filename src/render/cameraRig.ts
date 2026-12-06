@@ -37,6 +37,18 @@ export interface RigInput {
    * cars and the train arriving.
    */
   crossing?: CrossingFocus | null;
+  /**
+   * Something to spot and tap has come along the line (the seek-and-find).
+   * While set, every view hands over to a shot from above the far side of
+   * the train that has the train and the thing in it, and glides back after.
+   */
+  seek?: SeekFocus | null;
+}
+
+/** The seek-and-find thing for the camera: where it is and how big. */
+export interface SeekFocus {
+  at: Vector3;
+  radius: number;
 }
 
 /** The train's doorways at a station, for the close-up of the doors. */
@@ -67,7 +79,7 @@ export function focusDoors(d: DoorFocus, aspect: number): number[] {
  * Every camera view: the four the child picks, the close-up of the doors at a
  * station and the view of a level crossing the train rides over.
  */
-export type ShotMode = CamMode | 'doors' | 'crossing';
+export type ShotMode = CamMode | 'doors' | 'crossing' | 'seek';
 
 /** Field-of-view limits and how far each view may back away to fit everything. */
 const LIMITS: Record<ShotMode, { fov: number; maxFov: number; maxHFov: number; dolly: number }> = {
@@ -79,7 +91,15 @@ const LIMITS: Record<ShotMode, { fov: number; maxFov: number; maxHFov: number; d
   doors: { fov: 50, maxFov: 78, maxHFov: 100, dolly: 4 },
   // ...and from the crossing camera's spot and the line it backs off along.
   crossing: { fov: 46, maxFov: 64, maxHFov: 96, dolly: CROSSING_CAM.maxDolly },
+  // High above the far side of the train: room to back away until the thing is in the picture.
+  seek: { fov: 54, maxFov: 70, maxHFov: 100, dolly: 90 },
 };
+/**
+ * The seek shot: from the side of the line away from the thing, `SEEK_CAM.out`
+ * metres out and `SEEK_CAM.up` high, a little behind the middle of the train,
+ * looking past the train at the thing (metres).
+ */
+export const SEEK_CAM = { out: 13, up: 12, back: 6 };
 /** Top of a crossing's signal (the bell on its post) above the road (metres). */
 const SIGNAL_TOP = 4.5;
 /** How far back along the line the train comes into the crossing shot (metres). */
@@ -228,7 +248,7 @@ export class CameraRig {
   private picked = 0;
   private snap = true;
   /** Showing the doors at a station or a level crossing instead of the picked view. */
-  private special: 'doors' | 'crossing' | null = null;
+  private special: 'doors' | 'crossing' | 'seek' | null = null;
   /** Showing the tunnel version of the view. */
   private tunnel = false;
   /** Gliding to or from the doors (cab view follows the train exactly only once it is back). */
@@ -387,6 +407,34 @@ export class CameraRig {
         pt(-CROSSING_APPROACH, SECOND_LAT, 0);
         break;
       }
+      case 'seek': {
+        const t = inp.seek;
+        if (!t) return this.shot(this.mode, inp, screen);
+        const sMid = sFront - L / 2;
+        const mid = route.pointAt(sMid);
+        // The side of the line the thing is on (1 = right of travel); the camera goes to the other.
+        const side = Math.sign((t.at.x - mid.x) * rx + (t.at.z - mid.z) * rz) || 1;
+        route.pointAt(sMid - SEEK_CAM.back, eye);
+        const hd = route.headingAt(sMid - SEEK_CAM.back);
+        eye.x += Math.sin(hd) * side * SEEK_CAM.out;
+        eye.z -= Math.cos(hd) * side * SEEK_CAM.out;
+        eye.y += SEEK_CAM.up;
+        // Between the front of the train and the thing, low: both in the middle of the picture.
+        const nose = route.pointAt(sFront);
+        look.set((nose.x + t.at.x) / 2, nose.y + 1, (nose.z + t.at.z) / 2);
+        train(1.3, ROOF);
+        at(sFront + 6, 0, 0);
+        const r = t.radius;
+        for (const [dx, dy, dz] of [
+          [r, 0, 0],
+          [-r, 0, 0],
+          [0, 0, r],
+          [0, 0, -r],
+          [0, r, 0],
+        ] as const)
+          pts.push(new Vector3(t.at.x + dx, Math.max(0, t.at.y) + dy, t.at.z + dz));
+        break;
+      }
       case 'cab': {
         // Just ahead of the windscreen, at the driver's eye height.
         route.pointAt(sFront + 1.3, eye);
@@ -430,7 +478,7 @@ export class CameraRig {
   }
 
   update(dt: number, inp: RigInput): void {
-    const special = inp.doors ? 'doors' : inp.crossing ? 'crossing' : null;
+    const special = inp.doors ? 'doors' : inp.crossing ? 'crossing' : inp.seek ? 'seek' : null;
     const tunnelChanged = inp.inTunnel !== this.tunnel;
     this.tunnel = inp.inTunnel;
     // Turn to the doors after stopping, and back to the picked view when leaving;
@@ -438,7 +486,11 @@ export class CameraRig {
     // once it has passed. Into a tunnel and out of it the camera glides too (the side
     // view moves in behind the train before the portal), so it never swings round in a blink.
     if (special !== this.special) {
-      const fly = special === 'crossing' || this.special === 'crossing';
+      const fly =
+        special === 'crossing' ||
+        this.special === 'crossing' ||
+        special === 'seek' ||
+        this.special === 'seek';
       this.special = special;
       if (!this.snap) this.startGlide(fly ? 'fly' : 'step');
     } else if (tunnelChanged && !special && this.mode !== 'cab' && !this.snap) this.startGlide('paced');

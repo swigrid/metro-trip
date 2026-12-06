@@ -2,9 +2,10 @@ import { expect, test, type Page } from '@playwright/test';
 
 /*
  * Travellers, stickers, the album and the depot, tap by tap: a traveller gets
- * on with a bubble showing where they want to go, the child takes the junction
- * into that world, the traveller gets off there, waves and gives the last
- * sticker of the page, the page unlocks a special train, the child rides it.
+ * on with a bubble showing the place they want to go to ("To the sea!"), the
+ * child takes the junction with the same picture, the traveller gets off there,
+ * waves and gives a sticker: the second in the album, which brings the first
+ * special train (that of the sticker's page), and the child rides it.
  * Everything survives a reload, and the parent can switch the travellers off.
  */
 
@@ -59,6 +60,18 @@ const PAGE_TRAIN: Record<string, string> = {
   rainbow: 'rainbow',
 };
 
+/** What the voice says when a traveller gets on (see DEST in audio/phrases.ts). */
+const DEST_WORD: Record<string, string> = {
+  meadow: 'To the farm!',
+  mountains: 'To the mountains!',
+  sea: 'To the sea!',
+  city: 'To the city!',
+  desert: 'To the desert!',
+  jungle: 'To the jungle!',
+  harbor: 'To the harbour!',
+  rainbow: 'To the rainbow!',
+};
+
 const state = (page: Page) => page.evaluate(() => (window as unknown as Debug).__metro.state);
 const warp = (page: Page, m: number) => page.evaluate((d) => (window as unknown as Debug).__metro.warp(d), m);
 const said = (page: Page) =>
@@ -84,7 +97,7 @@ async function throughStation(page: Page): Promise<void> {
   await expect.poll(async () => (await state(page)).phase, { timeout: 15_000 }).toBe('none');
 }
 
-test('a traveller rides to their world and gives a sticker; a full page unlocks a train', async ({
+test('a traveller rides to their world and gives a sticker; two stickers unlock a train', async ({
   page,
 }) => {
   test.setTimeout(300_000);
@@ -122,11 +135,10 @@ test('a traveller rides to their world and gives a sticker; a full page unlocks 
   await expect(page.locator('.doorbtn[data-door="close"]')).toBeVisible({ timeout: 40_000 });
   await page.locator('.doorbtn[data-door="close"]').tap({ force: true });
 
-  // The page is full but for one traveller's sticker: the traveller brings it.
-  await page.evaluate(
-    (ids) => (window as unknown as Debug).__metro.addStickers(ids),
-    [...PAGES[dest]!.slice(0, 3), PAGES[dest]![4]!],
-  );
+  // The voice says where they go, simply.
+  await expect.poll(() => said(page), { timeout: 15_000 }).toContain(DEST_WORD[dest]);
+  // One sticker in the album already (that page's seek-and-find one): the traveller brings the second.
+  await page.evaluate((ids) => (window as unknown as Debug).__metro.addStickers(ids), [PAGES[dest]![4]!]);
 
   // Ride on until a junction leads into the traveller's world, and take it.
   let taken = false;
@@ -139,6 +151,9 @@ test('a traveller rides to their world and gives a sticker; a full page unlocks 
     if (st.junctionVisible) {
       const button = page.locator(`.junction[data-world="${dest}"]:not([hidden])`);
       if (await button.count()) {
+        // The same picture as in the traveller's badge.
+        const want = await page.locator(`.rider[data-dest="${dest}"] .want`).innerHTML();
+        expect(await button.locator('> svg').evaluate((e) => e.outerHTML)).toBe(want);
         await button.tap({ force: true });
         // The traveller is happy about it.
         await expect(page.locator(`.rider[data-dest="${dest}"].cheer`)).toBeVisible();
@@ -169,10 +184,11 @@ test('a traveller rides to their world and gives a sticker; a full page unlocks 
   st = await state(page);
   // (Somebody else waiting there may get on in their place.)
   expect(st.riders.map((r) => r.id)).not.toContain(1);
-  expect([...st.stickers].sort()).toEqual([...PAGES[dest]!].sort());
+  expect(st.stickers).toHaveLength(2);
+  expect(st.stickers).toContain(PAGES[dest]![4]!);
   await expect.poll(() => said(page), { timeout: 10_000 }).toContain('Thank you!');
 
-  // The page is full: a celebration, and the special train waits new in the depot.
+  // Two stickers: a celebration, and the special train of the sticker's page waits new in the depot.
   const special = PAGE_TRAIN[dest]!;
   await expect(page.locator('.celebrate')).toBeVisible();
   st = await state(page);
@@ -182,11 +198,11 @@ test('a traveller rides to their world and gives a sticker; a full page unlocks 
   await expect(page.locator('.doorbtn[data-door="close"]')).toBeVisible({ timeout: 40_000 });
   await page.locator('.doorbtn[data-door="close"]').tap({ force: true });
 
-  // The album: the traveller's page is full, a tap on a sticker says its word.
+  // The album: two stickers on the traveller's page, and its train unlocked.
   await page.locator('.album-btn').tap();
   await expect(page.locator('.album')).toBeVisible();
   await page.locator(`.album-tab[data-world="${dest}"]`).tap();
-  await expect(page.locator('.album-slot.has')).toHaveCount(5);
+  await expect(page.locator('.album-slot.has')).toHaveCount(2);
   await expect(page.locator('.album-train:not(.locked)')).toBeVisible();
   await page.locator('.album-tab[data-world="rainbow"]').tap();
   await expect(page.locator('.album-slot.empty')).toHaveCount(5);
@@ -205,7 +221,7 @@ test('a traveller rides to their world and gives a sticker; a full page unlocks 
   await page.reload();
   await page.waitForFunction(() => (window as unknown as Debug).__metro?.state !== undefined);
   st = await state(page);
-  expect([...st.stickers].sort()).toEqual([...PAGES[dest]!].sort());
+  expect(st.stickers).toHaveLength(2);
   expect(st).toMatchObject({ trainsUnlocked: [special], newTrains: [], train: special });
   expect(errors).toEqual([]);
 });

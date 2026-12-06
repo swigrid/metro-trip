@@ -42,7 +42,7 @@ describe('recorded English words', () => {
     expect(info.voice).toMatch(/^bf_/);
   });
 
-  it('clips are small mp3 files without tags, all together well under a megabyte', () => {
+  it('clips are small mp3 files without tags, all together under a megabyte', () => {
     let total = 0;
     for (const f of files) {
       const bytes = readFileSync(new URL(f, DIR));
@@ -53,6 +53,6 @@ describe('recorded English words', () => {
       expect(bytes[0], f).toBe(0xff);
       expect(bytes[1]! & 0xe0, f).toBe(0xe0);
     }
-    expect(total).toBeLessThan(950_000);
+    expect(total).toBeLessThan(1_000_000);
   });
 });

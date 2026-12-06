@@ -1,7 +1,7 @@
 {
   "name": "metro-na-vylete",
   "private": true,
-  "version": "0.15.0",
+  "version": "0.16.0",
   "type": "module",
   "description": "Kids' 3D game: an electric metro rides on its own through worlds, junctions and overhead lines.",
   "engines": {

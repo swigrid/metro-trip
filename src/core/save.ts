@@ -1,4 +1,12 @@
-import { isStickerId, PAGE_TRAIN, pageFull, stickerWorld, trainPage, type StickerId } from './album';
+import {
+  isStickerId,
+  PAGE_TRAIN,
+  pageFull,
+  STICKERS,
+  stickerWorld,
+  trainPage,
+  type StickerId,
+} from './album';
 import { ALL_WORLDS, isWorldId, type WorldId } from './types';
 import { parsePaint, parseStation, type MyStation, type TrainPaint } from './workshop';
 import { storagePrefix } from './edition';
@@ -238,12 +246,22 @@ function readSafely(store: KeyValueStore | null, key: string): string | null {
   }
 }
 
-/** What a new sticker did: whether it was new, filled its page and unlocked a train. */
+/**
+ * Special trains come with the stickers, quickly at first: the first after two
+ * stickers in the album (a few minutes of play), the second after four, then
+ * one every three more. A full page still unlocks its own train too.
+ */
+export const TRAIN_AT: readonly number[] = [2, 4, 7, 10, 13, 16, 19, 22];
+
+/** How many special trains `stickers` stickers in the album have earned. */
+export const trainsDue = (stickers: number): number => TRAIN_AT.filter((n) => stickers >= n).length;
+
+/** What a new sticker did: whether it was new, filled its page and unlocked trains. */
 export interface StickerResult {
   fresh: boolean;
   full: boolean;
-  /** The special train the full page unlocked just now. */
-  unlocked: string | null;
+  /** The special trains it unlocked just now (in the order they come into the depot). */
+  unlocked: string[];
 }
 
 export class SaveStore {
@@ -298,14 +316,37 @@ export class SaveStore {
     if (fresh) this.data.stickers.push(id);
     const world = stickerWorld(id);
     const full = pageFull(world, this.stickers);
-    const train = PAGE_TRAIN[world];
-    const unlocked = full && !this.data.trains.includes(train) ? train : null;
-    if (unlocked) {
-      this.data.trains.push(unlocked);
-      this.data.newTrains.push(unlocked);
+    const unlocked: string[] = [];
+    const unlock = (train: string) => {
+      if (this.data.trains.includes(train)) return;
+      this.data.trains.push(train);
+      this.data.newTrains.push(train);
+      unlocked.push(train);
+    };
+    if (full) unlock(PAGE_TRAIN[world]);
+    // (An album from before this rule may have earned several at once: they come one after another.)
+    while (this.data.trains.length < trainsDue(this.data.stickers.length)) {
+      const next = this.nextTrain(world);
+      if (!next) break;
+      unlock(next);
     }
     this.persist();
     return { fresh, full, unlocked };
+  }
+
+  /**
+   * The special train the next sticker count earns: that of the page the
+   * sticker went onto, unless it is already there, else that of the page
+   * with the most stickers (the first of equals in the album's order).
+   */
+  private nextTrain(world: WorldId): string | null {
+    if (!this.data.trains.includes(PAGE_TRAIN[world])) return PAGE_TRAIN[world];
+    const have = this.stickers;
+    const count = (w: WorldId) => STICKERS[w].filter((id) => have.has(id)).length;
+    let best: WorldId | null = null;
+    for (const w of ALL_WORLDS)
+      if (!this.data.trains.includes(PAGE_TRAIN[w]) && (!best || count(w) > count(best))) best = w;
+    return best ? PAGE_TRAIN[best] : null;
   }
 
   /** The child opened the depot: the new trains are no longer new. */

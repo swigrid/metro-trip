@@ -83,7 +83,14 @@ import { WorldTransition } from '../core/transition';
 import type { WorldId } from '../core/types';
 import { ENABLED_WORLDS, START_WORLD } from '../core/worlds';
 import { duskEnv } from '../core/dusk';
-import { CAM_MODES, CameraRig, focusDoors, type CamMode, type DoorFocus } from '../render/cameraRig';
+import {
+  CAM_MODES,
+  CameraRig,
+  focusDoors,
+  type CamMode,
+  type DoorFocus,
+  type SeekFocus,
+} from '../render/cameraRig';
 import { nextInDirection, type PadAction, type PadKind } from '../input/gamepad';
 import { PadInput } from '../input/padInput';
 import { FocusNav, type NavDir } from '../ui/focusNav';
@@ -198,6 +205,19 @@ const JUNCTION_STOP_M = 16;
 const SIGNAL_SHOT_M = 60;
 /** The controller's focus on a thing in the scene fades after this long without a press (seconds). */
 const THING_FOCUS_S = 6;
+/** The seek-and-find: a finger shows how to tap the thing once it has been in sight this long (s)... */
+const SEEK_HAND_S = 3;
+/** ...sparkles round it this often (s)... */
+const SEEK_SPARKLE_S = 1.3;
+/**
+ * ...and the camera brings it into the picture from this far ahead (metres)
+ * until it is this far behind the train's tail, or this long after it was found (s).
+ */
+const SEEK_SHOT_AHEAD = 85;
+const SEEK_SHOT_BEHIND = 6;
+const SEEK_SHOT_AFTER_S = 1.6;
+/** The thing comes no nearer than this to a level crossing, so the two shots never meet (metres). */
+const SEEK_CROSSING_M = 130;
 /** Things farther than this from the camera are not offered to the controller's focus (metres). */
 const THING_FOCUS_FAR = 110;
 /** A crossing's bell is heard in full up to this far from the camera, and fades out by `BELL_FAR` (metres). */
@@ -347,7 +367,19 @@ interface DebugState {
   signals: { piece: number; s: number; aspect: string }[];
   prompt: string | null;
   /** The seek-and-find thing coming now (and if found), things found, worlds open and stations served. */
-  seek: { kind: string; found: boolean; ahead: number; onScreen: boolean } | null;
+  seek: {
+    kind: string;
+    found: boolean;
+    ahead: number;
+    onScreen: boolean;
+    /** The ring on it, the finger showing how to tap it, the arrow from its cloud. */
+    marked: boolean;
+    hand: boolean;
+    pointing: boolean;
+    /** Where it is on screen (CSS pixels). */
+    screen: { x: number; y: number };
+  } | null;
+  seekAsked: number;
   seeksFound: number;
   openWorlds: WorldId[];
   stationsServed: number;
@@ -522,9 +554,22 @@ export class Game {
   private readonly freshWorlds: WorldId[] = [];
   /** The seek-and-find: when the next thing comes, and the one coming now. */
   private readonly seekPlanner: SeekPlanner;
-  private seekThing: { view: SeekView; tp: Tappable; s: number; world: WorldId; found: boolean } | null =
-    null;
+  private seekThing: {
+    view: SeekView;
+    tp: Tappable;
+    s: number;
+    world: WorldId;
+    found: boolean;
+    /** Seconds it has been in sight (a finger shows how to tap it after SEEK_HAND_S). */
+    sight: number;
+    /** When it was found (game time): the camera stays on it a moment longer. */
+    foundAt: number;
+    /** Seconds to the next sparkle round it. */
+    sparkle: number;
+  } | null = null;
   private seeksFound = 0;
+  /** Taps on the seek-and-find's cloud (what to find, which way). */
+  private seekAsked = 0;
   /** Friends who reached the world they wanted to see (lure.ts), and a test's wish for a friend at the next station built. */
   private friendsHappy = 0;
   private friendNext = false;
@@ -696,10 +741,14 @@ export class Game {
         closed: () => this.navs.album.clear(),
       },
     );
-    this.rewards = new RewardsUi(this.hud.root, (dest) => {
-      this.unlockAudio();
-      this.say('world', dest);
-    });
+    this.rewards = new RewardsUi(
+      this.hud.root,
+      (dest) => {
+        this.unlockAudio();
+        this.say('dest', dest);
+      },
+      () => this.askSeek(),
+    );
     this.parentMenu = new ParentMenu(container, ENABLED_WORLDS, {
       state: () => this.parentState(),
       setPlayMinutes: (m) => {
@@ -1412,6 +1461,8 @@ export class Game {
           this.tapThing(this.thingFocus);
           this.thingFocusLeft = THING_FOCUS_S;
         }
+        // Nothing to tap yet, but something to find coming: what and which way.
+        else if (this.rewards.seekShown) this.askSeek();
         break;
       case 'horn':
         this.honk();
@@ -1635,11 +1686,8 @@ export class Game {
 
   /** What the camera keeps in the picture besides the usual: a red signal, a seek-and-find thing coming by. */
   private extraInShot(sFront: number): Vector3[] | undefined {
-    const sig = this.signalInShot(sFront);
-    const t = this.seekThing;
-    const ahead = t ? t.s - sFront : Infinity;
-    if (!t || t.found || ahead > 70 || ahead < -this.train.length) return sig;
-    return [...(sig ?? []), t.view.position.clone()];
+    // (The seek-and-find has a shot of its own, see `seekFocus`.)
+    return this.signalInShot(sFront);
   }
 
   /** The red signal the train comes up to or waits at, for the camera to keep in the picture. */
@@ -1727,9 +1775,20 @@ export class Game {
     if (!t) return;
     t.view.update(dt, this.time);
     const p = this.toScreen(t.view.position);
-    this.rewards.seekInSight(p.on && !t.found);
+    const inSight = p.on && !t.found && t.view.group.visible;
+    this.rewards.seekInSight(inSight);
     // With a controller, its focus goes onto the thing when it comes in sight.
-    if (p.on && !t.found && this.pad.kind && !this.thingFocus) this.setThingFocus(t.tp);
+    if (inSight && this.pad.kind && !this.thingFocus) this.setThingFocus(t.tp);
+    // In sight: a pulsing ring and sparkles round it (the controller's ring does instead), and
+    // after a few seconds a finger shows how to tap it.
+    t.sight = inSight ? t.sight + dt : 0;
+    const padRing = this.thingFocus === t.tp;
+    this.rewards.markSeek(p.x, p.y, inSight && !padRing, t.sight > SEEK_HAND_S);
+    t.sparkle -= dt;
+    if (inSight && t.sparkle <= 0) {
+      t.sparkle = SEEK_SPARKLE_S;
+      this.fx.sparkle(t.view.position);
+    }
     // Gone by, behind the train and out of sight: it goes (and so does its bubble).
     const behind = sFront - this.train.length - t.s;
     if (behind > 30 && (!p.on || behind > 160)) this.dropSeek();
@@ -1747,9 +1806,14 @@ export class Game {
     const tracks = (this.tracks ??= [...this.route.allPieces(), ...[...this.leftViews].map((v) => v.piece)]);
     const trackGap = (x: number, z: number) => Math.min(...tracks.map((p) => p.path.distanceXZ(x, z)));
     const sides = this.rewardRng.chance(0.5) ? [1, -1] : [-1, 1];
+    // Level crossings ahead: the camera flies to those, so the thing comes well away from them.
+    const crossings = ahead
+      .filter((p): p is Piece => !!p && p.crossingS !== undefined)
+      .map((p) => p.s0 + p.crossingS!);
     for (let s = sFront + 95; s <= sFront + 200; s += 12) {
-      // Not where the train stops at a station, nor right at the junction's switch.
+      // Not where the train stops at a station, nor right at the junction's switch, nor by a crossing.
       if (Math.abs(s - station) < 80 || Math.abs(s - j) < 20) continue;
+      if (crossings.some((c) => Math.abs(s - c) < SEEK_CROSSING_M)) continue;
       const { piece, local } = this.route.locate(s);
       if (!ahead.includes(piece) || !this.views.get(piece.spec.id)?.ready) continue;
       if (
@@ -1800,7 +1864,16 @@ export class Game {
             radius: view.radius,
             motion: motion === 'ground' ? 'jump' : 'none',
           });
-          this.seekThing = { view, tp, s, world: piece.spec.world, found: false };
+          this.seekThing = {
+            view,
+            tp,
+            s,
+            world: piece.spec.world,
+            found: false,
+            sight: 0,
+            foundAt: 0,
+            sparkle: 0,
+          };
           this.rewards.showSeek(STICKER_ART[kind]);
           this.audio.bubble();
           return true;
@@ -1809,11 +1882,51 @@ export class Game {
     return false;
   }
 
+  /**
+   * The child tapped the cloud (or pressed the controller's bottom button with
+   * nothing else to do): the voice says what to find, and an arrow from the
+   * cloud shows which way to look (to the thing, or to where it will come).
+   */
+  private askSeek(): void {
+    const t = this.seekThing;
+    if (!t || t.found) return;
+    this.unlockAudio();
+    this.seekAsked++;
+    this.say('find', t.view.kind);
+    const p = this.toScreen(t.view.position);
+    if (p.on) this.rewards.pointSeek(p.x, p.y);
+    else {
+      // Off the picture: towards the side of the screen it lies on (ahead counts as up).
+      const ahead = this.camera.getWorldDirection(new Vector3());
+      const to = t.view.position.clone().sub(this.camera.position);
+      const right = new Vector3().crossVectors(ahead, this.camera.up).normalize();
+      const x = to.dot(right);
+      const w = window.innerWidth;
+      const h = window.innerHeight;
+      this.rewards.pointSeek(x > 0 ? w * 0.92 : w * 0.08, h * 0.45);
+    }
+  }
+
+  /**
+   * What the camera keeps in the picture for the seek-and-find: the thing,
+   * from when it comes near until it has gone by the train, or a moment after
+   * the child found it.
+   */
+  private seekFocus(sFront: number): SeekFocus | null {
+    const t = this.seekThing;
+    if (!t || this.session.state !== 'playing') return null;
+    if (t.found && this.time - t.foundAt > SEEK_SHOT_AFTER_S) return null;
+    const ahead = t.s - sFront;
+    if (ahead > SEEK_SHOT_AHEAD || ahead < -this.train.length - SEEK_SHOT_BEHIND) return null;
+    return { at: t.view.position.clone(), radius: t.view.radius };
+  }
+
   /** The child tapped the thing: its sticker flies into the album. */
   private foundSeek(): void {
     const t = this.seekThing;
     if (!t || t.found) return;
     t.found = true;
+    t.foundAt = this.time;
     this.seeksFound++;
     this.rewards.hideSeek(true);
     const p = this.toScreen(t.view.position);
@@ -1933,6 +2046,8 @@ export class Game {
     const badge = this.rewards.badge(r.id);
     badge?.classList.add('waiting');
     this.rewards.flyBubble(badge, () => badge?.classList.remove('waiting'));
+    // Where they go, simply: "To the mountains!" (the parent says "ujo ide do hôr").
+    this.say('dest', r.dest, { polite: true });
   }
 
   /** A point in the scene on screen (CSS pixels), and whether it is in front of the camera and on screen. */
@@ -1990,8 +2105,8 @@ export class Game {
     this.album.refresh();
     this.audio.sticker();
     this.say('sticker', id, { polite: true });
-    if (res.unlocked) {
-      this.unlockQueue.push(res.unlocked);
+    if (res.unlocked.length) {
+      this.unlockQueue.push(...res.unlocked);
       this.nextCelebration();
     }
   }
@@ -2363,6 +2478,7 @@ export class Game {
       front,
       junction: showJunction && j !== null && c?.turn ? { s: j, branches: [c.straight, c.turn] } : null,
       doors: this.doorFocus(sFront),
+      seek: this.seekFocus(sFront),
       extra: this.extraInShot(sFront),
       crossing: this.crossingFocus(sFront),
     });
@@ -2928,8 +3044,15 @@ export class Game {
             found: this.seekThing.found,
             ahead: this.seekThing.s - this.sim.s,
             onScreen: this.toScreen(this.seekThing.view.position).on,
+            screen: (({ x, y }) => ({ x: Math.round(x), y: Math.round(y) }))(
+              this.toScreen(this.seekThing.view.position),
+            ),
+            marked: this.rewards.seekMarked,
+            hand: this.rewards.seekHand,
+            pointing: this.rewards.seekPointing,
           }
         : null,
+      seekAsked: this.seekAsked,
       seeksFound: this.seeksFound,
       openWorlds: [...this.openWorlds],
       stationsServed: this.save.data.stations,
