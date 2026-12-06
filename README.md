@@ -95,33 +95,57 @@ rodič v rodičovskom menu.
 - **Depo** (hore vpravo, tlačidlo s vlakom): hala, kde každá súprava stojí na vlastnej koľaji. Od začiatku sú
   tu štyri súpravy metra (zelená, žltá, červená, modrá) a štyri staré parné vlaky (zelený, červený, modrý a
   čierny). Parné vlaky dymia z komína, čuchcú a nemajú zberač, takže neiskria. Pod nimi čaká osem zvláštnych
-  súprav ako tmavé siluety s obrázkom sveta: každú odomkne plná strana albumu toho sveta (lúka: stará
+  súprav ako tmavé siluety s obrázkom sveta. Prichádzajú s nálepkami, zo začiatku rýchlo: prvá po 2 nálepkách v
+  albume (pár minút hrania), druhá po 4, potom vždy po 3 ďalších (7, 10, 13, 16, 19, 22). Príde súprava strany,
+  na ktorú nálepka práve pribudla (ak ju už dieťa má, tak strany s najviac nálepkami), a plná strana vždy
+  odomkne svoju (lúka: stará
   električka, hory: snežný pluh, more: prímorský parný vlak, mesto: nočný vlak, púšť: zlatý parný vlak,
   džungľa: džungľový parný vlak, prístav: prístavný parný vlak, dúha: dúhový vlak). Všetky sú vlastný dizajn.
+- **Svety ako miesta:** každý svet má jeden veľký okrúhly obrázok miesta, ktoré rodič povie jednou vetou, a ten
+  istý obrázok je všade (rad svetov, výhybka, bublina a odznak cestujúceho, album):
+
+  | svet    | rodič povie            | hlas povie        | obrázok                            |
+  | ------- | ---------------------- | ----------------- | ---------------------------------- |
+  | lúka    | „Ujo ide na farmu.“    | To the farm!      | červená stodola s kravou           |
+  | hory    | „Ujo ide do hôr.“      | To the mountains! | hory so snehom na vrchoch          |
+  | more    | „Ujo ide k moru.“      | To the sea!       | plachetnica na vlnách, slnko       |
+  | mesto   | „Ujo ide do mesta.“    | To the city!      | domy so svietiacimi oknami, mesiac |
+  | púšť    | „Ujo ide do púšte.“    | To the desert!    | pyramída v piesku, kaktus          |
+  | džungľa | „Ujo ide do džungle.“  | To the jungle!    | opica na liane medzi listami       |
+  | prístav | „Ujo ide do prístavu.“ | To the harbour!   | loď s kontajnermi a žeriav         |
+  | dúha    | „Ujo ide k dúhe.“      | To the rainbow!   | dúha s obláčikmi                   |
+
 - **Cestujúci s cieľom:** na stanici čaká cestujúci s klobúkom a batohom. Keď zastaví vlak, podíde k dverám a
-  nad ním sa ukáže bublina s obrázkom sveta, kam chce ísť. Po otvorení dverí nastúpi a bublina odletí hore do
-  jeho odznaku (hore v strede, na iPhone na výšku pod tlačidlami vpravo). Keď príde výhybka, cestujúci
+  nad ním sa ukáže bublina s obrázkom miesta, kam chce ísť (nikdy nezakryje tlačidlá a obrázky hore). Po
+  otvorení dverí nastúpi, bublina odletí do jeho odznaku pod albumom a depom a hlas povie, kam ide („To the
+  mountains!“). Dieťa potom hľadá na výhybke ten istý obrázok. Keď príde výhybka, cestujúci
   poskočia, aby dieťa vedelo, kam chcú. Keď dieťa ťukne na svet cestujúceho, cestujúci sa poteší. Pri vjazde do
   jeho sveta jeho odznak zažiari a na najbližšej stanici tam cestujúci vystúpi ako prvý, zamáva, povie „Thank
   you!“ a z ruky mu vyletí nálepka do albumu (hlas povie jej slovo). Keď dieťa vyberie iný svet alebo
   nič, nič zlé sa nestane: cestujúci ostane vo vlaku a počká na ďalšiu výhybku. Výhybka do jeho sveta príde
   často, najneskôr na každej druhej. Naraz jazdia nanajvýš dvaja. Ťuknutie na odznak povie, kam cestujúci chce
-  ísť („Mountains and snow“).
-- **Hľadačka:** občas (asi raz za minútu či dve jazdy) sa hore pri odznakoch cestujúcich ukáže obláčik s
-  obrázkom niečoho, čo príde popri trati: na lúke traktor, v horách orol, pri mori delfín, v meste vrtuľník,
-  v púšti džíp, v džungli slon, v prístave hydroplán, v dúhe motýľ (vlastný dizajn, väčšie ako v skutočnosti,
-  aby ich malé oči videli). Keď to príde do záberu, obláčik sa zatrasie a kamera to drží v obraze. Keď dieťa
-  ťukne na tú vec, nálepka z nej odletí do albumu a hlas povie slovo („A tractor“). Keď prejde bez ťuknutia,
-  obláčik zmizne a nič sa nestane. Pozemné veci jazdia či chodia pomaly po voľnom pruhu vedľa trate, lietajúce
+  ísť („To the mountains!“).
+- **Hľadačka:** občas (asi raz za minútu či dve jazdy) sa hore vľavo od albumu (na iPhone na výšku pod
+  odznakmi) ukáže obláčik s obrázkom niečoho, čo príde popri trati, a s lupou pri ňom (hľadaj!): na lúke
+  traktor, v horách orol, pri mori delfín, v meste vrtuľník, v púšti džíp, v džungli slon, v prístave
+  hydroplán, v dúhe motýľ (vlastný dizajn, väčšie ako v skutočnosti, aby ich malé oči videli). Obláčik je len
+  nápoveda: ťuknutie naň povie, čo hľadať („Find the dolphin!“), a šípka z neho ukáže, kam sa pozerať. Na
+  samotnej veci je pulzujúci žltý krúžok s trblietkami a keď na ňu dieťa pár sekúnd neťukne, ukáže sa ruka,
+  ktorá na ňu ťuká. Keď vec príde blízko, kamera ju z každého pohľadu (aj bočného či zhora) plynulo dostane do
+  záberu: vyletí vyššie na druhú stranu trate, odkiaľ vidno vlak aj vec, a keď dieťa ťukne alebo vec prejde,
+  vráti sa späť. Vec preto nikdy nepríde pri priecestí, kam lieta kamera tiež. Keď dieťa ťukne na tú vec,
+  nálepka z nej odletí do albumu a hlas povie slovo („A tractor“). Keď prejde bez ťuknutia, obláčik zmizne a
+  nič sa nestane. Pozemné veci jazdia či chodia pomaly po voľnom pruhu vedľa trate, lietajúce
   krúžia nad zemou bez budov a kopcov, delfín skáče vo vode; nikde nestoja na ceste, koľajach ani v rieke. S
-  ovládačom na vec skočí žltý krúžok a spodné tlačidlo ju ťukne.
+  ovládačom na vec skočí žltý krúžok a spodné tlačidlo ju ťukne; kým nie je v zábere, spodné tlačidlo urobí to
+  isté ako ťuknutie na obláčik.
 - **Svety sa odomykajú:** nová hra začína s tromi svetmi (lúka, hory, more); ostatné sú v rade svetov hore
   vľavo tmavé. Každé štyri stanice (keď dieťa otvorí dvere) sa rozsvieti ďalší svet: jeho ikona v rade
   zažiari, zaznie znelka a hlas povie jeho meno, a najbližšie výhybky doň čoskoro povedú. Je to odmena za
   jazdenie, nie za zručnosť, a odomknuté svety ostanú. Cestujúci chcú ísť len do odomknutých svetov.
 - **Album nálepiek** (hore vpravo, kniha): strana pre každý svet s piatimi nálepkami vecí z toho sveta: štyri
   dávajú cestujúci, piatu len hľadačka. Chýbajúce sú tmavé siluety. Ťuknutie na nálepku povie jej anglické slovo („A snowman“). Dole na strane čaká
-  súprava, ktorú plná strana odomkne. Keď sa strana zaplní, príde slávnostná animácia bez textu (lúče,
+  súprava tej strany. Keď nálepky odomknú súpravu (pozri Depo), príde slávnostná animácia bez textu (lúče,
   konfety, fanfára, súprava a jej meno) a súprava odíde do depa, ktorého tlačidlo potom svieti, kým ho dieťa
   neotvorí. Album aj depo sa zatvoria ťuknutím vedľa, krížikom alebo samy po chvíli. Jazda sa pri nich
   nezastaví.
@@ -156,7 +180,7 @@ rodič v rodičovskom menu.
   „From above“), nový svet („Meadow and river“, „Mountains and snow“, „Sea and beach“, „City at night“, „Desert“,
   „Jungle“, „Harbour“, „Rainbow“), dvere v stanici („Open the doors!“, „Doors opening“, „Close the doors!“,
   „Doors closing“), každú ťukaciu vec („A cow“, „A lighthouse“, „Hello!“ pri cestujúcich…), nálepky („A palm
-  tree“), poďakovanie cestujúceho („Thank you!“) a nové súpravy („Snowplough“, „Old tram“). Občas aj „Tunnel!“ a
+  tree“), kam ide cestujúci („To the sea!“), čo hľadať („Find the dolphin!“), poďakovanie cestujúceho („Thank you!“) a nové súpravy („Snowplough“, „Old tram“). Občas aj „Tunnel!“ a
   „Bridge!“. Pri trúbení ani iskrách hlas nehovorí, tie sú jasné samy o sebe. Rýchle ťukanie sa nehromadí: nové slovo preruší staré a to isté slovo sa hneď
   neopakuje. Hovorí nahratý ženský hlas s britskou angličtinou (vopred nahrané klipy, nie hlas zariadenia),
   takže znie všade rovnako a funguje aj bez internetu. Všetky frázy sú na jednom mieste v
