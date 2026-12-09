@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   DEFAULT_SETTINGS,
+  DEFAULT_FEATURES,
   SAVE_KEY,
   SAVE_VERSION,
   SaveStore,
@@ -46,7 +47,7 @@ describe('save data', () => {
       playMinutes: 15,
       quality: 'auto',
       voice: true,
-      features: { passengers: true, seek: true, unlockWorlds: true, workshop: true },
+      features: { ...DEFAULT_FEATURES },
       mode: 'trip',
     });
   });

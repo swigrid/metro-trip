@@ -118,7 +118,7 @@ test('a traveller rides to their world and gives a sticker; a full page unlocks 
   await page.locator('.doorbtn[data-door="open"]').tap({ force: true });
   await expect(page.locator(`.rider[data-dest="${dest}"]`)).toBeVisible({ timeout: 30_000 });
   await expect(page.locator('.bubble')).toBeHidden({ timeout: 10_000 });
-  expect((await state(page)).riders).toEqual([{ id: 1, dest }]);
+  expect((await state(page)).riders).toMatchObject([{ id: 1, dest }]);
   await expect(page.locator('.doorbtn[data-door="close"]')).toBeVisible({ timeout: 40_000 });
   await page.locator('.doorbtn[data-door="close"]').tap({ force: true });
 

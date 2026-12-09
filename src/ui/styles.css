@@ -269,6 +269,188 @@ body {
   box-shadow: 0 0 0 10px rgba(255, 210, 63, 0.7);
 }
 
+/* A glimpse into the world behind a junction button (lure.ts): a tunnel's mouth with
+   the world's sky and ground, and its thing moving in it. It peeks out from behind
+   the button towards the middle of the screen; a tap on it picks that way. */
+.junction-peek {
+  --pw: calc(var(--junction) * 1.12);
+  position: absolute;
+  top: 50%;
+  width: var(--pw);
+  height: calc(var(--pw) * 0.92);
+  translate: 0 -82%;
+  pointer-events: auto;
+  animation: peek-out 0.8s cubic-bezier(0.3, 1.45, 0.5, 1) 0.45s both;
+}
+
+.junction-peek[hidden] {
+  display: none;
+}
+
+.junction-peek.left {
+  left: calc(var(--edge) + var(--safe-l) + var(--junction) * 0.62);
+  transform-origin: 0% 70%;
+}
+
+.junction-peek.right {
+  right: calc(var(--edge) + var(--safe-r) + var(--junction) * 0.62);
+  transform-origin: 100% 70%;
+}
+
+.junction-peek .window {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: 50% 50% 12% 12% / 48% 48% 9% 9%;
+  border: clamp(5px, 0.9vmin, 8px) solid #59606b;
+  background: linear-gradient(var(--sky) 0%, var(--sky2) 66%, var(--floor) 66%, var(--floor) 100%);
+  box-shadow:
+    0 6px 16px rgba(0, 0, 0, 0.35),
+    inset 0 0 0 3px rgba(0, 0, 0, 0.18);
+}
+
+.junction-peek.sel .window {
+  border-color: #fff;
+  box-shadow:
+    0 0 0 6px rgba(255, 210, 63, 0.7),
+    0 6px 16px rgba(0, 0, 0, 0.35);
+}
+
+.junction-peek .thing {
+  position: absolute;
+  left: 20%;
+  bottom: 14%;
+  width: 60%;
+  height: 60%;
+}
+
+.junction-peek .thing svg {
+  width: 100%;
+  height: 100%;
+}
+
+.junction-peek .leap {
+  animation: peek-leap 2.4s ease-in-out infinite;
+}
+
+.junction-peek .sway {
+  transform-origin: 50% 100%;
+  animation: peek-sway 2.2s ease-in-out infinite;
+}
+
+.junction-peek .fly {
+  bottom: 30%;
+  animation: peek-fly 3.2s ease-in-out infinite alternate;
+}
+
+.junction-peek .pop {
+  bottom: 30%;
+  animation: peek-pop 1.6s ease-out infinite;
+}
+
+.junction-peek .sail {
+  animation: peek-sail 4s ease-in-out infinite alternate;
+}
+
+.junction-peek .swing {
+  bottom: auto;
+  top: 4%;
+  transform-origin: 50% 0%;
+  animation: peek-swing 1.8s ease-in-out infinite alternate;
+}
+
+.junction-peek .hop {
+  animation: peek-hop 1s ease-in-out infinite;
+}
+
+@keyframes peek-out {
+  from {
+    opacity: 0;
+    transform: scale(0.35);
+  }
+}
+
+@keyframes peek-leap {
+  0% {
+    transform: translate(-55%, 80%) rotate(-50deg);
+  }
+  45% {
+    transform: translate(0, -18%) rotate(0deg);
+  }
+  90%,
+  100% {
+    transform: translate(55%, 80%) rotate(50deg);
+  }
+}
+
+@keyframes peek-sway {
+  0%,
+  100% {
+    transform: rotate(-9deg);
+  }
+  50% {
+    transform: rotate(9deg);
+  }
+}
+
+@keyframes peek-fly {
+  0% {
+    transform: translate(-32%, 6%) scale(0.9);
+  }
+  50% {
+    transform: translate(0, -10%) scale(1);
+  }
+  100% {
+    transform: translate(32%, 4%) scale(0.9);
+  }
+}
+
+@keyframes peek-pop {
+  0% {
+    opacity: 0;
+    transform: scale(0.2);
+  }
+  25% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+    transform: scale(1.05);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.15);
+  }
+}
+
+@keyframes peek-sail {
+  0% {
+    transform: translateX(-30%) rotate(-3deg);
+  }
+  100% {
+    transform: translateX(30%) rotate(3deg);
+  }
+}
+
+@keyframes peek-swing {
+  0% {
+    transform: rotate(-24deg);
+  }
+  100% {
+    transform: rotate(24deg);
+  }
+}
+
+@keyframes peek-hop {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  40% {
+    transform: translateY(-28%);
+  }
+}
+
 /* Station door button: big, at the bottom between the stop and camera buttons
    (above the camera row on an upright screen), and it wiggles until the child
    taps it. Only the inner disc moves, so the button's box (which the camera
@@ -477,6 +659,8 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .junction-peek,
+  .junction-peek .thing,
   .junction,
   .stopgo.go,
   .sound-hint {
@@ -1009,6 +1193,38 @@ body {
 
 .bubble.appear svg {
   animation: pop 0.6s ease;
+}
+
+/* The gap the traveller will fill: the sticker's silhouette, like an empty place in the album. */
+.bubble .gap {
+  position: absolute;
+  right: -30%;
+  top: -24%;
+  width: 56%;
+  height: 56%;
+  border-radius: 22%;
+  background: #e3f1fb;
+  border: 3px dashed #151a22;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+  transform: rotate(8deg);
+}
+
+.bubble .gap svg,
+.bubble:not(.flying) .gap svg {
+  width: 82%;
+  height: 82%;
+  filter: brightness(0);
+  opacity: 0.4;
+  animation: gap-hint 2.4s ease-in-out infinite;
+}
+
+@keyframes gap-hint {
+  50% {
+    opacity: 0.25;
+    transform: scale(0.94);
+  }
 }
 
 .bubble:not(.flying) svg {
@@ -1902,6 +2118,7 @@ body {
 .hud.asleep .horn,
 .hud.asleep .cams,
 .hud.asleep .junction,
+.hud.asleep .junction-peek,
 .hud.asleep .doorbtn,
 .hud.asleep .train-btn,
 .hud.asleep .album-btn,

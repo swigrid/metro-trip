@@ -2,6 +2,7 @@ import { isStickerId, PAGE_TRAIN, pageFull, stickerWorld, trainPage, type Sticke
 import { ALL_WORLDS, isWorldId, type WorldId } from './types';
 import { parsePaint, parseStation, type MyStation, type TrainPaint } from './workshop';
 import { storagePrefix } from './edition';
+import type { WorldCounts } from './lure';
 
 /** Where the game is saved: the preview keeps its own (see edition.ts). */
 export const saveKey = (preview?: boolean): string => `${storagePrefix(preview)}:v1`;
@@ -35,6 +36,14 @@ export interface Features {
   unlockWorlds: boolean;
   /** The workshop in the depot: paint trains, build a station (off: ordinary trains and stations). */
   workshop: boolean;
+  /** Luring into other worlds (see lure.ts): a peek behind a junction button into its world... */
+  peek: boolean;
+  /** ...a friend from the favourite world who wants to visit another one... */
+  friend: boolean;
+  /** ...a full album page makes travellers rather want worlds with gaps on their page... */
+  pull: boolean;
+  /** ...and the favourite world grows new things. */
+  grow: boolean;
 }
 
 export const DEFAULT_FEATURES: Features = {
@@ -42,6 +51,10 @@ export const DEFAULT_FEATURES: Features = {
   seek: true,
   unlockWorlds: true,
   workshop: true,
+  peek: true,
+  friend: true,
+  pull: true,
+  grow: true,
 };
 
 /** The worlds a new game starts with, and the order the others open in. */
@@ -88,6 +101,8 @@ export interface SaveData {
   /** The child's paint on each train (by train set id), and the child's own station. */
   paint: Record<string, TrainPaint>;
   station: MyStation | null;
+  /** Stations served in each world (the favourite world, see lure.ts). */
+  worldStations: WorldCounts;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -112,6 +127,7 @@ export const defaultSave = (startWorld: WorldId): SaveData => ({
   stations: 0,
   paint: {},
   station: null,
+  worldStations: {},
 });
 
 /** Minimal storage interface so tests can use an in-memory map. */
@@ -168,7 +184,17 @@ export function parseSave(raw: string | null, startWorld: WorldId, trainIds: rea
     seek: flag('seek'),
     unlockWorlds: flag('unlockWorlds'),
     workshop: flag('workshop'),
+    peek: flag('peek'),
+    friend: flag('friend'),
+    pull: flag('pull'),
+    grow: flag('grow'),
   };
+  const worldStations: WorldCounts = {};
+  const rawCounts = d.worldStations && typeof d.worldStations === 'object' ? d.worldStations : {};
+  for (const [w, n] of Object.entries(rawCounts as Record<string, unknown>)) {
+    const c = num(n, 0, 1e6, 0);
+    if (isWorldId(w) && c > 0) worldStations[w] = Math.floor(c);
+  }
   const paint: Record<string, TrainPaint> = {};
   const rawPaint = d.paint && typeof d.paint === 'object' ? (d.paint as Record<string, unknown>) : {};
   for (const [id, v] of Object.entries(rawPaint)) {
@@ -200,6 +226,7 @@ export function parseSave(raw: string | null, startWorld: WorldId, trainIds: rea
     stations: num(d.stations, 0, 1e6, 0),
     paint,
     station: parseStation(d.station),
+    worldStations,
   };
 }
 
@@ -308,13 +335,15 @@ export class SaveStore {
   }
 
   /**
-   * A station served: every few stations the next world opens (in the order
-   * of `all`). Returns the world that opened, or null.
+   * A station served in `here` (counted for the favourite world): every few
+   * stations the next world opens (in the order of `all`), unless `unlock` is
+   * off (the parent's switch). Returns the world that opened, or null.
    */
-  stationServed(all: readonly WorldId[]): WorldId | null {
-    this.data.stations++;
+  stationServed(all: readonly WorldId[], here?: WorldId, unlock = true): WorldId | null {
+    if (here) this.data.worldStations[here] = (this.data.worldStations[here] ?? 0) + 1;
+    if (unlock) this.data.stations++;
     let opened: WorldId | null = null;
-    if (this.data.stations % UNLOCK_EVERY_STATIONS === 0) {
+    if (unlock && this.data.stations % UNLOCK_EVERY_STATIONS === 0) {
       opened = all.find((w) => !this.data.unlocked.includes(w)) ?? null;
       if (opened)
         this.data.unlocked = ALL_WORLDS.filter((w) => w === opened || this.data.unlocked.includes(w));
@@ -352,6 +381,7 @@ export class SaveStore {
     this.data.stations = 0;
     this.data.paint = {};
     this.data.station = null;
+    this.data.worldStations = {};
     this.data.unlocked = ALL_WORLDS.filter(
       (w) => FIRST_WORLDS.includes(w) || w === current || w === this.startWorld,
     );

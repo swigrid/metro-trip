@@ -6,6 +6,10 @@ import type { WorldId } from '../core/types';
 import { CAM_MODES, type CamMode } from '../render/cameraRig';
 import type { PxInsets, PxRect } from '../render/framing';
 import { ICON, WORLD_ICON } from './icons';
+import { PEEK } from '../core/lure';
+import type { Rgb } from '../core/math';
+import { WORLDS } from '../core/worlds';
+import { STICKER_ART } from './stickers';
 
 export type JunctionSide = 'left' | 'right';
 
@@ -14,6 +18,25 @@ export interface JunctionChoice {
   /** Which way the track goes from the junction for this button. */
   arrow: 'left' | 'right' | 'straight';
   selected: boolean;
+  /** A glimpse into the world peeks out from behind the button (lure.ts). */
+  peek?: boolean;
+}
+
+const css = (c: Rgb) => `rgb(${[c.r, c.g, c.b].map((v) => Math.round(v * 255)).join(' ')})`;
+
+/**
+ * A little window shaped like a tunnel's mouth, with the world's sky and
+ * ground (or water) and its thing moving in it: the dolphin leaps, the palm
+ * sways, the monkey swings.
+ */
+function peekHtml(world: WorldId): string {
+  const env = WORLDS[world].env;
+  const wet = world === 'sea' || world === 'harbor';
+  const { art, move } = PEEK[world];
+  return (
+    `<span class="window" style="--sky:${css(env.skyTop)};--sky2:${css(env.skyHorizon)};` +
+    `--floor:${css(wet ? env.water : env.ground)}"><span class="thing ${move}">${STICKER_ART[art]}</span></span>`
+  );
 }
 
 const PROMPT_LABEL: Record<BigPrompt, string> = {
@@ -61,6 +84,7 @@ export class Hud {
   layoutChanged = true;
   private readonly camBtns = new Map<CamMode, HTMLButtonElement>();
   private readonly junction: Record<JunctionSide, HTMLButtonElement>;
+  private readonly peeks: Record<JunctionSide, HTMLDivElement>;
   private readonly worldsEl: HTMLDivElement;
   private readonly worldEls = new Map<WorldId, HTMLSpanElement>();
   private readonly soundHint: HTMLDivElement;
@@ -85,6 +109,21 @@ export class Hud {
       right: this.button('junction right', 'Výhybka vpravo', () => h.junction('right')),
     };
     for (const j of Object.values(this.junction)) j.hidden = true;
+    // The glimpses behind the junction buttons: a tap on one picks that way too.
+    const peek = (side: JunctionSide) => {
+      const p = el('div', `junction-peek ${side}`, this.root);
+      p.hidden = true;
+      p.setAttribute('aria-hidden', 'true');
+      p.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        h.junction(side);
+      });
+      // Behind its button.
+      this.root.insertBefore(p, this.junction[side]);
+      return p;
+    };
+    this.peeks = { left: peek('left'), right: peek('right') };
 
     // At a station: one big wiggling button, first to open the doors, then to close them.
     this.doorBtn = this.button('doorbtn', 'Otvoriť dvere', () => h.door());
@@ -239,6 +278,13 @@ export class Hud {
     for (const b of Object.values(this.junction)) b.classList.toggle('urgent', on);
   }
 
+  /** The worlds peeking out from behind the junction buttons now. */
+  get peeking(): WorldId[] {
+    return Object.values(this.peeks)
+      .filter((p) => !p.hidden)
+      .map((p) => p.dataset.world as WorldId);
+  }
+
   /** The junction's two buttons are showing. */
   get junctionShown(): boolean {
     return !this.junction.left.hidden;
@@ -249,13 +295,14 @@ export class Hud {
     if (!choices) {
       if (this.junctionKey) {
         this.junction.left.hidden = this.junction.right.hidden = true;
+        this.peeks.left.hidden = this.peeks.right.hidden = true;
         this.junctionKey = '';
         this.layoutChanged = true;
       }
       return;
     }
     const key = (['left', 'right'] as const)
-      .map((s) => `${choices[s].world}:${choices[s].arrow}:${choices[s].selected}`)
+      .map((s) => `${choices[s].world}:${choices[s].arrow}:${choices[s].selected}:${!!choices[s].peek}`)
       .join('|');
     if (key === this.junctionKey) return;
     if (!this.junctionKey) this.layoutChanged = true;
@@ -270,6 +317,11 @@ export class Hud {
       b.classList.toggle('sel', c.selected);
       b.setAttribute('aria-pressed', String(c.selected));
       b.hidden = false;
+      const p = this.peeks[side];
+      if (c.peek && p.dataset.world !== c.world) p.innerHTML = peekHtml(c.world);
+      p.dataset.world = c.peek ? c.world : '';
+      p.classList.toggle('sel', c.selected);
+      p.hidden = !c.peek;
     }
   }
 

@@ -2,6 +2,7 @@ import { Vector3, type Group, type Object3D } from 'three';
 import type { TravellerLook } from '../core/passengers';
 import type { Rng } from '../core/rng';
 import { makeObject, makeTraveller, person } from './props';
+import { makeFriend } from './friends';
 import type { TapRegistry, Tappable } from './tappables';
 
 type State = 'wait' | 'toSpot' | 'toDoor' | 'boarding' | 'gone' | 'out' | 'toWave' | 'wave' | 'toExit';
@@ -16,6 +17,8 @@ interface Walker {
   phase: number;
   /** A traveller's waving arm. */
   arm?: Object3D;
+  /** A friend from the favourite world (lure.ts): it bounces as it walks and hops for joy instead of waving. */
+  friend?: boolean;
   /** Seconds left waving, and what to call when the waving starts. */
   waveLeft?: number;
   onWave?: (at: Vector3) => void;
@@ -67,7 +70,8 @@ export class Crowd {
   private spawn(at: Vector3, state: State, target: Vector3, look?: TravellerLook): Walker {
     let obj: Object3D;
     let arm: Object3D | undefined;
-    if (look) ({ obj, arm } = makeTraveller(look));
+    if (look?.friend) obj = makeFriend({ ...look, friend: look.friend });
+    else if (look) ({ obj, arm } = makeTraveller(look));
     else obj = makeObject((b) => person(b, this.rng));
     obj.position.copy(at);
     obj.rotation.y = this.faceTrack + this.rng.range(-0.4, 0.4);
@@ -76,6 +80,7 @@ export class Crowd {
     this.owned.push(tp);
     const w: Walker = { tp, state, target, via: null, delay: 0, phase: this.rng.next() * 6 };
     if (arm) w.arm = arm;
+    if (look?.friend) w.friend = true;
     this.walkers.push(w);
     return w;
   }
@@ -183,7 +188,8 @@ export class Crowd {
         tmp.multiplyScalar(step / d);
         o.position.add(tmp);
         o.rotation.y = Math.atan2(-tmp.z, tmp.x);
-        o.position.y = goal.y + Math.abs(Math.sin(time * 9 + w.phase)) * 0.08;
+        o.position.y =
+          goal.y + Math.abs(Math.sin(time * (w.friend ? 7 : 9) + w.phase)) * (w.friend ? 0.22 : 0.08);
         continue;
       }
       o.position.copy(goal);
@@ -218,15 +224,24 @@ export class Crowd {
     }
   }
 
-  /** Wave with the right arm, then walk off to the exit. */
+  /** Wave with the right arm (a friend hops for joy, turning a little), then walk off to the exit. */
   private wave(w: Walker, dt: number, time: number): void {
     w.waveLeft = (w.waveLeft ?? 0) - dt;
     const arm = w.arm;
+    const o = w.tp.obj;
     if (w.waveLeft > 0) {
       if (arm) arm.rotation.x = -2.55 + Math.sin(time * 11) * 0.38;
+      if (w.friend) {
+        o.position.y = w.via!.y + Math.abs(Math.sin(time * 6.5)) * 0.7;
+        o.rotation.z = Math.sin(time * 6.5) * 0.12;
+      }
       return;
     }
     if (arm) arm.rotation.x = 0;
+    if (w.friend) {
+      o.position.y = w.via!.y;
+      o.rotation.z = 0;
+    }
     w.state = 'toExit';
     // The door is behind them now: clear of it as soon as they are on their way.
     w.via = w.target;
