@@ -149,9 +149,9 @@ rodič v rodičovskom menu.
   konfety, fanfára, súprava a jej meno) a súprava odíde do depa, ktorého tlačidlo potom svieti, kým ho dieťa
   neotvorí. Album aj depo sa zatvoria ťuknutím vedľa, krížikom alebo samy po chvíli. Jazda sa pri nich
   nezastaví.
-- **Lákanie do svetov** (zatiaľ len v [náhľadovej verzii](#náhľadová-verzia)): štyri jemné pozvánky do
-  svetov, kam dieťa chodí menej. Nič nenúti, na každej výhybke vyberá dieťa, a každú vypne rodič zvlášť.
-  Obľúbený svet je ten, kde dieťa otvorilo dvere na najviac staniciach (aspoň na troch).
+- **Lákanie do svetov:** štyri jemné pozvánky do svetov, kam dieťa chodí menej. Nič nenúti, na každej
+  výhybke vyberá dieťa, a každú vypne rodič zvlášť. Obľúbený svet je ten, kde dieťa otvorilo dvere na najviac
+  staniciach (aspoň na troch).
   - **Záblesk sveta:** keď výhybka vedie do iného sveta, spoza jej tlačidla vykukne okienko v tvare tunela s
     oblohou a zemou toho sveta a s tým, čo v ňom žije: na lúke skáče ovečka, v horách letí orol, pri mori
     vyskakuje delfín, v meste praskne ohňostroj, v púšti sa kýve palma, v džungli sa hojdá opica, v prístave
@@ -207,8 +207,8 @@ nastavíš:
   čo jazdia, vystúpia), **Hľadačka** (vypnuté = nič nepríde a nálepku hľadačky dajú aj cestujúci) a
   **Odomykanie svetov** (vypnuté = všetky svety hneď; po zapnutí platia znova odomknuté svety) a **Dielňa**
   (vypnuté = vlaky aj stanice ako pôvodne, vyfarbenie ostane uložené na neskôr),
-- **lákanie do svetov** (v náhľade): **Záblesk sveta**, **Kamarát z obľúbeného sveta**, **Plný album ťahá
-  inam** a **Obľúbený svet rastie**, každé zvlášť zapnuté alebo vypnuté (aj ovládačom),
+- **lákanie do svetov**: **Záblesk sveta**, **Kamarát z obľúbeného sveta**, **Plný album ťahá inam** a
+  **Obľúbený svet rastie**, každé zvlášť zapnuté alebo vypnuté (aj ovládačom),
 - **vymazanie postupu**: album, odomknuté súpravy, odomknuté a objavené svety, farby vlakov, vlastná stanica a
   počty staníc v svetoch, podľa ktorých sa ráta obľúbený svet (nastavenia ostanú).
 
