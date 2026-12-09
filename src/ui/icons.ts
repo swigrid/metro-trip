@@ -4,30 +4,103 @@ import type { ChimneyShape } from '../render/trainSets';
 
 const svg = (body: string, view = '0 0 48 48') => `<svg viewBox="${view}" aria-hidden="true">${body}</svg>`;
 
+/**
+ * A world as a place a parent can name in one short sentence ("ujo ide do
+ * hôr", "k moru", "na farmu"): a round little picture of that place, the
+ * same everywhere (the row of worlds, the junction buttons, a traveller's
+ * bubble and badge, the album). See DEST_WORD in audio/phrases.ts for what
+ * the voice says.
+ */
+const place = (id: string, sky: string, body: string) =>
+  svg(
+    `<defs><clipPath id="wp-${id}"><circle cx="24" cy="24" r="24"/></clipPath></defs>` +
+      `<g clip-path="url(#wp-${id})"><rect width="48" height="48" fill="${sky}"/>${body}</g>`,
+  );
+
 export const WORLD_ICON: Record<WorldId, string> = {
-  meadow: svg(
-    '<circle cx="35" cy="12" r="7" fill="#ffc93c"/><path d="M2 42 Q24 24 46 42Z" fill="#5fae4a"/><path d="M2 42 H46 V46 H2Z" fill="#3f9bd8"/><path d="M15 36 V26" stroke="#7a4e32" stroke-width="3"/><circle cx="15" cy="22" r="7" fill="#3f9a4a"/>',
+  // The farm: a red barn and a cow in the grass.
+  meadow: place(
+    'meadow',
+    '#9ad7ff',
+    '<circle cx="38" cy="10" r="5" fill="#ffd23f"/><path d="M0 33 H48 V48 H0Z" fill="#5fae4a"/>' +
+      '<path d="M6 21 L19 9 L32 21Z" fill="#9e2a22"/><rect x="8" y="20" width="22" height="18" fill="#d8342b"/>' +
+      '<rect x="14" y="27" width="10" height="11" fill="#fff"/><path d="M14 27 L24 38 M24 27 L14 38" stroke="#d8342b" stroke-width="2"/>' +
+      '<rect x="16.5" y="14.5" width="5" height="4" fill="#fff"/>' +
+      '<path d="M32.5 40 v3.5 M35 40.5 v3.5 M38 40.5 v3.5 M40.5 40 v3.5" stroke="#151a22" stroke-width="1.5"/>' +
+      '<ellipse cx="36.5" cy="37.5" rx="5.6" ry="3.6" fill="#fff" stroke="#151a22" stroke-width="1"/>' +
+      '<circle cx="34.6" cy="36.6" r="1.5" fill="#151a22"/><circle cx="38.6" cy="38.4" r="1.3" fill="#151a22"/>' +
+      '<ellipse cx="42" cy="35" rx="2.5" ry="2.3" fill="#fff" stroke="#151a22" stroke-width="1"/><circle cx="42.6" cy="34.6" r="0.6" fill="#151a22"/>',
   ),
-  mountains: svg(
-    '<path d="M2 42 L17 14 L26 28 L33 19 L46 42Z" fill="#8a9aa8"/><path d="M17 14 L21.5 22.5 L12.5 22.5Z M33 19 L36.5 25 L29.5 25Z" fill="#fff"/><g stroke="#7fc4ff" stroke-width="2.5" stroke-linecap="round"><path d="M39 3 V15 M33 9 H45 M35 5 L43 13 M43 5 L35 13"/></g>',
+  // The mountains: two peaks with snow on top, snow and firs below.
+  mountains: place(
+    'mountains',
+    '#8fd0ff',
+    '<path d="M-2 46 L19 9 L40 46Z" fill="#5f7fa0"/><path d="M19 9 L26.1 21.5 L22.5 19 L19.5 22.5 L16 19 L11.9 21.5Z" fill="#fff"/>' +
+      '<path d="M24 46 L37 21 L52 46Z" fill="#7d98b5"/><path d="M37 21 L41.4 29.5 L39 27.5 L36.5 30 L34 28 L32.6 29.5Z" fill="#fff"/>' +
+      '<path d="M0 40 Q14 36 26 40 T48 39 V48 H0Z" fill="#fff"/>' +
+      '<path d="M7 41 L10.5 32 L14 41Z M31 42 L34 34.5 L37 42Z" fill="#2f7a3e"/>',
   ),
-  sea: svg(
-    '<circle cx="24" cy="30" r="10" fill="#ff9a4d"/><path d="M2 32 H46 V46 H2Z" fill="#2f8fd4"/><path d="M2 35 q6 -4 11 0 t11 0 t11 0 t11 0" stroke="#bfe6ff" stroke-width="2.5" fill="none"/><path d="M8 14 h4 v16 h-4z" fill="#fff"/><path d="M8 18 h4 v4 h-4z M8 26 h4 v4 h-4z" fill="#d8342b"/><circle cx="10" cy="12" r="2.6" fill="#ffe08a"/>',
+  // The sea: a sailing boat on the waves, the sun.
+  sea: place(
+    'sea',
+    '#9ad7ff',
+    '<circle cx="38" cy="11" r="6" fill="#ffd23f"/><path d="M0 30 H48 V48 H0Z" fill="#2f8fd4"/>' +
+      '<path d="M24 7 V27 H36Z" fill="#fff" stroke="#151a22" stroke-width="1"/><path d="M22.5 11 V27 H13Z" fill="#ffd23f" stroke="#151a22" stroke-width="1"/>' +
+      '<path d="M23.3 6 V29" stroke="#6b4a32" stroke-width="1.6"/><path d="M11 28 H37 L33 34 H15Z" fill="#d8342b"/>' +
+      '<path d="M0 38 q4 -3 8 0 t8 0 t8 0 t8 0 t8 0 t8 0 M0 44 q4 -3 8 0 t8 0 t8 0 t8 0 t8 0 t8 0" stroke="#bfe6ff" stroke-width="2" fill="none"/>',
   ),
-  city: svg(
-    '<path d="M37 5 a8 8 0 1 0 7 11 a6.5 6.5 0 0 1 -7 -11" fill="#ffe08a"/><rect x="4" y="20" width="11" height="26" fill="#4a5568"/><rect x="17" y="11" width="13" height="35" fill="#5b6a85"/><rect x="32" y="24" width="12" height="22" fill="#4a5568"/><g fill="#ffd77a"><rect x="7" y="24" width="3" height="3"/><rect x="7" y="32" width="3" height="3"/><rect x="20" y="15" width="3" height="3"/><rect x="25" y="22" width="3" height="3"/><rect x="20" y="31" width="3" height="3"/><rect x="35" y="28" width="3" height="3"/><rect x="39" y="36" width="3" height="3"/></g>',
+  // The city: tall houses with lit windows at night, the moon.
+  city: place(
+    'city',
+    '#1f2c5a',
+    '<path d="M38 4 a7 7 0 1 0 6.5 10.5 a5.5 5.5 0 0 1 -6.5 -10.5Z" fill="#ffe08a"/><g fill="#fff"><circle cx="10" cy="8" r="0.9"/><circle cx="26" cy="5" r="0.9"/><circle cx="19" cy="13" r="0.7"/></g>' +
+      '<rect x="3" y="22" width="11" height="26" fill="#4f6fa8"/><rect x="15" y="12" width="12" height="36" fill="#7a5aa8"/>' +
+      '<rect x="28" y="19" width="9" height="29" fill="#3f8fa0"/><rect x="38" y="27" width="10" height="21" fill="#4f6fa8"/>' +
+      '<g fill="#ffd77a"><rect x="5.5" y="25" width="2.5" height="3"/><rect x="9.5" y="25" width="2.5" height="3"/><rect x="5.5" y="31" width="2.5" height="3"/><rect x="9.5" y="37" width="2.5" height="3"/>' +
+      '<rect x="17.5" y="15" width="3" height="3"/><rect x="22" y="15" width="3" height="3"/><rect x="17.5" y="21" width="3" height="3"/><rect x="22" y="27" width="3" height="3"/><rect x="17.5" y="33" width="3" height="3"/><rect x="22" y="39" width="3" height="3"/>' +
+      '<rect x="30.5" y="22" width="2.5" height="3"/><rect x="30.5" y="28" width="2.5" height="3"/><rect x="33.8" y="34" width="2.5" height="3"/><rect x="40.5" y="30" width="2.5" height="3"/><rect x="44" y="36" width="2.5" height="3"/></g>',
   ),
-  desert: svg(
-    '<circle cx="34" cy="12" r="8" fill="#ffd23f"/><path d="M2 44 Q14 30 26 38 Q36 30 46 40 V46 H2Z" fill="#e1b874"/><path d="M12 40 V22 M12 30 H7 V24 M12 27 H17 V21" stroke="#3f8f45" stroke-width="4" stroke-linecap="round" fill="none"/>',
+  // The desert: a pyramid in the sand, a cactus, the sun.
+  desert: place(
+    'desert',
+    '#8fd0ff',
+    '<circle cx="37" cy="11" r="6.5" fill="#ffd23f"/><path d="M5 38 L21 13 L37 38Z" fill="#e2b45c"/><path d="M21 13 L37 38 H26Z" fill="#c8954a"/>' +
+      '<path d="M0 36 Q12 31 24 36 Q36 31 48 35 V48 H0Z" fill="#f0c878"/>' +
+      '<path d="M38 44 V27 M38 35 H34 V30 M38 32 H42 V27" stroke="#2f8f45" stroke-width="3.4" stroke-linecap="round" fill="none"/>',
   ),
-  jungle: svg(
-    '<path d="M2 46 V30 Q12 22 24 30 Q36 20 46 30 V46Z" fill="#2f7a35"/><path d="M14 44 V24" stroke="#6b4a2a" stroke-width="3"/><path d="M14 24 Q4 20 2 26 M14 24 Q22 16 30 22 M14 24 Q10 12 18 8 M14 24 Q26 26 26 34" stroke="#3fae4a" stroke-width="4" fill="none" stroke-linecap="round"/><circle cx="36" cy="14" r="5" fill="#d8342b"/><path d="M36 9 l4 -4" stroke="#ffd23f" stroke-width="3"/>',
+  // The jungle: a monkey hanging from a liana among big green leaves.
+  jungle: place(
+    'jungle',
+    '#bfe8d0',
+    '<circle cx="5" cy="19" r="11" fill="#2f7a35"/><circle cx="43" cy="17" r="12" fill="#2f7a35"/><path d="M0 30 Q24 22 48 30 V48 H0Z" fill="#3f9a45"/>' +
+      '<path d="M0 48 Q4 33 17 35 Q8 40 7 48Z M48 48 Q44 31 31 35 Q40 40 41 48Z" fill="#5fc25a"/>' +
+      '<path d="M24 0 Q21.5 8 24 15.5" stroke="#6b4a2a" stroke-width="1.8" fill="none"/><path d="M24 15 L23.2 19.5" stroke="#7a4e32" stroke-width="2.4" stroke-linecap="round"/>' +
+      '<ellipse cx="23" cy="32" rx="4" ry="4.6" fill="#7a4e32"/><path d="M21 36 l-2 4 M25 36 l2 4" stroke="#7a4e32" stroke-width="2.4" stroke-linecap="round"/>' +
+      '<path d="M26.6 34 Q32 35 31 29.5" stroke="#7a4e32" stroke-width="1.6" fill="none"/>' +
+      '<circle cx="17.6" cy="23.5" r="1.9" fill="#e0b48a"/><circle cx="28.4" cy="23.5" r="1.9" fill="#e0b48a"/><circle cx="23" cy="24" r="5.4" fill="#7a4e32"/>' +
+      '<ellipse cx="23" cy="25.4" rx="3.8" ry="3.2" fill="#e0b48a"/><circle cx="21.6" cy="24.4" r="0.8" fill="#151a22"/><circle cx="24.4" cy="24.4" r="0.8" fill="#151a22"/>' +
+      '<path d="M21.8 26.8 Q23 27.8 24.2 26.8" stroke="#151a22" stroke-width="0.8" fill="none"/>',
   ),
-  harbor: svg(
-    '<path d="M2 36 H46 V46 H2Z" fill="#2b6c9c"/><path d="M8 34 H34 L30 40 H12Z" fill="#d8342b"/><rect x="14" y="27" width="6" height="7" fill="#f6c218"/><rect x="21" y="27" width="6" height="7" fill="#2e86de"/><path d="M38 34 V6 H30 M38 10 L28 10 M32 10 V20" stroke="#f39c12" stroke-width="3" fill="none"/><rect x="29" y="20" width="6" height="5" fill="#2ea84f"/>',
+  // The harbour: a big ship with containers at the quay, a crane.
+  harbor: place(
+    'harbor',
+    '#9ad7ff',
+    '<path d="M0 34 H48 V48 H0Z" fill="#2b6c9c"/><path d="M0 30 H14 V48 H0Z" fill="#8a929c"/>' +
+      '<path d="M7 30 V7 H31" stroke="#f39c12" stroke-width="2.6" fill="none"/><path d="M7 12.5 L12.5 7" stroke="#f39c12" stroke-width="2"/>' +
+      '<path d="M27 7 V15" stroke="#151a22" stroke-width="1"/><rect x="24.5" y="15" width="5" height="4" fill="#2ea84f"/>' +
+      '<path d="M14 30 H46 L42 38 H17Z" fill="#2459a8"/><path d="M15.4 33.5 H44.6 L43.9 35 H16.2Z" fill="#d8342b"/>' +
+      '<rect x="17.5" y="24" width="7" height="6" fill="#d8342b"/><rect x="25" y="24" width="7" height="6" fill="#ffd23f"/><rect x="32.5" y="24" width="6" height="6" fill="#2ea84f"/>' +
+      '<rect x="21" y="19" width="7" height="5" fill="#2e86de"/><rect x="39.5" y="21" width="4" height="9" fill="#fff"/>' +
+      '<path d="M16 42 q4 -2.5 8 0 t8 0 t8 0" stroke="#bfe6ff" stroke-width="1.8" fill="none"/>',
   ),
-  rainbow: svg(
-    '<path d="M4 38 a20 20 0 0 1 40 0" stroke="#ff3b30" stroke-width="4" fill="none"/><path d="M8 38 a16 16 0 0 1 32 0" stroke="#ffcc00" stroke-width="4" fill="none"/><path d="M12 38 a12 12 0 0 1 24 0" stroke="#34c759" stroke-width="4" fill="none"/><path d="M16 38 a8 8 0 0 1 16 0" stroke="#32ade6" stroke-width="4" fill="none"/><ellipse cx="13" cy="14" rx="10" ry="6" fill="#c9d1d9"/><g stroke="#7fc4ff" stroke-width="2.5" stroke-linecap="round"><path d="M8 24 l-2 5 M14 24 l-2 5 M20 24 l-2 5"/></g>',
+  // The rainbow: a rainbow over a green hill, a little cloud at each end.
+  rainbow: place(
+    'rainbow',
+    '#9ad7ff',
+    '<path d="M0 40 Q24 32 48 40 V48 H0Z" fill="#5fae4a"/>' +
+      '<g fill="none" stroke-width="3.6"><path d="M4 40 a20 20 0 0 1 40 0" stroke="#ff3b30"/><path d="M7.6 40 a16.4 16.4 0 0 1 32.8 0" stroke="#ffcc00"/>' +
+      '<path d="M11.2 40 a12.8 12.8 0 0 1 25.6 0" stroke="#34c759"/><path d="M14.8 40 a9.2 9.2 0 0 1 18.4 0" stroke="#32ade6"/><path d="M18.4 40 a5.6 5.6 0 0 1 11.2 0" stroke="#8e44ad"/></g>' +
+      '<ellipse cx="6" cy="39" rx="7.5" ry="4.6" fill="#fff"/><ellipse cx="42" cy="39" rx="7.5" ry="4.6" fill="#fff"/>',
   ),
 };
 
@@ -53,6 +126,14 @@ export const ICON = {
   arrowRight: svg(
     '<path d="M8 28 Q8 10 32 10 L32 4 L44 14 L32 24 L32 18 Q16 18 16 28Z" fill="#ffd23f" stroke="#151a22" stroke-width="2"/>',
     '0 0 48 32',
+  ),
+  /** A magnifying glass: "look for this" (by the seek-and-find's cloud). */
+  magnifier: svg(
+    '<circle cx="20" cy="20" r="12" fill="#e9f6ff" stroke="#151a22" stroke-width="5"/><path d="M14 16 a7 7 0 0 1 6 -5" stroke="#fff" stroke-width="2.5" fill="none" stroke-linecap="round"/><path d="M29.5 29.5 L41 41" stroke="#151a22" stroke-width="9" stroke-linecap="round"/><path d="M30.5 30.5 L40 40" stroke="#f39c12" stroke-width="5" stroke-linecap="round"/>',
+  ),
+  /** A hand with its finger out, tapping (the fingertip at the top, at x 22.5). */
+  hand: svg(
+    '<path d="M19 6 a3.5 3.5 0 0 1 7 0 V22 l1 -0.5 a3.3 3.3 0 0 1 4.6 2.2 l0.4 -0.2 a3.3 3.3 0 0 1 4.6 2.4 l0.3 -0.1 a3.2 3.2 0 0 1 4.2 3 V34 c0 7 -5 12 -12 12 h-3 c-5 0 -8 -3 -10.5 -7 L9.5 31 a3.4 3.4 0 0 1 5.6 -3.8 L19 32Z" fill="#fff" stroke="#151a22" stroke-width="2.4" stroke-linejoin="round"/>',
   ),
   arrowStraight: svg(
     '<path d="M24 2 L36 14 H29 V30 H19 V14 H12Z" fill="#ffd23f" stroke="#151a22" stroke-width="2"/>',

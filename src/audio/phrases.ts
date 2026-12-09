@@ -6,7 +6,7 @@
 import type { CamMode } from '../render/cameraRig';
 import type { TapKind } from '../render/tappables';
 import type { WorldId } from '../core/types';
-import type { StickerId } from '../core/album';
+import type { SeekKind, StickerId } from '../core/album';
 import type { PaintColor, StationItem } from '../core/workshop';
 
 /** The train sets the child can pick (by train set id). */
@@ -19,7 +19,7 @@ const TRAIN: Record<string, string> = {
   'steam-red': 'Red steam train',
   'steam-blue': 'Blue steam train',
   'steam-black': 'Black steam train',
-  // Special trains, unlocked by full album pages.
+  // Special trains, unlocked by stickers in the album.
   tram: 'Old tram',
   plough: 'Snowplough',
   'steam-seaside': 'Seaside train',
@@ -40,6 +40,34 @@ const WORLD: Record<WorldId, string> = {
   jungle: 'Jungle',
   harbor: 'Harbour',
   rainbow: 'Rainbow',
+};
+
+/**
+ * Where a traveller wants to go, said when they get on and when the child
+ * taps their badge: the place in the world's picture (a parent says the same
+ * in Slovak: "ujo ide do hôr", "k moru", "na farmu").
+ */
+const DEST: Record<WorldId, string> = {
+  meadow: 'To the farm!',
+  mountains: 'To the mountains!',
+  sea: 'To the sea!',
+  city: 'To the city!',
+  desert: 'To the desert!',
+  jungle: 'To the jungle!',
+  harbor: 'To the harbour!',
+  rainbow: 'To the rainbow!',
+};
+
+/** A tap on the seek-and-find's cloud: what to look for. */
+const FIND: Record<SeekKind, string> = {
+  tractor: 'Find the tractor!',
+  eagle: 'Find the eagle!',
+  dolphin: 'Find the dolphin!',
+  helicopter: 'Find the helicopter!',
+  jeep: 'Find the jeep!',
+  elephant: 'Find the elephant!',
+  seaplane: 'Find the seaplane!',
+  butterfly: 'Find the butterfly!',
 };
 
 /**
@@ -228,6 +256,8 @@ const TRAVEL = {
 export const PHRASEBOOK = {
   train: TRAIN,
   world: WORLD,
+  dest: DEST,
+  find: FIND,
   tap: TAP,
   camera: CAMERA,
   junction: JUNCTION,

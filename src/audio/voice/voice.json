@@ -381,6 +381,54 @@
       "speed": 0.85,
       "heard": "Doors opening."
     },
+    "find-the-butterfly": {
+      "text": "Find the butterfly!",
+      "say": "Find the butterfly.",
+      "speed": 0.9,
+      "heard": "Find the butterfly."
+    },
+    "find-the-dolphin": {
+      "text": "Find the dolphin!",
+      "say": "Find the dolphin.",
+      "speed": 0.9,
+      "heard": "Find the Dolphin"
+    },
+    "find-the-eagle": {
+      "text": "Find the eagle!",
+      "say": "Find the eagle.",
+      "speed": 0.95,
+      "heard": "Find the eagle."
+    },
+    "find-the-elephant": {
+      "text": "Find the elephant!",
+      "say": "Find the elephant!",
+      "speed": 0.95,
+      "heard": "Find the elephant."
+    },
+    "find-the-helicopter": {
+      "text": "Find the helicopter!",
+      "say": "Find the helicopter,",
+      "speed": 0.95,
+      "heard": "Find the helicopter."
+    },
+    "find-the-jeep": {
+      "text": "Find the jeep!",
+      "say": "Find the jeep.",
+      "speed": 0.95,
+      "heard": "Find the Jeep."
+    },
+    "find-the-seaplane": {
+      "text": "Find the seaplane!",
+      "say": "Find the seaplane,",
+      "speed": 0.95,
+      "heard": "Find the seat plane."
+    },
+    "find-the-tractor": {
+      "text": "Find the tractor!",
+      "say": "Find the tractor,",
+      "speed": 0.9,
+      "heard": "Find the tractor."
+    },
     "fireworks": {
       "text": "Fireworks!",
       "say": "Fireworks,",
@@ -638,6 +686,54 @@
       "say": "Thank you,",
       "speed": 0.95,
       "heard": "Thank you."
+    },
+    "to-the-city": {
+      "text": "To the city!",
+      "say": "To the city.",
+      "speed": 0.95,
+      "heard": "to the city."
+    },
+    "to-the-desert": {
+      "text": "To the desert!",
+      "say": "To the desert,",
+      "speed": 0.95,
+      "heard": "To the desert."
+    },
+    "to-the-farm": {
+      "text": "To the farm!",
+      "say": "To the farm!",
+      "speed": 0.95,
+      "heard": "To the farm."
+    },
+    "to-the-harbour": {
+      "text": "To the harbour!",
+      "say": "To the harbour,",
+      "speed": 0.95,
+      "heard": "to the harbor."
+    },
+    "to-the-jungle": {
+      "text": "To the jungle!",
+      "say": "To the jungle!",
+      "speed": 0.9,
+      "heard": "to the jungle."
+    },
+    "to-the-mountains": {
+      "text": "To the mountains!",
+      "say": "To the mountains,",
+      "speed": 0.85,
+      "heard": "to the mountains."
+    },
+    "to-the-rainbow": {
+      "text": "To the rainbow!",
+      "say": "To the rainbow!",
+      "speed": 0.95,
+      "heard": "To the rainbow."
+    },
+    "to-the-sea": {
+      "text": "To the sea!",
+      "say": "To the sea.",
+      "speed": 0.95,
+      "heard": "to the sea."
     },
     "tunnel": {
       "text": "Tunnel!",
