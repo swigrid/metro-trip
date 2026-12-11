@@ -38,11 +38,15 @@ describe('recorded English words', () => {
     expect(Object.keys(info.clips).sort()).toEqual(files.map((f) => f.slice(0, -4)).sort());
     for (const [name, take] of Object.entries(info.clips)) expect(clipName(take.text)).toBe(name);
     expect(info.model).toContain('Kokoro-82M');
-    // A British English woman's voice.
+    // A British English woman's voice; only Santa's "Ho ho ho!" is his own deep one.
     expect(info.voice).toMatch(/^bf_/);
+    const own = Object.entries(info.clips).filter(([, take]) => (take as { voice?: string }).voice);
+    expect(own.map(([name, take]) => [name, (take as { voice?: string }).voice])).toEqual([
+      ['ho-ho-ho', 'am_santa'],
+    ]);
   });
 
-  it('clips are small mp3 files without tags, all together under a megabyte', () => {
+  it('clips are small mp3 files without tags, all together under 1.3 MB', () => {
     let total = 0;
     for (const f of files) {
       const bytes = readFileSync(new URL(f, DIR));
@@ -53,6 +57,7 @@ describe('recorded English words', () => {
       expect(bytes[0], f).toBe(0xff);
       expect(bytes[1]! & 0xe0, f).toBe(0xe0);
     }
-    expect(total).toBeLessThan(1_000_000);
+    // (The Christmas world's words brought it over a megabyte; it is all precached for offline play.)
+    expect(total).toBeLessThan(1_300_000);
   });
 });

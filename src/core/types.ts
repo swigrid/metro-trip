@@ -7,6 +7,7 @@ export const ALL_WORLDS = [
   'jungle',
   'harbor',
   'rainbow',
+  'christmas',
 ] as const;
 export type WorldId = (typeof ALL_WORLDS)[number];
 

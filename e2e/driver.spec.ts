@@ -77,6 +77,8 @@ async function rideThrough(page: Page, act: Act): Promise<Set<string>> {
   return seen;
 }
 
+// Seed 23: a red signal comes within the first few pieces (seed 21 now rides into the Christmas
+// world and meets its first signal much later, too late for a slow test machine).
 test('driver mode by touch: start, red signal, junction and station all wait for the child', async ({
   page,
 }) => {
@@ -86,7 +88,7 @@ test('driver mode by touch: start, red signal, junction and station all wait for
   page.on('console', (m) => {
     if (m.type() === 'error') errors.push(m.text());
   });
-  await page.goto('./?e2e&nosw&seed=21');
+  await page.goto('./?e2e&nosw&seed=23');
   // The start screen: two big pictures, the trip (picked last, the default) has the ring.
   await expect(page.locator('.mode-picker')).toBeVisible();
   await expect(page.locator('.mode')).toHaveCount(2);
@@ -132,7 +134,7 @@ test('driver mode with a controller only', async ({ page }, info) => {
   test.skip(info.project.name !== 'ipad-webkit');
   test.setTimeout(240_000);
   await page.addInitScript(fakePad, 'Xbox Wireless Controller');
-  await page.goto('./?e2e&nosw&seed=21');
+  await page.goto('./?e2e&nosw&seed=23');
   await expect(page.locator('.mode-picker')).toBeVisible();
   await connectPad(page);
   // The focus starts on the mode picked last; the d-pad moves it, the bottom button picks.

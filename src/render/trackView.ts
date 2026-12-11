@@ -14,6 +14,7 @@ import {
   staggerAt,
   supportPositions,
   wireHeightAt,
+  wireSpan,
 } from '../core/catenary';
 import { PLATFORM_HALF, PLATFORM_SIDE, SECOND_LAT, SECOND_SIDE } from '../core/doubleTrack';
 import { inRange, type Piece } from '../core/path';
@@ -170,14 +171,20 @@ const messengerLateral = (piece: Piece, s: number) => staggerAt(piece.path.lengt
 const messengerUp = (piece: Piece, s: number) => contactY(piece, s) + messengerOffsetAt(piece.path.length, s);
 
 /** Contact wires and messenger wires over both tracks as one thin mesh. */
-export function buildWires(piece: Piece): Mesh {
+export function buildWires(piece: Piece): Mesh | null {
   const path = piece.path;
   const L = path.length;
   const pos: number[] = [];
-  const open = rangesWhere(L, (s) => !inRange(piece.tunnel, s, 1.5), 0.5);
+  // Only where the piece is under the overhead line (none in a steam world, see wireSpan).
+  const span = wireSpan(piece);
+  if (!span) return null;
+  const [w0, w1] = span;
+  const open = rangesWhere(L, (s) => !inRange(piece.tunnel, s, 1.5) && s >= w0 && s <= w1, 0.5);
   for (const c of TRACKS) {
     pos.push(
       ...sweep(path, wireProfile(0.035), {
+        s0: w0,
+        s1: w1,
         step: 0.75,
         offset: (s) => [c + staggerAt(L, s), contactY(piece, s)],
       }),
@@ -205,6 +212,12 @@ export interface CatenaryOptions {
   mastFree?: (x: number, z: number) => boolean;
   /** A mast was put up at (x, z) (it takes the ground there). */
   onMast?: (x: number, z: number) => void;
+  /**
+   * A mast with its boom at local arc length `s`: the foot of the mast, its
+   * top, and the boom from the mast out over both tracks (the Christmas world
+   * hangs its lights and garlands there).
+   */
+  onSupport?: (s: number, foot: Vector3, top: Vector3, boomFrom: Vector3, boomTo: Vector3) => void;
 }
 
 /**
@@ -223,7 +236,14 @@ export function buildCatenary(piece: Piece, b: GeoBuilder, opts: CatenaryOptions
   const mastLats = [SECOND_LAT + SECOND_SIDE * MAST_OFFSET, -SECOND_SIDE * MAST_OFFSET];
 
   const hall = depotHall(piece);
-  for (const s of supportPositions(L)) {
+  // Only where the piece is under the overhead line, with a mast where the wire ends or starts.
+  const wire = wireSpan(piece);
+  if (!wire) return;
+  const [w0, w1] = wire;
+  const supports = supportPositions(L).filter((s) => s > w0 + 6 && s < w1 - 6);
+  if (w1 < L - 0.5) supports.push(w1);
+  if (w0 > 0.5) supports.unshift(w0);
+  for (const s of supports) {
     const yc = contactY(piece, s);
     const latC = staggerAt(L, s);
     if (hall && s > hall.s0 - 2) {
@@ -301,6 +321,13 @@ export function buildCatenary(piece: Piece, b: GeoBuilder, opts: CatenaryOptions
       STEEL,
     );
     b.rod(at(piece, s, farLat, boomY + 0.02, A), at(piece, s, farLat, lowY - 0.02, B), 0.07, STEEL);
+    opts.onSupport?.(
+      s,
+      base.clone(),
+      at(piece, s, mastLat, mastTop, A).clone(),
+      at(piece, s, mastIn, lowY, B).clone(),
+      at(piece, s, farLat, lowY, new Vector3()),
+    );
     for (const c of TRACKS) {
       // Messenger hanger with an insulator and its clamp.
       b.rod(at(piece, s, c + latM, lowY, A), at(piece, s, c + latM, ym + 0.08, B), 0.05, CLAMP);
@@ -318,11 +345,11 @@ export function buildCatenary(piece: Piece, b: GeoBuilder, opts: CatenaryOptions
 
   // Droppers between messenger and contact wire.
   const { span } = spanLayout(L);
-  for (let k = 0; k * span < L - 0.5; k++) {
+  for (let k = 0; k * span < w1 - 0.5; k++) {
     const n = Math.max(3, Math.round(span / 4.5));
     for (let i = 1; i < n; i++) {
       const s = k * span + (span * i) / n;
-      if (s >= L || inRange(piece.tunnel, s, 2)) continue;
+      if (s >= L || s < w0 || s > w1 || inRange(piece.tunnel, s, 2)) continue;
       for (const c of TRACKS)
         b.rod(
           at(piece, s, c + staggerAt(L, s), contactY(piece, s) + 0.02, A),
@@ -334,7 +361,7 @@ export function buildCatenary(piece: Piece, b: GeoBuilder, opts: CatenaryOptions
   }
 
   // Section insulators on the contact wires.
-  for (const s of sectionInsulators(L)) {
+  for (const s of sectionInsulators(L).filter((x) => x > w0 + 2 && x < w1 - 2)) {
     const yc = contactY(piece, s);
     for (const c of TRACKS) {
       const p = at(piece, s, c + staggerAt(L, s), yc + 0.05, A);

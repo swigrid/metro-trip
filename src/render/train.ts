@@ -17,7 +17,7 @@ import {
   SpriteMaterial,
   Vector3,
 } from 'three';
-import { staggerAt } from '../core/catenary';
+import { hasWire, staggerAt } from '../core/catenary';
 import { SECOND_LAT } from '../core/doubleTrack';
 import type { OncomingLine } from '../core/oncoming';
 import { clamp } from '../core/math';
@@ -143,6 +143,10 @@ export interface DoorSpec {
   halfWidth: number;
 }
 
+/** Height of a folded pantograph's head above its base, and how fast it rises or folds (m/s). */
+const PANTO_FOLDED = 0.42;
+const PANTO_RATE = 2.2;
+
 /** Single-arm pantograph whose head follows the contact wire exactly. */
 class Pantograph {
   readonly group = new Group();
@@ -252,6 +256,8 @@ export interface TrainTrack {
   pointAt(s: number, out?: Vector3): Vector3;
   /** World position of the contact wire above the track at `s` (with its zig-zag). */
   wireAt(s: number, out: Vector3): Vector3;
+  /** Is there a contact wire over the track at `s` (none in a steam world, see core/catenary.ts)? */
+  hasWire(s: number): boolean;
 }
 
 /** Our train's track: the route. */
@@ -267,6 +273,10 @@ export function routeTrack(route: Route): TrainTrack {
       out.z += Math.cos(h) * lat;
       out.y += contactY(piece, local);
       return out;
+    },
+    hasWire: (s) => {
+      const { piece, local } = route.locate(s);
+      return hasWire(piece, local);
     },
   };
 }
@@ -288,6 +298,10 @@ export function secondTrack(line: OncomingLine): TrainTrack {
       out.z += Math.cos(h) * lat;
       out.y += contactY(piece, base);
       return out;
+    },
+    hasWire: (s) => {
+      const { piece, local } = line.locate(-s);
+      return hasWire(piece, piece.path2.baseS(local));
     },
   };
 }
@@ -706,21 +720,40 @@ export class TrainModel extends TrainBase {
     this.setDoors(0, 0);
   }
 
+  /** The pantographs have not been placed yet (they start where they belong, without moving there). */
+  private pantoFresh = true;
+
   protected animate(u: TrainUpdate): void {
     if (this.beacon) this.beacon.color.set(Math.sin(u.time * 9) > 0 ? 0xffc43d : 0x8a4a10);
     for (let i = 0; i < this.cars.length; i++) {
       const car = this.cars[i]!;
       if (!car.pantograph) continue;
       const sc = u.sFront - CAR_LENGTH / 2 - i * (CAR_LENGTH + CAR_GAP);
-      this.updatePantograph(car, car.pantograph, u.track, sc);
+      this.updatePantograph(car, car.pantograph, u.track, sc, u.dt);
     }
+    this.pantoFresh = false;
   }
 
-  private updatePantograph(car: CarView, p: Pantograph, track: TrainTrack, sCarCentre: number): void {
-    const wire = track.wireAt(sCarCentre + p.localX + 0.2, tW);
+  /** Is every pantograph pressing on a wire now (not folded down where there is none)? */
+  get pantographsUp(): boolean {
+    return this.cars.every((c) => !c.pantograph || c.pantograph.height > PANTO_FOLDED + 0.5);
+  }
+
+  private updatePantograph(
+    car: CarView,
+    p: Pantograph,
+    track: TrainTrack,
+    sCarCentre: number,
+    dt: number,
+  ): void {
+    const s = sCarCentre + p.localX + 0.2;
+    const wire = track.wireAt(s, tW);
     wire.y -= 0.035;
     car.group.worldToLocal(wire);
-    p.setHeight(wire.y - p.group.position.y);
+    // Under the wire the head presses on it; where the wire ends (a steam world) it folds down.
+    const want = track.hasWire(s) ? wire.y - p.group.position.y : PANTO_FOLDED;
+    const step = this.pantoFresh ? Infinity : dt * PANTO_RATE;
+    p.setHeight(p.height + Math.max(-step, Math.min(step, want - p.height)));
   }
 }
 

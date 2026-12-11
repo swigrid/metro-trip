@@ -8,6 +8,7 @@ import {
   Vector3,
   type Scene,
 } from 'three';
+import { dotTexture } from './materials';
 
 const N = 600;
 const PALETTE = [0xff3b30, 0xffcc00, 0x34c759, 0x32ade6, 0xaf52de, 0xff9500, 0xffffff];
@@ -30,9 +31,12 @@ export class Fx {
   constructor(scene: Scene) {
     this.geo.setAttribute('position', new BufferAttribute(this.pos, 3));
     this.geo.setAttribute('color', new BufferAttribute(this.col, 3));
+    // Round soft dots (not squares, which show up close to the camera).
+    const tex = dotTexture();
     this.mat = new PointsMaterial({
-      size: 0.5,
+      size: 0.6,
       vertexColors: true,
+      ...(tex ? { map: tex } : {}),
       transparent: true,
       blending: AdditiveBlending,
       depthWrite: false,

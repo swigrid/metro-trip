@@ -95,7 +95,8 @@ test('a new game has three worlds; every few stations one more opens, and stays'
   await page.goto('./?e2e&mode=trip&nosw&seed=7');
   await page.waitForFunction(() => (window as unknown as Debug).__metro?.state !== undefined);
   let st = await state(page);
-  expect(st.openWorlds).toEqual(['meadow', 'mountains', 'sea']);
+  // (The Christmas world off the mountains is open with its own switch, not by riding.)
+  expect(st.openWorlds).toEqual(['meadow', 'mountains', 'sea', 'christmas']);
   await expect(page.locator('.world.locked')).toHaveCount(5);
   // Three stations already: the next one opens the city.
   await setStations(page, 3);
@@ -113,7 +114,7 @@ test('a new game has three worlds; every few stations one more opens, and stays'
   await expect.poll(() => said(page), { timeout: 10_000 }).toContain('City at night');
   await page.reload();
   await page.waitForFunction(() => (window as unknown as Debug).__metro?.state !== undefined);
-  expect((await state(page)).openWorlds).toEqual(['meadow', 'mountains', 'sea', 'city']);
+  expect((await state(page)).openWorlds).toEqual(['meadow', 'mountains', 'sea', 'city', 'christmas']);
 
   // The parent switches the opening off: every world at once; and the seek-and-find off: none comes.
   await page.locator('.parent-corner').dispatchEvent('pointerdown');
@@ -122,7 +123,7 @@ test('a new game has three worlds; every few stations one more opens, and stays'
   await page.locator('[data-act="feature"][data-k="seek"][data-v="off"]').click();
   await page.locator('.parent [data-act="close"]').click();
   st = await state(page);
-  expect(st.openWorlds).toHaveLength(8);
+  expect(st.openWorlds).toHaveLength(9);
   expect(st.features).toMatchObject({ seek: false, unlockWorlds: false });
   await expect(page.locator('.world.locked')).toHaveCount(0);
   await seekSoon(page);

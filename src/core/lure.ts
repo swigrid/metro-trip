@@ -50,6 +50,7 @@ export const FRIEND = {
   jungle: 'monkey',
   harbor: 'cat',
   rainbow: 'duck',
+  christmas: 'reindeer',
 } as const satisfies Record<WorldId, string>;
 
 export type FriendKind = (typeof FRIEND)[WorldId];
@@ -104,6 +105,7 @@ export const PEEK: Record<WorldId, { art: StickerId; move: PeekMove }> = {
   jungle: { art: 'monkey', move: 'swing' },
   harbor: { art: 'ship', move: 'sail' },
   rainbow: { art: 'butterfly', move: 'fly' },
+  christmas: { art: 'jackInBox', move: 'pop' },
 };
 
 // ---------- the favourite world grows ----------
@@ -128,6 +130,7 @@ export const GROWS = {
   jungle: ['parrots', 'waterfall', 'elephants'],
   harbor: ['seagulls', 'cruiseShip', 'fireworks'],
   rainbow: ['butterflies', 'balloons', 'doubleRainbow'],
+  christmas: ['skaters', 'gingerbreadMen', 'fireworks'],
 } as const satisfies Record<WorldId, readonly [string, string, string]>;
 
 export type GrowThing = (typeof GROWS)[WorldId][number];

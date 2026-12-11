@@ -69,6 +69,7 @@ export const WORLD_ROADS: Record<WorldId, Partial<Record<RoadKind, number>>> = {
   jungle: { lane: 1, track: 2 },
   harbor: { avenue: 2, road: 1 },
   rainbow: { road: 1, lane: 1, track: 1 },
+  christmas: { lane: 2, track: 1 },
 };
 
 /** The road a crossing piece in this world gets. */

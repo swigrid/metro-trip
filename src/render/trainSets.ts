@@ -1,8 +1,9 @@
 /**
  * Our own train designs: four metro trains whose colours nod to the Prague
  * metro lines (green, yellow, red) and four old-fashioned steam trains, there
- * from the start, and eight special trains a full album page unlocks in the
- * depot (see core/album.ts). None of them copies a real vehicle, livery or logo.
+ * from the start, and nine special trains a full album page unlocks in the
+ * depot (see core/album.ts), the last the Christmas express every train turns
+ * into in the Christmas world. None of them copies a real vehicle, livery or logo.
  */
 export type NoseShape = 'round' | 'wedge' | 'flat' | 'bullet';
 export type ChimneyShape = 'stack' | 'balloon' | 'capped' | 'bell';
@@ -74,6 +75,12 @@ export interface SteamSet extends SetBase {
   drivers: 2 | 3;
   /** A band of this colour along the coaches' windows (the seaside train). */
   coachBand?: number;
+  /**
+   * The Christmas express (our own design): a big black engine with a large
+   * head lamp and a bell, a long row of coaches with their windows always
+   * lit and a string of lights along the roofs, plenty of steam.
+   */
+  express?: boolean;
 }
 
 export type TrainSet = MetroSet | SteamSet;
@@ -245,6 +252,40 @@ export const TRAIN_SETS: readonly TrainSet[] = [
     horn: { kind: 'whistle', tone: 0.45, blasts: [{ at: 0, len: 1.1, notes: [587, 698, 880] }] },
   },
 ];
+
+/**
+ * The Christmas express every train turns into in the Christmas world (our
+ * own design, no film's train: no lettering, own colours): a big black
+ * engine, a tender and five night-blue coaches with warm lit windows.
+ */
+export const EXPRESS: SteamSet = {
+  id: 'steam-christmas',
+  kind: 'steam',
+  express: true,
+  boiler: 0x1c1d22,
+  smokebox: 0x34373f,
+  cab: 0x1c1d22,
+  roof: 0x2a2c33,
+  trim: 0xc8ced6,
+  wheels: 0xb5302a,
+  coach: 0x24477e,
+  coachLower: 0x14284a,
+  coachRoof: 0x9aa3ad,
+  chimney: 'stack',
+  tender: true,
+  cowcatcher: true,
+  drivers: 2,
+  cars: 7,
+  // A deep, long chime whistle: "whoo... whoooo".
+  horn: {
+    kind: 'whistle',
+    tone: 0.55,
+    blasts: [
+      { at: 0, len: 0.45, notes: [311, 392, 466] },
+      { at: 0.6, len: 1.3, notes: [311, 392, 466] },
+    ],
+  },
+};
 
 /** Special trains, unlocked one by one by full album pages (see core/album.ts PAGE_TRAIN). */
 export const SPECIAL_SETS: readonly TrainSet[] = [
@@ -418,6 +459,7 @@ export const SPECIAL_SETS: readonly TrainSet[] = [
       ],
     },
   },
+  EXPRESS,
 ];
 
 /** Every train: those there from the start, then the special ones. */

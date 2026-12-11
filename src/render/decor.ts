@@ -25,6 +25,8 @@ import { WORLDS } from '../core/worlds';
 import * as P from './props';
 import { sweep } from './sweep';
 import type { TapKind, TapOptions, TapRegistry, Tappable } from './tappables';
+import type { StationInfo } from './structures';
+import { christmas } from './xmasDecor';
 
 export interface DecorCtx {
   piece: Piece;
@@ -58,6 +60,10 @@ export interface DecorCtx {
   grow: readonly GrowThing[];
   /** ...and what of it found a place on this piece. */
   grown: GrowThing[];
+  /** The station on this piece, once built (the Christmas world puts its big tree beside it). */
+  station?: StationInfo | null;
+  /** What to do when our train stops at this piece's station (the big Christmas tree lights up). */
+  arrive?: (() => void)[];
 }
 
 export interface Spot {
@@ -113,7 +119,7 @@ export function findSpot(
  * builds one and says whether it fitted (its real outline, see `put` and
  * `addTap`); one that does not gets another spot or two.
  */
-function* scatter(
+export function* scatter(
   ctx: DecorCtx,
   n: number,
   minD: number,
@@ -948,6 +954,7 @@ const DECOR: Record<WorldId, (ctx: DecorCtx) => Steps> = {
   jungle,
   harbor,
   rainbow,
+  christmas,
 };
 
 /** The scenery of the piece's world, one slice per step. */

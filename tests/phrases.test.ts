@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PHRASEBOOK, buttonGroup, phrase } from '../src/audio/phrases';
 import { ALL_WORLDS } from '../src/core/types';
+import { SURPRISES } from '../src/core/christmas';
 import { ENABLED_WORLDS } from '../src/core/worlds';
 import { CAM_MODES } from '../src/render/cameraRig';
 import type { TapKind } from '../src/render/tappables';
@@ -59,13 +60,22 @@ const TAP_KINDS = [
   'bigWheel',
   'airship',
   'waterfall',
+  'sleigh',
+  'polarBear',
+  'reindeer',
+  'elf',
+  'gingerbread',
+  'workshop',
+  'xmasTree',
+  'skater',
+  'gingerbreadMan',
 ] as const satisfies readonly TapKind[];
-// Fails to compile when a new TapKind is not listed above.
-type Missing = Exclude<TapKind, 'train' | 'oncoming' | (typeof TAP_KINDS)[number]>;
+// Fails to compile when a new TapKind is not listed above (a present says what was in it, see TOY).
+type Missing = Exclude<TapKind, 'train' | 'oncoming' | 'present' | (typeof TAP_KINDS)[number]>;
 const allListed: [Missing] extends [never] ? true : Missing = true;
 
 /** Plain English: letters, spaces and a little punctuation, no Slovak diacritics. */
-const ENGLISH = /^[A-Z][A-Za-z' ]*[a-z][!?]?$/;
+const ENGLISH = /^[A-Z][A-Za-z' -]*[a-z][!?]?$/;
 
 describe('English phrasebook', () => {
   it('names every special train and says thank you', () => {
@@ -130,8 +140,17 @@ describe('English phrasebook', () => {
     for (const [group, words] of Object.entries(PHRASEBOOK))
       for (const [item, text] of Object.entries(words)) {
         expect(text, `${group}.${item}`).toMatch(ENGLISH);
-        expect(text.split(' ').length, `${group}.${item}`).toBeLessThanOrEqual(3);
+        // Three words, four with a name of two ("To the North Pole!", "Find the polar bear!").
+        expect(text.split(' ').length, `${group}.${item}`).toBeLessThanOrEqual(4);
       }
+  });
+
+  it('names what jumps out of a present and lets Santa say his "Ho ho ho!"', () => {
+    for (const toy of SURPRISES) expect(phrase('toy', toy), toy).toBe(phrase('sticker', toy));
+    expect(phrase('santa', 'hohoho')).toBe('Ho ho ho!');
+    expect(phrase('world', 'christmas')).toBe('Merry Christmas!');
+    expect(phrase('dest', 'christmas')).toBe('To the North Pole!');
+    expect(phrase('train', 'steam-christmas')).toBe('Christmas train');
   });
 
   it('returns null for an unknown event instead of a wrong word', () => {

@@ -4,6 +4,7 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
+  MeshBasicMaterial,
   MeshLambertMaterial,
   Quaternion,
   Vector3,
@@ -103,6 +104,30 @@ function driverGeometry(r: number, wheel: number): GeoBuilder {
   return b;
 }
 
+const EXPRESS_BULBS = [0xff3b30, 0x34c759, 0xffd23f, 0x32ade6] as const;
+
+/**
+ * What makes the Christmas express's engine look big and strong: a large
+ * round head lamp on the smokebox, a brass bell on the boiler, a wreath on
+ * the smokebox door and handrails along the boiler (all our own design).
+ */
+function expressLoco(b: GeoBuilder, s: SteamSet, L: number, top: number, boilerY: number): void {
+  // The big head lamp, its housing and a visor.
+  b.cyl(0.3, 0.34, 0.55, s.smokebox, { x: L - 0.2, y: top + 0.32, rz: Math.PI / 2 }, 12);
+  b.cyl(0.36, 0.36, 0.06, s.trim, { x: L + 0.07, y: top + 0.32, rz: Math.PI / 2 }, 12);
+  b.box(0.3, 0.05, 0.6, s.smokebox, { x: L + 0.02, y: top + 0.66 });
+  // The bell in its yoke.
+  b.box(0.08, 0.35, 0.5, s.smokebox, { x: 0.05, y: top + 0.15 });
+  b.cone(0.22, 0.32, 0xd4a537, { x: 0.05, y: top + 0.42 }, 10);
+  b.sphere(0.07, 0xd4a537, { x: 0.05, y: top + 0.6 }, 6, 4);
+  // A wreath with a red bow on the smokebox door.
+  b.torus(0.32, 0.1, 0x1d5e3a, { x: L - 0.16, y: boilerY, ry: Math.PI / 2 }, Math.PI * 2, 6, 14);
+  for (const z of [-0.09, 0.09]) b.sphere(0.08, 0xd8342b, { x: L - 0.1, y: boilerY - 0.3, z, sz: 1.4 }, 6, 4);
+  // Handrails along the boiler.
+  for (const z of [-1, 1])
+    b.box(3.2, 0.04, 0.04, s.trim, { x: 0.4, y: boilerY + 0.35, z: z * (BOILER_R + 0.08) });
+}
+
 /** Old-fashioned steam train: locomotive, tender and coaches; it smokes and has no pantograph. */
 export class SteamTrain extends TrainBase {
   readonly electric = false;
@@ -119,6 +144,13 @@ export class SteamTrain extends TrainBase {
   private whistleAcc = 0;
   /** Exhaust beats since the game last asked (for the "ch-ch" sound). */
   private beats = 0;
+  /** The Christmas express's chimney, apart so it can grow out of the boiler when a train turns into it. */
+  private chimneyMesh: Mesh | null = null;
+  /** The express's cab glowing from the firebox (it flickers). */
+  private fireMat: MeshBasicMaterial | null = null;
+  /** Passengers and elves in the express's windows: their waving arms (one instanced mesh, world space). */
+  private arms: InstancedMesh | null = null;
+  private readonly wavers: { car: number; at: Vector3; side: number; phase: number }[] = [];
 
   constructor(
     readonly steam: SteamSet,
@@ -157,6 +189,71 @@ export class SteamTrain extends TrainBase {
     this.mountHeadlight(L + 0.1, this.loco.boilerY + BOILER_R + 0.15);
     this.setDoors(0, 0);
     this.animateWheels();
+    // The Christmas express: warm light in every window, day and night, and the waving arms
+    // made now (their shader is compiled before the ride with the rest of the express).
+    if (steam.express) {
+      this.windowGlow = 0.9;
+      this.wave(0);
+    }
+  }
+
+  /**
+   * Passengers and elves in the express's lit windows, as dark shapes against
+   * the light; some wave (their arms move, see `wave`).
+   */
+  private windowPeople(b: GeoBuilder, car: number): void {
+    const SHADE = 0x3a2a26;
+    let k = car * 7;
+    for (const z of [-1, 1])
+      for (const x of [-1.35, -0.45, 0.45, 1.35]) {
+        k++;
+        if (k % 4 === 0) continue;
+        const elf = k % 3 === 0;
+        const zz = z * 1.24;
+        b.box(0.36, 0.16, 0.02, SHADE, { x, y: 2.06, z: zz });
+        b.box(0.2, 0.22, 0.02, SHADE, { x, y: 2.24, z: zz });
+        b.cyl(0.11, 0.11, 0.02, SHADE, { x, y: 2.42, z: zz, rx: Math.PI / 2 }, 10);
+        // An elf's pointy hat, or a woolly hat with a bobble.
+        if (elf) b.cone(0.1, 0.24, SHADE, { x: x - 0.03, y: 2.62, z: zz, rz: 0.3 }, 4);
+        else b.cyl(0.11, 0.12, 0.08, SHADE, { x, y: 2.53, z: zz }, 8);
+        if (k % 2) this.wavers.push({ car, at: new Vector3(x + 0.16, 2.12, zz), side: z, phase: k * 1.7 });
+      }
+  }
+
+  /** The waving arms in the express's windows follow their coaches. */
+  private wave(time: number): void {
+    if (!this.wavers.length) return;
+    if (!this.arms) {
+      const geo = new BoxGeometry(0.06, 0.3, 0.02);
+      geo.translate(0, 0.15, 0);
+      const mat = new MeshBasicMaterial({ color: 0x3a2a26 });
+      this.owned.push(geo, mat);
+      this.arms = new InstancedMesh(geo, mat, this.wavers.length);
+      this.arms.frustumCulled = false;
+      this.effects.add(this.arms);
+    }
+    this.wavers.forEach((w, i) => {
+      const car = this.cars[w.car]!.group;
+      tV.copy(w.at);
+      tQ.setFromAxisAngle(Z, -0.3 + Math.sin(time * 6 + w.phase) * 0.55);
+      tM.compose(tV, tQ, tS.set(1, 1, 1)).premultiply(car.matrixWorld);
+      // A car shrunk away (while the train changes) takes its arms along.
+      if (car.scale.x < 0.5) tM.makeScale(0, 0, 0);
+      this.arms!.setMatrixAt(i, tM);
+    });
+    this.arms.instanceMatrix.needsUpdate = true;
+  }
+
+  /** The Christmas express's chimney grows out of the boiler (0: none yet, 1: whole). */
+  growChimney(k: number): void {
+    if (!this.chimneyMesh) return;
+    const c = Math.max(0.001, k);
+    this.chimneyMesh.scale.set(Math.min(1, 0.4 + c * 0.6), c, Math.min(1, 0.4 + c * 0.6));
+  }
+
+  /** Where the smoke comes out (world space): the Christmas express sparks from there. */
+  chimneyTop(out: Vector3): Vector3 {
+    return this.chimneyWorld(out);
   }
 
   private buildLoco(g: Group): CarView {
@@ -195,26 +292,41 @@ export class SteamTrain extends TrainBase {
       16,
     );
     b.cyl(0.06, 0.06, 0.12, STEEL, { x: L - 0.18, y: lo.boilerY, rz: Math.PI / 2 }, 6);
-    // Chimney: each set has its own shape.
+    // Chimney: each set has its own shape (the express's apart, see growChimney).
     const cx = lo.chimney.x;
-    switch (s.chimney) {
-      case 'stack':
-        b.cyl(0.25, 0.28, 1.0, s.smokebox, { x: cx, y: top + 0.45 }, 10);
-        b.cyl(0.36, 0.33, 0.16, s.trim, { x: cx, y: top + 0.98 }, 10);
-        break;
-      case 'balloon':
-        b.cyl(0.22, 0.24, 0.55, s.smokebox, { x: cx, y: top + 0.25 }, 10);
-        b.cyl(0.62, 0.24, 0.5, s.smokebox, { x: cx, y: top + 0.75 }, 10);
-        b.cyl(0.66, 0.66, 0.1, s.trim, { x: cx, y: top + 1.0 }, 12);
-        break;
-      case 'capped':
-        b.cyl(0.3, 0.32, 0.5, s.smokebox, { x: cx, y: top + 0.22 }, 10);
-        b.cyl(0.42, 0.4, 0.14, s.trim, { x: cx, y: top + 0.5 }, 10);
-        break;
-      default:
-        b.cyl(0.4, 0.26, 0.8, s.smokebox, { x: cx, y: top + 0.4 }, 10);
-        b.cyl(0.44, 0.44, 0.1, s.trim, { x: cx, y: top + 0.82 }, 10);
-        break;
+    const main = b;
+    const chim = s.express ? new GeoBuilder() : b;
+    {
+      const b = chim;
+      switch (s.chimney) {
+        case 'stack':
+          b.cyl(0.25, 0.28, 1.0, s.smokebox, { x: cx, y: top + 0.45 }, 10);
+          b.cyl(0.36, 0.33, 0.16, s.trim, { x: cx, y: top + 0.98 }, 10);
+          break;
+        case 'balloon':
+          b.cyl(0.22, 0.24, 0.55, s.smokebox, { x: cx, y: top + 0.25 }, 10);
+          b.cyl(0.62, 0.24, 0.5, s.smokebox, { x: cx, y: top + 0.75 }, 10);
+          b.cyl(0.66, 0.66, 0.1, s.trim, { x: cx, y: top + 1.0 }, 12);
+          break;
+        case 'capped':
+          b.cyl(0.3, 0.32, 0.5, s.smokebox, { x: cx, y: top + 0.22 }, 10);
+          b.cyl(0.42, 0.4, 0.14, s.trim, { x: cx, y: top + 0.5 }, 10);
+          break;
+        default:
+          b.cyl(0.4, 0.26, 0.8, s.smokebox, { x: cx, y: top + 0.4 }, 10);
+          b.cyl(0.44, 0.44, 0.1, s.trim, { x: cx, y: top + 0.82 }, 10);
+          break;
+      }
+    }
+    if (s.express) {
+      // Grows from where it stands on the boiler.
+      const geo = chim.build()!;
+      geo.translate(-cx, -top, 0);
+      this.chimneyMesh = new Mesh(geo, MAT.scenery);
+      this.chimneyMesh.position.set(cx, top, 0);
+      this.chimneyMesh.castShadow = true;
+      g.add(this.chimneyMesh);
+      expressLoco(main, s, L, top, lo.boilerY);
     }
     // Steam dome, sand dome and the brass whistle in front of the cab.
     b.cyl(0.34, 0.38, 0.38, s.trim, { x: 0.75, y: top + 0.1 }, 12);
@@ -255,6 +367,16 @@ export class SteamTrain extends TrainBase {
     const cabH = 1.85;
     b.box(1.7, cabH, 2.3, s.cab, { x: cabX, y: lo.deck + cabH / 2 });
     b.box(1.95, 0.12, 2.55, s.roof, { x: cabX, y: lo.deck + cabH + 0.06 });
+    if (s.express) {
+      // The firebox's glow fills the cab: its windows shine orange and flicker.
+      this.fireMat = new MeshBasicMaterial({ color: 0xff8a2a });
+      this.owned.push(this.fireMat);
+      const fire = new GeoBuilder();
+      for (const z of [-1, 1])
+        fire.box(0.8, 0.62, 0.04, 0xffffff, { x: cabX - 0.1, y: lo.deck + 1.3, z: z * 1.17 });
+      fire.box(0.04, 0.5, 1.6, 0xffffff, { x: cabX - 0.86, y: lo.deck + 1.3 });
+      g.add(new Mesh(fire.build()!, this.fireMat));
+    }
     for (const z of [-1, 1]) {
       b.box(0.8, 0.62, 0.04, 0x17212e, { x: cabX - 0.1, y: lo.deck + 1.3, z: z * 1.16 });
       b.box(1.72, 0.07, 0.04, s.trim, { x: cabX, y: lo.deck + 0.7, z: z * 1.17 });
@@ -265,12 +387,13 @@ export class SteamTrain extends TrainBase {
     mesh.castShadow = true;
     g.add(mesh);
 
-    // Lit head lamp.
+    // Lit head lamp (the express's big round one on top of the smokebox).
     const lamp = new GeoBuilder();
-    lamp.box(0.04, 0.2, 0.2, 0xffffff, { x: L + 0.12, y: top + 0.12 });
+    if (s.express) lamp.cyl(0.27, 0.27, 0.04, 0xffffff, { x: L + 0.09, y: top + 0.32, rz: Math.PI / 2 }, 14);
+    else lamp.box(0.04, 0.2, 0.2, 0xffffff, { x: L + 0.12, y: top + 0.12 });
     lamp.box(0.04, 0.16, 0.16, 0xffffff, { x: L + 0.2, y: lo.deck - 0.4, z: 0 });
     g.add(new Mesh(lamp.build()!, this.headMat));
-    this.addHalo(g, L + 0.3, top + 0.12, 0);
+    this.addHalo(g, L + 0.3, top + (s.express ? 0.32 : 0.12), 0);
     this.addHalo(g, L + 0.35, lo.deck - 0.4, 0);
     return { group: g, doors: null, doorX: [], pantograph: null };
   }
@@ -333,9 +456,29 @@ export class SteamTrain extends TrainBase {
           z: z * (COACH_DOORS.halfWidth - 0.01),
         });
     if (!last) b.box(0.5, 1.9, 1.4, 0x2b2f36, { x: -L - CAR_GAP / 2, y: 2.0 });
+    // The express's passengers and elves in its windows, part of the coach (one draw call).
+    if (s.express) this.windowPeople(b, this.cars.length);
     const mesh = new Mesh(b.build()!, MAT.scenery);
     mesh.castShadow = true;
     g.add(mesh);
+    // The Christmas express: a string of coloured lights along both edges of the roof.
+    if (s.express) {
+      const lights = new GeoBuilder();
+      for (const z of [-1, 1])
+        for (let k = 0; k < 9; k++)
+          lights.sphere(
+            0.07,
+            EXPRESS_BULBS[(k + (z > 0 ? 2 : 0)) % EXPRESS_BULBS.length]!,
+            {
+              x: -L + 0.45 + k * ((CAR_LENGTH - 0.9) / 8),
+              y: top + 0.05,
+              z: z * 1.3,
+            },
+            5,
+            4,
+          );
+      g.add(new Mesh(lights.build()!, MAT.glow));
+    }
 
     // Windows lit at night.
     const w = new GeoBuilder();
@@ -389,7 +532,15 @@ export class SteamTrain extends TrainBase {
     tV.x += r() * 0.8;
     tV.z += r() * 0.8;
     tV.y = 2.6 + speed * 0.12 + this.smoke.rnd();
-    this.smoke.emit(at, { vel: tV, size0: 0.32, size1: size, life: 2.0 + this.smoke.rnd() * 0.6, shade });
+    // The Christmas express puffs big white clouds of steam.
+    const big = this.steam.express ? 1.4 : 1;
+    this.smoke.emit(at, {
+      vel: tV,
+      size0: 0.32 * big,
+      size1: size * big,
+      life: (2.0 + this.smoke.rnd() * 0.6) * (this.steam.express ? 1.2 : 1),
+      shade: this.steam.express ? Math.max(shade, 0.9) : shade,
+    });
   }
 
   private forward(out: Vector3): Vector3 {
@@ -400,6 +551,11 @@ export class SteamTrain extends TrainBase {
     const dist = u.speed * u.dt;
     this.travelled += dist;
     this.animateWheels();
+    if (this.fireMat) {
+      const f = 0.75 + 0.25 * Math.sin(u.time * 13) * Math.sin(u.time * 7.3);
+      this.fireMat.color.setRGB(1 * f, 0.55 * f, 0.18 * f);
+    }
+    this.wave(u.time);
 
     // Exhaust: a puff on every beat of the pistons, lazy puffs while standing.
     const beat = (2 * Math.PI * this.loco.driverR) / BEATS_PER_TURN;

@@ -174,9 +174,11 @@ export class OncomingPlanner {
    * Any train set, metro or steam, but not the same one twice in a row and
    * not `avoid` (the child's own train: the other trains are other trains).
    */
-  pick(avoid: string | null = null): string {
-    const others = this.sets.filter((s) => s !== this.last && s !== avoid);
-    const id = this.rng.pick(others.length ? others : this.sets);
+  pick(avoid: string | null = null, only: readonly string[] | null = null): string {
+    const sets = only ? this.sets.filter((s) => only.includes(s)) : this.sets;
+    const pool = sets.length ? sets : this.sets;
+    const others = pool.filter((s) => s !== this.last && s !== avoid);
+    const id = this.rng.pick(others.length ? others : pool);
     this.last = id;
     return id;
   }
@@ -213,6 +215,8 @@ export class OncomingTraffic {
   private allowSecond: boolean | null = null;
   /** The child's own train set: a train coming the other way is always another one. */
   avoid: string | null = null;
+  /** Only these sets come the other way now (steam trains in a world without an overhead line). */
+  only: readonly string[] | null = null;
 
   constructor(
     readonly planner: OncomingPlanner,
@@ -227,8 +231,9 @@ export class OncomingTraffic {
   /** The train set that comes next (picked now, so its model can be built ahead of time). */
   get upcoming(): string {
     // The child may have picked that very train in the meantime.
-    if (this.pending === this.avoid) this.pending = null;
-    return (this.pending ??= this.planner.pick(this.avoid));
+    if (this.pending === this.avoid || (this.pending && this.only && !this.only.includes(this.pending)))
+      this.pending = null;
+    return (this.pending ??= this.planner.pick(this.avoid, this.only));
   }
 
   update(dt: number, view: TrafficView): TrafficEvent[] {

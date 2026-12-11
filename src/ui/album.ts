@@ -23,6 +23,8 @@ export interface AlbumState {
   have: ReadonlySet<string>;
   /** Worlds open to ride to (the others' tabs are dark). */
   open(world: WorldId): boolean;
+  /** Worlds in the game now (a world the parent switched off has no page). */
+  shown?(world: WorldId): boolean;
   /** The special train's pictogram for each page, and whether it is unlocked. */
   train(world: WorldId): { icon: string; unlocked: boolean };
 }
@@ -180,6 +182,7 @@ export class Album {
         STICKERS[w].every((s) => st.have.has(s)),
       );
       t.classList.toggle('locked', !st.open(w));
+      t.hidden = !(st.shown?.(w) ?? true);
     }
     this.page.innerHTML = '';
     this.page.dataset.world = this.current;

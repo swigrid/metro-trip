@@ -116,10 +116,10 @@ test('steam trains: picked like the metro, they smoke, whistle and need no wire'
   const steam = async () => (await state(page)) as unknown as Steam;
   await page.goto('./?e2e&mode=trip&nosw&seed=3');
   await page.locator('.train-btn').tap();
-  // Four metro trains and four steam trains, all as pictograms (and eight special ones, still locked).
+  // Four metro trains and four steam trains, all as pictograms (and nine special ones, still locked).
   await expect(page.locator('.pick.metro:not(.locked)')).toHaveCount(4);
   await expect(page.locator('.pick.steam:not(.locked)')).toHaveCount(4);
-  await expect(page.locator('.pick.locked')).toHaveCount(8);
+  await expect(page.locator('.pick.locked')).toHaveCount(9);
   await expect(page.locator('.picker')).toHaveText('');
   await page.locator('.pick[data-train="steam-red"]').tap();
   await expect(page.locator('.picker')).toBeHidden();

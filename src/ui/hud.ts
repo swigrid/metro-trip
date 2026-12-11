@@ -99,8 +99,14 @@ export class Hud {
     this.worldsEl.setAttribute('role', 'img');
     this.worldsEl.setAttribute('aria-label', 'Objavené svety');
     for (const w of worlds) {
-      const s = el('span', 'world', this.worldsEl);
+      // A side world (the Christmas world) is a small badge on the corner of the world it is
+      // reached from (one of the first four, so the same cell on wide and narrow screens).
+      const from = WORLDS[w].from;
+      const at = from ? worlds.indexOf(from) : -1;
+      const s = el('span', at >= 0 && at < 4 ? 'world side' : 'world', this.worldsEl);
+      if (at >= 0 && at < 4) s.style.gridArea = `1 / ${at + 1} / 2 / ${at + 2}`;
       s.innerHTML = WORLD_ICON[w];
+      s.dataset.world = w;
       this.worldEls.set(w, s);
     }
 
@@ -329,11 +335,14 @@ export class Hud {
     visited: (w: WorldId) => boolean,
     current: WorldId,
     open: (w: WorldId) => boolean = () => true,
+    shown: (w: WorldId) => boolean = () => true,
   ): void {
     for (const [w, s] of this.worldEls) {
       s.classList.toggle('on', visited(w));
       s.classList.toggle('here', w === current);
       s.classList.toggle('locked', !open(w));
+      // A world the parent switched off is not in the row at all.
+      s.hidden = !shown(w);
     }
   }
 

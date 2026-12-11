@@ -145,7 +145,14 @@ describe('the rules keep every world as varied as it was', () => {
       const turns = new Map<number, string>();
       rideScenery(world, 9, 14, 0, (s) => {
         for (const v of s.views)
-          (v.piece.spec.bias === 0 ? straight : turns).set(v.piece.spec.id, v.piece.spec.kind);
+          if (v.piece.spec.bias === 0) straight.set(v.piece.spec.id, v.piece.spec.kind);
+          // A world whose way in is plain track (the sea, the Christmas world, where the train
+          // changes into the express in sight) counts as entered by its own way in.
+          else
+            turns.set(
+              v.piece.spec.id,
+              WORLDS[v.piece.spec.world].signature === 'plain' ? 'own' : v.piece.spec.kind,
+            );
       });
       const free = new Route({
         seed: 9,

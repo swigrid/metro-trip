@@ -28,6 +28,7 @@ import { GeoBuilder } from './kit';
 import { MAT } from './materials';
 import * as P from './props';
 import { build as seekModel } from './seekThings';
+import * as X from './xmasProps';
 
 const COATS = [0xd8342b, 0x2e86de, 0xffd23f, 0x2ea84f, 0xe84393, 0xff8a1f];
 const SKINS = [0xf1c6a5, 0xd9a47c, 0xa8724f, 0x7a4e32];
@@ -1019,6 +1020,93 @@ function doubleRainbow(ctx: DecorCtx): void {
   ctx.grown.push('doubleRainbow');
 }
 
+// ---------- the Christmas world ----------
+
+/** A frozen pond with children skating round on it in a ring. */
+function skaters(ctx: DecorCtx): void {
+  const { rng } = ctx;
+  const R = 6.5;
+  const s = findSpot(ctx, 14, 30, R + 1.5);
+  if (!s) return;
+  if (
+    !put(ctx, { x: s.x, z: s.z }, (bb) => {
+      bb.cyl(R, R, 0.08, 0xbfe2f5, { y: 0.04 }, 24);
+      bb.torus(R, 0.35, 0xf7f9fb, { y: 0.1, rx: Math.PI / 2 }, Math.PI * 2, 5, 24);
+    })
+  )
+    return;
+  ctx.grown.push('skaters');
+  for (let i = 0; i < 3; i++) {
+    const coat = rng.pick(COATS);
+    const kid = P.makeObject((b) => {
+      for (const z of [-0.12, 0.12]) {
+        b.box(0.14, 0.55, 0.14, 0x2d3a4f, { y: 0.4, z });
+        b.box(0.32, 0.08, 0.1, 0xb7bec6, { x: 0.04, y: 0.08, z });
+      }
+      b.box(0.3, 0.5, 0.42, coat, { y: 0.92 });
+      b.sphere(0.18, rng.pick(SKINS), { y: 1.32 }, 8, 6);
+      b.sphere(0.19, rng.pick(COATS.filter((c) => c !== coat)), { y: 1.4, sy: 0.7 }, 8, 6);
+      for (const z of [-0.32, 0.32]) b.box(0.1, 0.1, 0.4, coat, { y: 1.0, z });
+    });
+    kid.scale.setScalar(1.4);
+    const phase = (i / 3) * Math.PI * 2;
+    const r = R * rng.range(0.45, 0.75);
+    addTap(
+      ctx,
+      kid,
+      { x: s.x + r, z: s.z, y: 0.1 },
+      'skater',
+      {
+        radius: 1.2,
+        motion: 'spin',
+        animate: (tp, _dt, t) => {
+          const a = t * 0.55 + phase;
+          tp.obj.position.x = s.x + Math.cos(a) * r;
+          tp.obj.position.z = s.z + Math.sin(a) * r;
+          if (tp.t === 0) tp.obj.rotation.y = -a - Math.PI / 2;
+          tp.obj.rotation.z = 0.15;
+        },
+      },
+      undefined,
+      true,
+    );
+  }
+}
+
+/** Gingerbread men dancing in a little ring. */
+function gingerbreadMen(ctx: DecorCtx): void {
+  const { rng } = ctx;
+  const R = 1.8;
+  const s = findSpot(ctx, 8, 22, R + 1.2);
+  if (!s) return;
+  ctx.block(s.x, s.z, R + 1.2, 'prop');
+  ctx.grown.push('gingerbreadMen');
+  for (let i = 0; i < 4; i++) {
+    const man = P.makeObject((b) => X.gingerbreadMan(b));
+    man.scale.setScalar(1.3);
+    const phase = (i / 4) * Math.PI * 2 + rng.next() * 0.3;
+    addTap(
+      ctx,
+      man,
+      { x: s.x + R, z: s.z },
+      'gingerbreadMan',
+      {
+        radius: 1.1,
+        animate: (tp, _dt, t) => {
+          const a = t * 0.8 + phase;
+          tp.obj.position.x = s.x + Math.cos(a) * R;
+          tp.obj.position.z = s.z + Math.sin(a) * R;
+          if (tp.t === 0) tp.obj.position.y = Math.abs(Math.sin(t * 5 + phase)) * 0.3;
+          tp.obj.rotation.y = -a;
+          tp.obj.rotation.z = Math.sin(t * 5 + phase) * 0.15;
+        },
+      },
+      undefined,
+      true,
+    );
+  }
+}
+
 // ---------- all of them ----------
 
 type Maker = (ctx: DecorCtx) => Steps | void;
@@ -1051,6 +1139,8 @@ const MAKERS: Record<GrowThing, Maker> = {
   cruiseShip,
   butterflies,
   doubleRainbow,
+  skaters,
+  gingerbreadMen,
 };
 
 /** Big things (and sky things) come on some pieces only, so the world does not get crowded. */
@@ -1080,6 +1170,8 @@ const FIRST: ReadonlySet<GrowThing> = new Set<GrowThing>([
   'waterfall',
   'elephants',
   'butterflies',
+  'skaters',
+  'gingerbreadMen',
 ]);
 
 /** What has grown in this piece's world (`first`: what comes before its own scenery), a little at a time. */

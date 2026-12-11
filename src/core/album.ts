@@ -21,6 +21,8 @@ export const STICKERS = {
   jungle: ['monkey', 'parrot', 'frog', 'flower', 'elephant'],
   harbor: ['ship', 'tug', 'crane', 'container', 'seaplane'],
   rainbow: ['rainbow', 'umbrella', 'cloud', 'balloon', 'butterfly'],
+  // What jumps out of the presents (see christmas.ts), and the polar bear to spot.
+  christmas: ['teddy', 'ball', 'toyTrain', 'jackInBox', 'polarBear'],
 } as const satisfies Record<WorldId, readonly string[]>;
 
 export type StickerId = (typeof STICKERS)[WorldId][number];
@@ -35,6 +37,7 @@ export const SEEK = {
   jungle: 'elephant',
   harbor: 'seaplane',
   rainbow: 'butterfly',
+  christmas: 'polarBear',
 } as const satisfies Record<WorldId, StickerId>;
 
 export type SeekKind = (typeof SEEK)[WorldId];
@@ -52,6 +55,7 @@ export const PAGE_TRAIN: Record<WorldId, string> = {
   jungle: 'steam-jungle',
   harbor: 'steam-harbour',
   rainbow: 'rainbow',
+  christmas: 'steam-christmas',
 };
 
 /** The page whose stickers unlock a special train, or null for the trains there from the start. */

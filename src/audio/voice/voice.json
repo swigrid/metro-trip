@@ -3,6 +3,12 @@
   "voice": "bf_lily",
   "speed": 0.9,
   "clips": {
+    "a-ball": {
+      "text": "A ball",
+      "say": "A ball!",
+      "speed": 0.9,
+      "heard": "A ball."
+    },
     "a-balloon": {
       "text": "A balloon",
       "say": "A balloon,",
@@ -62,6 +68,12 @@
       "say": "A cat,",
       "speed": 0.85,
       "heard": "A cat?"
+    },
+    "a-christmas-tree": {
+      "text": "A Christmas tree",
+      "say": "A Christmas tree!",
+      "speed": 0.95,
+      "heard": "A Christmas tree."
     },
     "a-cloud": {
       "text": "A cloud",
@@ -129,6 +141,18 @@
       "speed": 0.85,
       "heard": "A frog."
     },
+    "a-gingerbread-house": {
+      "text": "A gingerbread house",
+      "say": "A gingerbread house.",
+      "speed": 0.8,
+      "heard": "A gingerbread house."
+    },
+    "a-gingerbread-man": {
+      "text": "A gingerbread man",
+      "say": "A gingerbread man",
+      "speed": 0.95,
+      "heard": "A gingerbread man."
+    },
     "a-helicopter": {
       "text": "A helicopter",
       "say": "A helicopter.",
@@ -140,6 +164,12 @@
       "say": "A house.",
       "speed": 0.9,
       "heard": "A house."
+    },
+    "a-jack-in-the-box": {
+      "text": "A jack-in-the-box",
+      "say": "A jack-in-the-box!",
+      "speed": 0.8,
+      "heard": "A jack in the box."
     },
     "a-jeep": {
       "text": "A jeep",
@@ -183,6 +213,12 @@
       "speed": 0.9,
       "heard": "A parrot?"
     },
+    "a-polar-bear": {
+      "text": "A polar bear",
+      "say": "A polar bear!",
+      "speed": 0.95,
+      "heard": "A polar bear."
+    },
     "a-pyramid": {
       "text": "A pyramid",
       "say": "A pyramid.",
@@ -200,6 +236,12 @@
       "say": "A rainbow!",
       "speed": 0.95,
       "heard": "A rainbow."
+    },
+    "a-reindeer": {
+      "text": "A reindeer",
+      "say": "A reindeer,",
+      "speed": 0.95,
+      "heard": "A reindeer."
     },
     "a-seagull": {
       "text": "A seagull",
@@ -231,6 +273,12 @@
       "speed": 0.95,
       "heard": "A sledge."
     },
+    "a-sleigh": {
+      "text": "A sleigh",
+      "say": "A sleigh",
+      "speed": 0.95,
+      "heard": "A sleigh."
+    },
     "a-snow-blower": {
       "text": "A snow blower",
       "say": "A snow blower",
@@ -242,6 +290,18 @@
       "say": "A snowman,",
       "speed": 0.85,
       "heard": "A snowman."
+    },
+    "a-teddy-bear": {
+      "text": "A teddy bear",
+      "say": "A teddy bear",
+      "speed": 0.9,
+      "heard": "A teddy bear."
+    },
+    "a-toy-train": {
+      "text": "A toy train",
+      "say": "A toy train",
+      "speed": 0.95,
+      "heard": "A toy train."
     },
     "a-tractor": {
       "text": "A tractor",
@@ -297,6 +357,12 @@
       "speed": 0.9,
       "heard": "An elephant."
     },
+    "an-elf": {
+      "text": "An elf",
+      "say": "An elf.",
+      "speed": 0.95,
+      "heard": "an elf."
+    },
     "an-umbrella": {
       "text": "An umbrella",
       "say": "An umbrella,",
@@ -350,6 +416,12 @@
       "say": "Brown.",
       "speed": 0.9,
       "heard": "Browns."
+    },
+    "christmas-train": {
+      "text": "Christmas train",
+      "say": "Christmas train",
+      "speed": 0.85,
+      "heard": "Christmas Train"
     },
     "city-at-night": {
       "text": "City at night",
@@ -416,6 +488,12 @@
       "say": "Find the jeep.",
       "speed": 0.95,
       "heard": "Find the Jeep."
+    },
+    "find-the-polar-bear": {
+      "text": "Find the polar bear!",
+      "say": "Find the polar bear!",
+      "speed": 0.95,
+      "heard": "Find the polar bear."
     },
     "find-the-seaplane": {
       "text": "Find the seaplane!",
@@ -501,6 +579,13 @@
       "speed": 0.9,
       "heard": "Hello?"
     },
+    "ho-ho-ho": {
+      "text": "Ho ho ho!",
+      "voice": "am_santa",
+      "say": "Ho ho ho!",
+      "speed": 0.85,
+      "heard": "Ho, ho, ho!"
+    },
     "hooray": {
       "text": "Hooray!",
       "say": "Hooray,",
@@ -549,11 +634,23 @@
       "speed": 0.95,
       "heard": "Level Crossing"
     },
+    "lots-of-presents": {
+      "text": "Lots of presents!",
+      "say": "Lots of presents,",
+      "speed": 0.95,
+      "heard": "Lots of presents."
+    },
     "meadow-and-river": {
       "text": "Meadow and river",
       "say": "Meadow and river,",
       "speed": 0.9,
       "heard": "Meadow and River"
+    },
+    "merry-christmas": {
+      "text": "Merry Christmas!",
+      "say": "Merry Christmas.",
+      "speed": 0.95,
+      "heard": "Merry Christmas."
     },
     "mountains-and-snow": {
       "text": "Mountains and snow",
@@ -633,11 +730,29 @@
       "speed": 0.9,
       "heard": "Red train"
     },
+    "reindeer": {
+      "text": "Reindeer!",
+      "say": "Reindeer!",
+      "speed": 0.95,
+      "heard": "Reindeer"
+    },
     "right": {
       "text": "Right!",
       "say": "Right.",
       "speed": 0.9,
       "heard": "Right."
+    },
+    "santa-claus": {
+      "text": "Santa Claus!",
+      "say": "Santa Claus.",
+      "speed": 0.95,
+      "heard": "Santa Claus."
+    },
+    "santas-workshop": {
+      "text": "Santa's workshop",
+      "say": "Santa's workshop,",
+      "speed": 0.95,
+      "heard": "Santa's Workshop."
     },
     "sea-and-beach": {
       "text": "Sea and beach",
@@ -656,6 +771,12 @@
       "say": "Side view,",
       "speed": 0.9,
       "heard": "Side view."
+    },
+    "skating": {
+      "text": "Skating!",
+      "say": "Skating,",
+      "speed": 0.95,
+      "heard": "Skating"
     },
     "snowplough": {
       "text": "Snowplough",
@@ -722,6 +843,12 @@
       "say": "To the mountains,",
       "speed": 0.85,
       "heard": "to the mountains."
+    },
+    "to-the-north-pole": {
+      "text": "To the North Pole!",
+      "say": "To the North Pole!",
+      "speed": 0.95,
+      "heard": "to the North Pole."
     },
     "to-the-rainbow": {
       "text": "To the rainbow!",

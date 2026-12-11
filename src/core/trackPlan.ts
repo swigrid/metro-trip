@@ -39,6 +39,8 @@ export interface PieceSpec {
   features: PieceFeatures;
   /** The road over the level crossing, on a piece that has one. */
   road?: RoadKind;
+  /** The world of the piece this one follows (none for the first piece of a ride). */
+  after?: WorldId;
 }
 
 interface KindProfile {
@@ -114,9 +116,10 @@ export interface PlanInput {
   bias: number;
   side?: 1 | -1;
   rng: Rng;
+  after?: WorldId;
 }
 
-export function planPiece({ id, world, kind, start, bias, side = 1, rng }: PlanInput): PieceSpec {
+export function planPiece({ id, world, kind, start, bias, side = 1, rng, after }: PlanInput): PieceSpec {
   const prof = PROFILES[kind];
   const points: Vec3[] = [{ x: start.x, y: prof.heights[0] ?? 0, z: start.z }];
   let a = start.ang;
@@ -148,6 +151,7 @@ export function planPiece({ id, world, kind, start, bias, side = 1, rng }: PlanI
     side,
     features: { ...prof.features },
     ...(prof.features.crossing !== undefined ? { road: pickRoad(world, rng) } : {}),
+    ...(after ? { after } : {}),
   };
 }
 

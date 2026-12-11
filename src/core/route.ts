@@ -3,7 +3,7 @@ import { makePiece, type Piece } from './path';
 import { Rng } from './rng';
 import { BRANCH_BIAS, branchSign, planPiece } from './trackPlan';
 import type { PieceKind, WorldId } from './types';
-import { WORLDS } from './worlds';
+import { reachable, SIDE_WORLD_CHANCE, WORLDS } from './worlds';
 
 export type Branch = 'straight' | 'turn';
 
@@ -84,6 +84,8 @@ export class Route {
   };
   /** The last junction planned did not lead where a traveller wanted to go. */
   private missedWanted = false;
+  /** The last junction planned in a world with a side world (see `WorldDef.from`) did not lead into it. */
+  private missedSide = false;
   private nextId = 1;
   private depotRequested = false;
   /** Pieces since the last station, as it will be after each candidate is taken. */
@@ -154,6 +156,25 @@ export class Route {
     const j = this.junctionS;
     if (!this.depotRequested || j === null || !this.candidates?.turn) return false;
     if (j - sFront < minDistance) return false;
+    this.dropCandidates();
+    this.buildCandidates();
+    return true;
+  }
+
+  /**
+   * The upcoming junction leads into a world that is closed now (the parent
+   * switched it off): plan it again while the train is still far from it.
+   * Returns true when it was planned again.
+   */
+  replanClosed(sFront: number, minDistance = 90): boolean {
+    const j = this.junctionS;
+    const turn = this.candidates?.turn;
+    if (j === null || !turn || this.opts.worlds.includes(turn.spec.world)) return false;
+    if (j - sFront < minDistance) {
+      // Too near to lay another branch: the train goes straight on.
+      this.setChoice('straight');
+      return false;
+    }
     this.dropCandidates();
     this.buildCandidates();
     return true;
@@ -252,15 +273,28 @@ export class Route {
 
   /**
    * Pick the world behind the turning branch: now and then one a traveller
-   * wants to go to, otherwise preferring undiscovered worlds.
+   * wants to go to (or the way there, for a side world off another one),
+   * often the side world off this one (the Christmas world off the snowy
+   * mountains), otherwise preferring undiscovered worlds.
    */
   pickOtherWorld(current: WorldId, tried: ReadonlySet<WorldId> = new Set()): WorldId {
-    const all = this.opts.worlds.filter((w) => w !== current);
+    const all = this.opts.worlds.filter((w) => reachable(w, current));
     const others = all.some((w) => !tried.has(w)) ? all.filter((w) => !tried.has(w)) : all;
-    const want = (this.opts.wanted?.() ?? []).filter((w) => others.includes(w));
+    const want = this.wantedFrom(current).filter((w) => others.includes(w));
     if (want.length && (this.missedWanted || this.rng.chance(WANTED_CHANCE))) return this.rng.pick(want);
+    const side = others.filter((w) => WORLDS[w].from === current);
+    if (side.length && (this.missedSide || this.rng.chance(SIDE_WORLD_CHANCE))) return this.rng.pick(side);
     const unseen = others.filter((w) => !this.opts.isVisited(w));
     return this.rng.pick(unseen.length ? unseen : others);
+  }
+
+  /**
+   * Where the travellers on board want to go, as a junction in `current` can
+   * lead: a side world they want lies behind its own world, so that one.
+   */
+  private wantedFrom(current: WorldId): WorldId[] {
+    const hop = (w: WorldId): WorldId => (reachable(w, current) ? w : (WORLDS[w].from ?? w));
+    return [...new Set((this.opts.wanted?.() ?? []).map(hop))].filter((w) => w !== current);
   }
 
   private kindFor(world: WorldId, since: number): PieceKind {
@@ -273,7 +307,9 @@ export class Route {
     const last = this.last;
     const s0 = last.s0 + last.path.length;
     const since = this.sinceStation.get(last.spec.id) ?? 0;
-    const world = last.spec.world;
+    // A side world the parent has switched off: straight on leads back into its own world.
+    const here = last.spec.world;
+    const world = this.opts.worlds.includes(here) ? here : (WORLDS[here].from ?? here);
 
     if (this.depotRequested) {
       const depot = this.plan(world, 'depot', 0, s0, last.spec.side);
@@ -338,8 +374,10 @@ export class Route {
     }
     // Entering a new world: the next piece in it will be a station.
     this.sinceStation.set(turn.spec.id, this.opts.stations ? STATION_EVERY : 0);
-    const wanted = (this.opts.wanted?.() ?? []).filter((w) => w !== world);
+    const wanted = this.wantedFrom(world).filter((w) => this.opts.worlds.includes(w));
     this.missedWanted = wanted.length > 0 && !wanted.includes(turn.spec.world);
+    const sideWorlds = this.opts.worlds.filter((w) => WORLDS[w].from === world);
+    this.missedSide = sideWorlds.length > 0 && !sideWorlds.includes(turn.spec.world);
 
     this.candidates = { straight, turn };
     this.choice = 'straight';
@@ -351,11 +389,22 @@ export class Route {
     const id = this.nextId++;
     const rng = this.rng.fork(id + retry * 7919);
     const piece = makePiece(
-      planPiece({ id, world, kind, start: { ...this.last.spec.end }, bias, side, rng }),
+      planPiece({
+        id,
+        world,
+        kind,
+        start: { ...this.last.spec.end },
+        bias,
+        side,
+        rng,
+        after: this.last.spec.world,
+      }),
       s0,
     );
-    // Never a light signal right after another one: at most one every two pieces.
+    // Never a light signal right after another one: at most one every two pieces. And none on
+    // the way into a steam world, where the train changes and its film shot runs (nothing stops it).
     if (this.last.signalS !== undefined) delete piece.signalS;
+    if (WORLDS[world].steam && !WORLDS[this.last.spec.world].steam) delete piece.signalS;
     return piece;
   }
 }

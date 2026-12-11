@@ -9,7 +9,7 @@ import type { FriendKind } from '../core/lure';
 import type { TravellerLook } from '../core/passengers';
 import type { WorldId } from '../core/types';
 import { ICON, personIcon, WORLD_ICON } from './icons';
-import { STICKER_ART } from './stickers';
+import { REINDEER_ART, STICKER_ART } from './stickers';
 import { ITEM_ART } from './workshop';
 
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
@@ -24,6 +24,7 @@ const FRIEND_ART: Record<FriendKind, string> = {
   monkey: STICKER_ART.monkey,
   cat: ITEM_ART.cat,
   duck: STICKER_ART.duck,
+  reindeer: REINDEER_ART,
 };
 
 export const travellerIcon = (l: TravellerLook): string =>

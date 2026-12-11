@@ -8,6 +8,7 @@ import {
   type StickerId,
 } from './album';
 import { ALL_WORLDS, isWorldId, type WorldId } from './types';
+import { UNLOCK_ORDER, WORLDS } from './worlds';
 import { parsePaint, parseStation, type MyStation, type TrainPaint } from './workshop';
 import { storagePrefix } from './edition';
 import type { WorldCounts } from './lure';
@@ -52,6 +53,8 @@ export interface Features {
   pull: boolean;
   /** ...and the favourite world grows new things. */
   grow: boolean;
+  /** The Christmas world off the snowy mountains (see worlds.ts): there all year round unless switched off. */
+  christmas: boolean;
 }
 
 export const DEFAULT_FEATURES: Features = {
@@ -63,6 +66,7 @@ export const DEFAULT_FEATURES: Features = {
   friend: true,
   pull: true,
   grow: true,
+  christmas: true,
 };
 
 /** The worlds a new game starts with, and the order the others open in. */
@@ -196,6 +200,7 @@ export function parseSave(raw: string | null, startWorld: WorldId, trainIds: rea
     friend: flag('friend'),
     pull: flag('pull'),
     grow: flag('grow'),
+    christmas: flag('christmas'),
   };
   const worldStations: WorldCounts = {};
   const rawCounts = d.worldStations && typeof d.worldStations === 'object' ? d.worldStations : {};
@@ -251,7 +256,10 @@ function readSafely(store: KeyValueStore | null, key: string): string | null {
  * stickers in the album (a few minutes of play), the second after four, then
  * one every three more. A full page still unlocks its own train too.
  */
-export const TRAIN_AT: readonly number[] = [2, 4, 7, 10, 13, 16, 19, 22];
+export const TRAIN_AT: readonly number[] = [2, 4, 7, 10, 13, 16, 19, 22, 25];
+
+/** Is a world part of the game now? A side world only with its switch on (the Christmas world). */
+export const worldShown = (w: WorldId, f: Features): boolean => !WORLDS[w].from || f.christmas;
 
 /** How many special trains `stickers` stickers in the album have earned. */
 export const trainsDue = (stickers: number): number => TRAIN_AT.filter((n) => stickers >= n).length;
@@ -344,8 +352,10 @@ export class SaveStore {
     const have = this.stickers;
     const count = (w: WorldId) => STICKERS[w].filter((id) => have.has(id)).length;
     let best: WorldId | null = null;
+    const f = this.data.settings.features;
     for (const w of ALL_WORLDS)
-      if (!this.data.trains.includes(PAGE_TRAIN[w]) && (!best || count(w) > count(best))) best = w;
+      if (worldShown(w, f) && !this.data.trains.includes(PAGE_TRAIN[w]) && (!best || count(w) > count(best)))
+        best = w;
     return best ? PAGE_TRAIN[best] : null;
   }
 
@@ -369,10 +379,16 @@ export class SaveStore {
     this.updateSettings({ features: { ...this.data.settings.features, [key]: on } });
   }
 
-  /** The worlds the train may ride to now: the unlocked ones, or all when the parent switched unlocking off. */
+  /**
+   * The worlds the train may ride to now: the unlocked ones, or all when the
+   * parent switched unlocking off. A side world (the Christmas world) does not
+   * wait to be unlocked: it is open whenever its switch is on.
+   */
   openWorlds(all: readonly WorldId[]): WorldId[] {
-    if (!this.data.settings.features.unlockWorlds) return [...all];
-    return all.filter((w) => this.data.unlocked.includes(w));
+    const f = this.data.settings.features;
+    return all.filter(
+      (w) => worldShown(w, f) && (!f.unlockWorlds || !!WORLDS[w].from || this.data.unlocked.includes(w)),
+    );
   }
 
   /**
@@ -385,7 +401,7 @@ export class SaveStore {
     if (unlock) this.data.stations++;
     let opened: WorldId | null = null;
     if (unlock && this.data.stations % UNLOCK_EVERY_STATIONS === 0) {
-      opened = all.find((w) => !this.data.unlocked.includes(w)) ?? null;
+      opened = all.find((w) => UNLOCK_ORDER.includes(w) && !this.data.unlocked.includes(w)) ?? null;
       if (opened)
         this.data.unlocked = ALL_WORLDS.filter((w) => w === opened || this.data.unlocked.includes(w));
     }

@@ -102,6 +102,18 @@ export const WORLD_ICON: Record<WorldId, string> = {
       '<path d="M11.2 40 a12.8 12.8 0 0 1 25.6 0" stroke="#34c759"/><path d="M14.8 40 a9.2 9.2 0 0 1 18.4 0" stroke="#32ade6"/><path d="M18.4 40 a5.6 5.6 0 0 1 11.2 0" stroke="#8e44ad"/></g>' +
       '<ellipse cx="6" cy="39" rx="7.5" ry="4.6" fill="#fff"/><ellipse cx="42" cy="39" rx="7.5" ry="4.6" fill="#fff"/>',
   ),
+  // The North Pole at Christmas: a decorated tree with a star and presents in the snow, night sky.
+  christmas: place(
+    'christmas',
+    '#1b2a6b',
+    '<path d="M0 15 Q12 7 24 13 T48 10 V17 Q36 21 24 18 T0 22Z" fill="#3ee08a" opacity="0.45"/>' +
+      '<g fill="#fff"><circle cx="8" cy="7" r="0.9"/><circle cx="41" cy="5" r="0.9"/><circle cx="35" cy="22" r="0.7"/><circle cx="11" cy="26" r="0.7"/></g>' +
+      '<path d="M0 38 Q24 33 48 38 V48 H0Z" fill="#f2f6fc"/><rect x="22" y="36" width="4" height="5" fill="#6b4a32"/>' +
+      '<path d="M24 9 L33 21 H29 L36 30 H31 L38 38 H10 L17 30 H12 L19 21 H15Z" fill="#1f8a4c"/>' +
+      '<path d="M24 3.5 l1.6 3.4 3.7 0.4 -2.8 2.5 0.8 3.6 -3.3 -1.9 -3.3 1.9 0.8 -3.6 -2.8 -2.5 3.7 -0.4Z" fill="#ffd23f"/>' +
+      '<circle cx="20" cy="24" r="1.7" fill="#d8342b"/><circle cx="28" cy="27" r="1.7" fill="#ffd23f"/><circle cx="18" cy="34" r="1.7" fill="#2e86de"/><circle cx="30.5" cy="34" r="1.7" fill="#d8342b"/><circle cx="24" cy="18" r="1.4" fill="#fff"/>' +
+      '<rect x="5" y="37" width="10" height="8.5" fill="#d8342b"/><rect x="9.2" y="37" width="1.7" height="8.5" fill="#ffd23f"/><rect x="33" y="38" width="9" height="7.5" fill="#2e86de"/><rect x="36.7" y="38" width="1.7" height="7.5" fill="#fff"/>',
+  ),
 };
 
 export const ICON = {

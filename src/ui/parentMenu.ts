@@ -71,6 +71,11 @@ const FEATURES: [keyof Features, string, string][] = [
     'V depe (štetec) si dieťa vyfarbí vybraný vlak, nalepí naň nálepky z albumu a postaví si vlastnú stanicu zo striech, lavičiek, kvetov, lámp, stromov a zvierat. Vlak potom jazdí v jeho farbách a jeho stanica sa objaví asi na každej tretej stanici. Vypnuté: vlaky aj stanice ako pôvodne.',
   ],
   [
+    'christmas',
+    'Vianočná krajina',
+    'Zo zasnežených hôr vedie výhybka na Severný pól (malá ikona pri horách): večer, sneženie a polárna žiara. Vlak sa pri vjazde kúzlom premení na sviatočný parný expres a pri odchode späť. Santove sane so sobmi lietajú nad vlakom a zhadzujú darčeky; po ťuknutí sa darček rozbalí a hračka ide do albumu. Snehuliaci tancujú a kýchajú, elfovia sa sánkujú o preteky s vlakom. Je v hre celý rok. Vypnuté: svet zmizne z výhybiek, radu svetov aj albumu.',
+  ],
+  [
     'unlockWorlds',
     'Odomykanie svetov',
     'Nová hra začína s tromi svetmi (lúka, hory, more) a každé štyri stanice sa rozsvieti ďalší. Je to odmena za jazdenie, odomknuté svety ostanú. Vypnuté: všetky svety hneď.',

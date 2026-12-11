@@ -34,6 +34,12 @@ const DEFAULTS = { voice: 'bf_lily', speed: 0.9, lang: 'en-gb' };
  * empty unless a recording needs help; the clip keeps the phrase's own name.
  */
 const SAY = {};
+/**
+ * Phrases said by another Kokoro voice than the game's narrator: Santa's
+ * deep, jolly "Ho ho ho!" (am_santa, also Apache-2.0, part of the same
+ * voices-v1.0.bin).
+ */
+const OWN_VOICE = { 'Ho ho ho!': { voice: 'am_santa', lang: 'en-us', speed: 0.85 } };
 
 const args = process.argv.slice(2);
 const flag = (name) => args.includes(name);
@@ -115,6 +121,7 @@ try {
   const items = todo.map((text) => ({
     text,
     ...(SAY[text] ? { say: SAY[text] } : {}),
+    ...(OWN_VOICE[text] ?? {}),
     wav: join(tmp, `${clipName(text)}.wav`),
   }));
   const job = join(tmp, 'job.json');
@@ -124,7 +131,9 @@ try {
     job,
     JSON.stringify({ model, voices, voice, speed, lang: DEFAULTS.lang, whisper, report, items }),
   );
-  console.warn(`Recording ${items.length} phrase(s) with Kokoro ${voice}, speed ${speed}...`);
+  console.warn(
+    `Recording ${items.length} phrase(s) with Kokoro ${voice} (Santa: am_santa), speed ${speed}...`,
+  );
   execFileSync(python, [join(ROOT, 'scripts/voice/kokoro_tts.py'), job], { stdio: 'inherit' });
   // Small mono mp3 that Safari on iOS decodes reliably; no tags, same bytes every time.
   for (const { text, wav } of items)
@@ -134,7 +143,12 @@ try {
       ...['-fflags', '+bitexact', '-flags:a', '+bitexact', clipPath(text)],
     ]);
   const chosen = JSON.parse(readFileSync(report, 'utf8'));
-  for (const { text } of items) takes.set(clipName(text), { text, ...chosen[text] });
+  for (const { text } of items)
+    takes.set(clipName(text), {
+      text,
+      ...(OWN_VOICE[text] ? { voice: OWN_VOICE[text].voice } : {}),
+      ...chosen[text],
+    });
 } finally {
   rmSync(tmp, { recursive: true, force: true });
 }

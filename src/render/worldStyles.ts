@@ -66,4 +66,18 @@ export const WORLD_STYLE: Record<WorldId, WorldStyle> = {
     station: { platform: 0xc9c4ba, roof: 0x8e44ad, column: 0xf7f9fb, wall: 0xf2e6d0 },
     viaduct: { stone: 0xa7a29a, arch: 0x948e85, parapet: 0xb8b2a8 },
   },
+  // Red and white like a candy cane; the tunnels are giant presents (see buildPresentTunnel).
+  christmas: {
+    bridge: { steel: 0xd8342b, pier: 0xe8eef5 },
+    tunnel: {
+      lining: 0x8d8f93,
+      rock: 0xd8342b,
+      rockDark: 0x1f8a4c,
+      cap: 0xf2c230,
+      portal: 0xf7f9fb,
+      present: true,
+    },
+    station: { platform: 0xd9dee5, roof: 0xd8342b, column: 0xf7f9fb, wall: 0x7a4a2a },
+    viaduct: { stone: 0xd9dee5, arch: 0xc9cfd8, parapet: 0xf7f9fb },
+  },
 };
