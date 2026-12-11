@@ -1,6 +1,9 @@
 import {
   BackSide,
+  BufferAttribute,
   BufferGeometry,
+  DoubleSide,
+  MeshBasicMaterial,
   Color,
   Float32BufferAttribute,
   IcosahedronGeometry,
@@ -19,6 +22,9 @@ import type { EnvParams } from '../core/env';
 import { Rng } from '../core/rng';
 
 const SKY_RADIUS = 480;
+/** The northern lights: columns of their curtain and how far off they hang (metres, inside the dome). */
+const AURORA_COLS = 96;
+const AURORA_R = 330;
 /** Fixed sun azimuth: ahead and to the right of the general direction of travel. */
 const SUN_AZIMUTH = 0.75;
 
@@ -40,6 +46,11 @@ export class Sky {
     puffs: [number, number, number, number][];
   }[] = [];
   readonly sunDir = new Vector3();
+  /** Northern lights over the Christmas world: green and violet curtains in an arc round the camera. */
+  private readonly aurora: Mesh;
+  private readonly auroraMat: MeshBasicMaterial;
+  private readonly auroraPos: Float32Array;
+  private auroraTime = 0;
   private readonly dummy = new Object3D();
   private readonly maxPuffs: number;
 
@@ -137,6 +148,61 @@ export class Sky {
     this.clouds = new InstancedMesh(new IcosahedronGeometry(1, 1), this.cloudMat, this.maxPuffs);
     this.clouds.frustumCulled = false;
     scene.add(this.clouds);
+
+    // Northern lights: a curtain in front of the sky dome, fading in from below, bright green low
+    // down, violet fading out above (three rows of points per column).
+    const pos = new Float32Array(AURORA_COLS * 3 * 3);
+    const col = new Float32Array(AURORA_COLS * 3 * 4);
+    const idx: number[] = [];
+    for (let i = 0; i < AURORA_COLS; i++) {
+      const t = i / (AURORA_COLS - 1);
+      const edge = Math.min(1, t * 5, (1 - t) * 5) * (0.6 + 0.4 * Math.sin(t * 23) ** 2);
+      col.set([0.2, 0.9, 0.5, 0], i * 12);
+      col.set([0.3, 1, 0.6, 0.75 * edge], i * 12 + 4);
+      col.set([0.72, 0.4, 1, 0.06 * edge], i * 12 + 8);
+      if (i < AURORA_COLS - 1) {
+        const a = i * 3;
+        const b = a + 3;
+        idx.push(a, a + 1, b, a + 1, b + 1, b, a + 1, a + 2, b + 1, a + 2, b + 2, b + 1);
+      }
+    }
+    const ag = new BufferGeometry();
+    ag.setAttribute('position', new BufferAttribute(pos, 3));
+    ag.setAttribute('color', new BufferAttribute(col, 4));
+    ag.setIndex(idx);
+    this.auroraPos = pos;
+    this.auroraMat = new MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      side: DoubleSide,
+      fog: false,
+      opacity: 0,
+    });
+    this.aurora = new Mesh(ag, this.auroraMat);
+    this.aurora.frustumCulled = false;
+    this.aurora.renderOrder = -1;
+    this.aurora.visible = false;
+    scene.add(this.aurora);
+  }
+
+  /** The curtains wave slowly (an arc round +x, the general direction of travel). */
+  private waveAurora(dt: number): void {
+    this.auroraTime += dt;
+    const time = this.auroraTime;
+    for (let i = 0; i < AURORA_COLS; i++) {
+      const t = i / (AURORA_COLS - 1);
+      const a = (t - 0.5) * 3.4;
+      const r = AURORA_R + Math.sin(a * 3 + time * 0.3) * 25 + Math.sin(a * 7 - time * 0.2) * 10;
+      const x = Math.cos(a) * r;
+      const z = Math.sin(a) * r;
+      const base = 45 + Math.sin(a * 5 + time * 0.4) * 14 + Math.sin(a * 11 - time * 0.3) * 6;
+      const top = 135 + Math.sin(a * 6 + time * 0.7) * 26 + Math.sin(a * 13 - time * 0.45) * 12;
+      this.auroraPos.set([x, base - 18, z], i * 9);
+      this.auroraPos.set([x * 1.01, base + 10, z * 1.01], i * 9 + 3);
+      this.auroraPos.set([x * 1.05, top, z * 1.05], i * 9 + 6);
+    }
+    this.aurora.geometry.attributes.position!.needsUpdate = true;
   }
 
   update(env: EnvParams, camPos: Vector3, focus: Vector3, dt: number): void {
@@ -150,6 +216,12 @@ export class Sky {
     this.dome.position.copy(camPos);
     this.stars.position.copy(camPos);
     this.starMat.opacity = Math.max(0, env.night - 0.15) * 1.1;
+    this.aurora.visible = env.aurora > 0.01;
+    if (this.aurora.visible) {
+      this.auroraMat.opacity = Math.min(1, env.aurora);
+      this.aurora.position.set(camPos.x, 0, camPos.z);
+      this.waveAurora(dt);
+    }
 
     // Clouds: drift with the wind and wrap around the train.
     const count = Math.round(this.cloudData.length * Math.min(1, env.clouds));

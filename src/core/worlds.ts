@@ -19,7 +19,26 @@ export interface WorldDef {
    * leave on the other side, so no track ever runs across it.
    */
   avenue?: boolean;
+  /**
+   * A world off the main row, reached only by a junction from this one (the
+   * Christmas world, from the snowy mountains). It is not among the worlds
+   * that open one by one: it is open whenever the parent's switch has it on.
+   */
+  from?: WorldId;
+  /**
+   * No overhead line here: every train becomes a steam express on the way in
+   * (the Christmas world). The wire ends a little way in, where the train
+   * changes, and starts again a little way into the next world (catenary.ts).
+   */
+  steam?: boolean;
 }
+
+/**
+ * How often a junction in a side world's `from` world leads into it: the
+ * child who stays in the snow gets pulled further (at the latest every
+ * second junction there, see Route).
+ */
+export const SIDE_WORLD_CHANCE = 0.5;
 
 const W = (
   id: WorldId,
@@ -225,6 +244,38 @@ export const WORLDS: Record<WorldId, WorldDef> = {
       clouds: 1,
     }),
   ),
+  // Christmas at the North Pole (own design, the mood of a snowy Christmas Eve): evening, snow
+  // falling, northern lights; giant presents to ride through. Reached from the snowy mountains.
+  christmas: {
+    // The first piece is open track: the change into the express happens there, in sight.
+    ...W(
+      'christmas',
+      'plain',
+      { plain: 2, hills: 1.5, tunnel: 1.5, bridge: 1, crossing: 1.5 },
+      makeEnv({
+        skyTop: 0x0a1238,
+        skyHorizon: 0x3a4a8c,
+        fog: 0x33457e,
+        ground: 0xf2f6fc,
+        water: 0x5f8fc4,
+        sun: 0xc4d2ff,
+        sunDisc: 0xfff4d6,
+        hemiSky: 0xa6b8f0,
+        hemiGround: 0x6a7aa0,
+        sunIntensity: 1.0,
+        hemiIntensity: 1.15,
+        sunElevation: 0.5,
+        fogNear: 60,
+        fogFar: 215,
+        night: 0.8,
+        snow: 1,
+        clouds: 0.25,
+        aurora: 1,
+      }),
+    ),
+    from: 'mountains',
+    steam: true,
+  },
 };
 
 /** Worlds that are reachable in the current build, in the order shown in the world row. */
@@ -237,6 +288,16 @@ export const ENABLED_WORLDS: readonly WorldId[] = [
   'jungle',
   'harbor',
   'rainbow',
+  'christmas',
 ];
+
+/** Can a junction in `here` lead into `w`? A side world only from its own world (see `WorldDef.from`). */
+export const reachable = (w: WorldId, here: WorldId): boolean => {
+  const from = WORLDS[w].from;
+  return w !== here && (!from || from === here);
+};
+
+/** The worlds that open one by one as the child rides (side worlds are open with their switch). */
+export const UNLOCK_ORDER: readonly WorldId[] = ENABLED_WORLDS.filter((w) => !WORLDS[w].from);
 
 export const START_WORLD: WorldId = 'meadow';

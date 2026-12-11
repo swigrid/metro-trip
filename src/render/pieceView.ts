@@ -41,6 +41,8 @@ import { WORLDS as WORLD_DEFS } from '../core/worlds';
 import type { RoadRecord } from './avenue';
 import { StreetCars } from './streetCars';
 import { Fade } from './fade';
+import { MastLights, trackLamps } from './xmasDecor';
+import { wireSpan } from '../core/catenary';
 
 /** Scenery keeps at least this much nearer its own track than another world's (metres). */
 const LAND_MARGIN = 4;
@@ -373,7 +375,8 @@ export class PieceView {
     this.rails = track.rails;
     this.group.add(track.rails, track.sleepers);
     yield;
-    this.group.add(buildWires(piece));
+    const wires = buildWires(piece);
+    if (wires) this.group.add(wires);
     yield;
     const site = deps.site;
     const owner = piece.spec.id;
@@ -415,14 +418,24 @@ export class PieceView {
       );
     }
     // Masts keep off every other track in sight (the other branch at a junction) and off the road.
+    const mastFree = (x: number, z: number) =>
+      !deps.livePieces().some((p) => p !== piece && nearTracks(p, x, z, 2.6)) &&
+      !this.crossing?.covers(x, z) &&
+      site.free(x, z, 0.6, (d) => d.owner === owner && d.kind === 'room');
+    // In the Christmas world the masts wear garlands and lights, until the wire ends; lamps stand on.
+    const festive = piece.spec.world === 'christmas';
+    const mastLights = festive ? new MastLights(piece, b) : null;
     buildCatenary(piece, b, {
       tunnelCeiling: TUNNEL_CEILING,
-      mastFree: (x, z) =>
-        !deps.livePieces().some((p) => p !== piece && nearTracks(p, x, z, 2.6)) &&
-        !this.crossing?.covers(x, z) &&
-        site.free(x, z, 0.6, (d) => d.owner === owner && d.kind === 'room'),
+      mastFree,
       onMast: (x, z) => take(x, z, 1.2, 'mast'),
+      ...(mastLights ? { onSupport: mastLights.support.bind(mastLights) } : {}),
     });
+    mastLights?.build(this.group);
+    if (festive) {
+      const wire = wireSpan(piece);
+      trackLamps(piece, b, glow, mastFree, (x, z) => take(x, z, 1, 'mast'), wire ? wire[1] + 8 : 0);
+    }
     yield;
 
     const ctx: DecorCtx = {
@@ -444,6 +457,8 @@ export class PieceView {
       clear: (x, z, r) => this.clearFor(piece, deps, x, z, r),
       grow: piece.spec.kind === 'depot' ? [] : (deps.grow?.(piece.spec.world) ?? []),
       grown: this.grown,
+      station: null,
+      arrive: this.onArrive,
     };
     const blockers: [number, number, number][] = [];
 
@@ -486,6 +501,7 @@ export class PieceView {
       yield;
       if (info) {
         this.station = info;
+        ctx.station = info;
         const sign = stationSign(piece, info, WORLD_ICON[piece.spec.world]);
         if (sign) {
           this.group.add(sign);
@@ -573,6 +589,19 @@ export class PieceView {
         return false;
     }
     return distanceToFutureBranch(piece, x, z) >= own;
+  }
+
+  /** What happens when our train stops at this piece's station (see DecorCtx.arrive). */
+  private readonly onArrive: (() => void)[] = [];
+
+  /** Our train has stopped at this piece's station (the big Christmas tree lights up). */
+  arrive(): void {
+    for (const fn of this.onArrive) fn();
+  }
+
+  /** Something here reacts to the train stopping (the Christmas world's big tree). */
+  get festive(): boolean {
+    return this.onArrive.length > 0;
   }
 
   /** Doors open at this station: travellers who arrived and other passengers get off, others get on. */

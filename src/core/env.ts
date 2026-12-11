@@ -28,6 +28,8 @@ export interface EnvParams {
   fireflies: number;
   clouds: number;
   rainbow: number;
+  /** Northern lights waving in the sky (the Christmas world). */
+  aurora: number;
 }
 
 type EnvColorKey = {
@@ -61,6 +63,7 @@ export const ENV_NUMBER_KEYS: readonly EnvNumberKey[] = [
   'fireflies',
   'clouds',
   'rainbow',
+  'aurora',
 ];
 
 export type EnvSpec = { [K in EnvColorKey]: number } & { [K in EnvNumberKey]?: number };
@@ -78,6 +81,7 @@ const NUMBER_DEFAULTS: Record<EnvNumberKey, number> = {
   fireflies: 0,
   clouds: 0.5,
   rainbow: 0,
+  aurora: 0,
 };
 
 /** Build env params from compact hex-colour data. */

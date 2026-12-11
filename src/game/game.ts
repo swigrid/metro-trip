@@ -15,6 +15,7 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
+  Quaternion,
   Scene,
   Sphere,
   Timer,
@@ -134,6 +135,28 @@ import { Album } from '../ui/album';
 import { RewardsUi } from '../ui/rewards';
 import { STICKER_ART } from '../ui/stickers';
 import { RecordingStore } from '../audio/recordings';
+import { MUSIC_BOX } from '../audio/carols';
+import { hasWire, supportPositions } from '../core/catenary';
+import {
+  DROP_PRESENTS,
+  ELVES_FIRST_S,
+  ELVES_GAP_S,
+  Every,
+  MAX_PRESENTS,
+  SHOWER_PRESENTS,
+  SLEIGH_FIRST_S,
+  SLEIGH_GAP_S,
+  surpriseFor,
+  type Surprise,
+} from '../core/christmas';
+import { reachable, WORLDS } from '../core/worlds';
+import { worldShown } from '../core/save';
+import { outward, SECOND_SIDE } from '../core/doubleTrack';
+import { PLATFORM_BACK_M } from '../render/structures';
+import { EXPRESS } from '../render/trainSets';
+import { xmasSamples, XMAS_TRAIN_S } from '../render/xmasDecor';
+import { ElfRace, Present, Sleigh, Swirl, Trail, type Frame } from '../render/xmasShow';
+import { Film, filmLength } from '../render/film';
 
 export interface GameOptions {
   /** Low-cost rendering for automated tests. */
@@ -176,6 +199,8 @@ const TRAVEL_CHANCE = 0.4;
 const TRAVEL_QUIET_S = 12;
 /** Trains coming the other way: no spot light of their own (lights cost every material), halos instead. */
 const ONCOMING_LOOK: TrainLook = { headlight: false, halos: true };
+/** The trains there from the start that are steam trains (they come the other way in the Christmas world). */
+const STEAM_IDS = TRAIN_SETS.filter((t) => t.kind === 'steam').map((t) => t.id);
 /** Built models of trains coming the other way, kept for the next ones: one of every set. */
 const ONCOMING_POOL = TRAIN_SETS.length;
 /** The model of the next train coming the other way is built this many seconds before it is due. */
@@ -223,6 +248,13 @@ const THING_FOCUS_FAR = 110;
 /** A crossing's bell is heard in full up to this far from the camera, and fades out by `BELL_FAR` (metres). */
 const BELL_NEAR = 30;
 const BELL_FAR = 120;
+/** The change into the Christmas express (or back): how long, and when the trains swap behind the sparkle. */
+const CHANGE_S = 2.8;
+const CHANGE_SWAP_S = 1.05;
+/** The train changes this far past where the overhead wire ends (its pantograph has folded down). */
+const CHANGE_PAST_WIRE_M = 5;
+/** Sleigh bells are heard as far as this from the camera (metres). */
+const SLEIGH_HEARD_M = 150;
 
 const tmpV = new Vector3();
 const tmpM = new Matrix4();
@@ -402,6 +434,28 @@ interface DebugState {
   tapped: number;
   /** Frames drawn so far (tests wait for the game to have seen an input). */
   frames: number;
+  /** The Christmas world: the express, the change into it, Santa's sleigh, presents, the elves, carols. */
+  xmas: {
+    express: boolean;
+    change: 'express' | 'own' | null;
+    changes: number;
+    sleigh: boolean;
+    sleighFlights: number;
+    sleighLoops: number;
+    presents: { landed: boolean; opened: boolean; ahead: number }[];
+    presentsOpened: number;
+    toys: string[];
+    elves: boolean;
+    elfRaces: number;
+    carols: number;
+    bells: number;
+    pantographsUp: boolean;
+    trainLength: number;
+    /** The film shot along the express: running now (full or short), how many so far, taps during them. */
+    film: 'full' | 'short' | null;
+    films: number;
+    filmTaps: number;
+  };
 }
 
 /** A switch or a piece the train has left, waiting until it is out of sight. */
@@ -589,6 +643,53 @@ export class Game {
   /** How far dusk has fallen on the way home at the end of the day (0..1). */
   private dusk = 0;
   private slowFor = 0;
+  /**
+   * The Christmas world: Santa's sleigh, the presents lying about, the elves'
+   * race, the whirl of sparks for the change into the Christmas express, and
+   * when each comes next.
+   */
+  private sleigh!: Sleigh;
+  private elves!: ElfRace;
+  private swirl!: Swirl;
+  private trail!: Trail;
+  private readonly presents: Present[] = [];
+  private readonly sleighPlan: Every;
+  private readonly elvesPlan: Every;
+  private readonly musicPlan: Every;
+  private readonly xmasRng: Rng;
+  private lastToy: Surprise | null = null;
+  private readonly toys: string[] = [];
+  private santaWord = 0;
+  private carolNo = 0;
+  private bellsLeft = 0;
+  private sparkLeft = 0;
+  private sleighFlights = 0;
+  private sleighLoops = 0;
+  private elfRaces = 0;
+  private presentsOpened = 0;
+  private xmasBells = 0;
+  /** The Christmas express (kept ready), and the child's own train while the express is on the track. */
+  private expressModel: TrainBase | null = null;
+  private ownTrain: TrainBase | null = null;
+  /** The change into the express or back while it lasts, and the view to go back to after it. */
+  private change: { to: 'express' | 'own'; t: number; swapped: boolean } | null = null;
+  private changes = 0;
+  /** The right train is put on the track at once (a new ride, a new day), without the change. */
+  private snapTrain = true;
+  /**
+   * The film shot along the express after the change (render/film.ts): the
+   * full one the first time in a day, a short one after; the black bars at
+   * the top and bottom; taps during it whistle or ring the bell.
+   */
+  private readonly film = new Film();
+  private filmToday = false;
+  private films = 0;
+  private filmTaps = 0;
+  private readonly letterbox: HTMLDivElement;
+  private readonly filmQ = new Quaternion();
+  private readonly rigQ = new Quaternion();
+  private readonly rigEye = new Vector3();
+  private readonly camRight = new Vector3();
   private readonly opts: GameOptions;
   private running = false;
 
@@ -605,6 +706,10 @@ export class Game {
     this.passengers = new Passengers(new Rng(rewardSeed ^ 0x3a7));
     this.passengers.enabled = this.save.data.settings.features.passengers;
     this.seekPlanner = new SeekPlanner(new Rng(rewardSeed ^ 0x5eec));
+    this.xmasRng = new Rng(rewardSeed ^ 0xc4a5);
+    this.sleighPlan = new Every(new Rng(rewardSeed ^ 0x51e1), SLEIGH_FIRST_S, SLEIGH_GAP_S);
+    this.elvesPlan = new Every(new Rng(rewardSeed ^ 0xe1f5), ELVES_FIRST_S, ELVES_GAP_S);
+    this.musicPlan = new Every(new Rng(rewardSeed ^ 0x3a5c), 3, { min: 32, max: 50 });
     this.refreshOpenWorlds();
     this.audio.setVolume(this.save.data.settings.volume);
     this.applyVoice();
@@ -647,6 +752,10 @@ export class Game {
     this.sparks = new Sparks(this.scene);
     this.fx = new Fx(this.scene);
     this.rig = new CameraRig(this.camera);
+    this.sleigh = new Sleigh(this.scene, this.taps);
+    this.elves = new ElfRace(this.scene, this.taps);
+    this.swirl = new Swirl(this.scene, new Rng(rewardSeed ^ 0x5717));
+    this.trail = new Trail(this.scene);
 
     this.hud = new Hud(container, ENABLED_WORLDS, {
       stop: () => this.onStop(),
@@ -658,6 +767,11 @@ export class Game {
     });
 
     this.sleepOverlay = new SleepOverlay(this.hud.root);
+    // Black bars at the top and bottom while the film shot runs (under the buttons).
+    this.letterbox = document.createElement('div');
+    this.letterbox.className = 'letterbox';
+    this.letterbox.setAttribute('aria-hidden', 'true');
+    this.hud.root.prepend(this.letterbox);
     this.picker = new TrainPicker(
       this.hud.root,
       ALL_SETS,
@@ -717,12 +831,18 @@ export class Game {
       },
     });
     this.picker.setWorkshop(this.save.data.settings.features.workshop);
+    // The Christmas express waits in the depot only while the Christmas world is in the game.
+    this.picker.hidden = (id) => {
+      const w = trainPage(id);
+      return !!w && !worldShown(w, this.save.data.settings.features);
+    };
     this.album = new Album(
       this.hud.root,
       ENABLED_WORLDS,
       () => ({
         have: this.save.stickers,
         open: (w) => this.openWorlds.includes(w),
+        shown: (w) => worldShown(w, this.save.data.settings.features),
         train: (w) => {
           const id = PAGE_TRAIN[w];
           return { icon: iconFor(trainSet(id)), unlocked: this.save.hasTrain(id) };
@@ -902,12 +1022,23 @@ export class Game {
       model.group.visible = model.effects.visible = false;
       samples.add(model.group, model.effects);
     }
+    // The Christmas world: the lights on the masts, and the express every train turns into there.
+    samples.add(...xmasSamples());
+    this.expressModel ??= new SteamTrain(EXPRESS);
+    if (this.train !== this.expressModel) {
+      this.expressModel.group.visible = this.expressModel.effects.visible = false;
+      samples.add(this.expressModel.group, this.expressModel.effects);
+    }
     this.scene.add(samples);
     this.renderer.compile(this.scene, this.camera);
     this.scene.remove(samples);
     for (const { id, model } of models) {
       samples.remove(model.group, model.effects);
       this.oncomingPool.give(id, model);
+    }
+    if (this.train !== this.expressModel) {
+      samples.remove(this.expressModel.group, this.expressModel.effects);
+      this.expressModel.group.visible = this.expressModel.effects.visible = true;
     }
     tri.dispose();
     beam.dispose();
@@ -1009,6 +1140,9 @@ export class Game {
     this.album.setVisible(true);
     this.dropRiders();
     this.dropSeek();
+    this.dropXmas();
+    this.filmToday = false;
+    this.endFilm();
     this.buildRoute(Math.floor(Math.random() * 1e9), this.transition.world);
     this.hud.setStopped(false);
     void this.keepAwake(true);
@@ -1117,6 +1251,7 @@ export class Game {
     this.prefetchedStation = -1;
     this.inTunnel = this.onBridge = false;
     this.transition.reset(startWorld);
+    this.snapTrain = true;
     this.save.visit(startWorld);
     this.showWorlds(startWorld);
     this.album.show(startWorld);
@@ -1193,11 +1328,22 @@ export class Game {
 
   setTrain(id: string): void {
     if (!this.save.hasTrain(id)) id = this.save.data.trainId;
-    if (this.train) {
-      this.train.dispose();
-      if (this.trainTap) this.taps.remove(this.trainTap);
+    const model = this.buildOwn(id);
+    this.save.setTrain(id);
+    if (this.traffic) this.traffic.avoid = id;
+    // In the Christmas world the express stays on the track: the new train waits until the way out.
+    if (this.train && this.train === this.expressModel) {
+      this.ownTrain?.dispose();
+      this.ownTrain = model;
+      return;
     }
-    // In the colours the child painted it, with the child's stickers (unless the workshop is off).
+    this.train?.dispose();
+    this.ownTrain = null;
+    this.showModel(model);
+  }
+
+  /** The child's train: in the colours the child painted it, with the child's stickers (unless the workshop is off). */
+  private buildOwn(id: string): TrainBase {
     const own = trainSet(id);
     const paint = this.save.data.settings.features.workshop ? this.save.data.paint[id] : undefined;
     const set = paintedSet(
@@ -1205,14 +1351,24 @@ export class Game {
       paint?.body ? PAINT[paint.body] : null,
       paint?.stripe ? PAINT[paint.stripe] : null,
     );
-    this.train = set.kind === 'steam' ? new SteamTrain(set) : new TrainModel(set);
-    if (paint?.stickers.length) this.train.putStickers(paint.stickers);
-    this.scene.add(this.train.group, this.train.effects);
-    this.hud.setHorn(set.kind);
-    this.trainTap = this.taps.add(this.train.group, 'train', { radius: 4, motion: 'none' });
+    const model = set.kind === 'steam' ? new SteamTrain(set) : new TrainModel(set);
+    if (paint?.stickers.length) model.putStickers(paint.stickers);
+    return model;
+  }
+
+  /** Put a train model on the track (the child's own, or the Christmas express). */
+  private showModel(m: TrainBase): void {
+    if (this.train) {
+      this.scene.remove(this.train.group, this.train.effects);
+      if (this.trainTap) this.taps.remove(this.trainTap);
+    }
+    this.train = m;
+    for (const c of m.cars) c.group.scale.setScalar(1);
+    if (m instanceof SteamTrain) m.growChimney(1);
+    this.scene.add(m.group, m.effects);
+    this.hud.setHorn(m.set.kind);
+    this.trainTap = this.taps.add(m.group, 'train', { radius: 4, motion: 'none' });
     this.lastPantoS = [];
-    this.save.setTrain(id);
-    if (this.traffic) this.traffic.avoid = id;
   }
 
   // ---------- input ----------
@@ -1226,6 +1382,8 @@ export class Game {
 
   private onStop(): void {
     this.unlockAudio();
+    // Nothing stops the train during the film shot: the big button rings the bell instead.
+    if (this.film.active) return this.filmTap();
     // The driver mode: the train waits for a start, and the big round button is the go too.
     if (this.sim.gate?.kind === 'start') return this.go();
     const held = this.sim.toggleHold();
@@ -1330,6 +1488,8 @@ export class Game {
 
   private onPointer(e: PointerEvent): void {
     this.unlockAudio();
+    // During the film shot a tap whistles or rings the bell; the shot goes on.
+    if (this.film.active) return this.filmTap();
     const tp = this.taps.pick(
       e.clientX,
       e.clientY,
@@ -1369,6 +1529,18 @@ export class Game {
       this.honk();
       if (this.train instanceof SteamTrain) this.train.puff(true);
       else this.spark(true, Math.floor(Math.random() * 4));
+    } else if (tp.kind === 'sleigh') {
+      this.tapSleigh();
+    } else if (tp.kind === 'present') {
+      this.unwrap(tp);
+    } else if (tp === this.elves.tap) {
+      this.elves.hooray();
+      this.audio.cheer();
+      this.say('tap', 'elf', { delay: 0.3 });
+    } else if (tp.obj.userData.sneeze) {
+      // A Christmas snowman sneezes its carrot nose off: "a... a... CHOO!", then its word.
+      const len = this.audio.sneeze();
+      this.say('tap', tp.kind as 'snowman', { delay: len });
     } else {
       // First the thing's own sound, then its English name.
       const len = this.audio.tap(tp.kind);
@@ -1451,6 +1623,9 @@ export class Game {
       return;
     }
     if (this.session.state === 'asleep') return;
+    // During the film shot the controller's buttons whistle or ring the bell (cameras still change).
+    if (this.film.active && a !== 'camPrev' && a !== 'camNext' && a !== 'album' && a !== 'depot')
+      return this.filmTap();
     switch (a) {
       case 'confirm':
         // The station doors or the driver mode's go and red signal first, then going again
@@ -1607,6 +1782,8 @@ export class Game {
   /** The next gate ahead in the driver mode: a start, a red signal or a junction. */
   private nextGate(): Gate | null {
     if (this.session.state === 'asleep') return null;
+    // Nothing stops the train during the film shot.
+    if (this.film.active && !this.sim.gate) return null;
     if (this.startGate && !this.sim.passed(this.startGate.id)) return this.startGate;
     const s = this.sim.s;
     let best: Gate | null = null;
@@ -1714,10 +1891,20 @@ export class Game {
       this.picker.setWorkshop(on);
       this.setTrain(this.save.data.trainId);
     }
-    if (key === 'unlockWorlds') {
+    if (key === 'unlockWorlds' || key === 'christmas') {
       this.refreshOpenWorlds();
       this.showWorlds(this.transition.world);
       this.album.refresh();
+      this.picker.refresh();
+    }
+    // Without the Christmas world nobody wants to go there and nothing of it flies about.
+    if (key === 'christmas' && !on) {
+      this.route.replanClosed(this.sim.s);
+      for (const r of [...this.passengers.riders])
+        if (!this.openWorlds.includes(r.dest))
+          this.passengers.riders.splice(this.passengers.riders.indexOf(r), 1);
+      this.showRiders();
+      if (this.transition.world !== 'christmas') this.dropXmas();
     }
   }
 
@@ -1738,6 +1925,7 @@ export class Game {
       (w) => this.save.isVisited(w),
       current,
       (w) => this.openWorlds.includes(w),
+      (w) => worldShown(w, this.save.data.settings.features),
     );
   }
 
@@ -1761,12 +1949,464 @@ export class Game {
     setTimeout(() => this.say('world', w, { polite: true }), 1500);
   }
 
+  // ---------- the Christmas world ----------
+
+  /** The train's frame for things that move with it (Santa's sleigh). */
+  private trainFrame(sFront: number): Frame {
+    return {
+      front: this.route.pointAt(sFront),
+      heading: this.route.headingAt(sFront),
+      speed: this.sim.speed,
+      length: this.train.length,
+    };
+  }
+
+  /**
+   * Which train belongs on the track where the front is now: the Christmas
+   * express in a steam world past the end of the wire, the child's own train
+   * everywhere else. When that changes, the change plays (or, at the start of
+   * a ride, the right one is simply put there).
+   */
+  private updateChange(dt: number, sFront: number): void {
+    const { piece, local } = this.route.locate(sFront);
+    const steam = !!WORLDS[piece.spec.world].steam;
+    const want = steam && !hasWire(piece, Math.max(0, local - CHANGE_PAST_WIRE_M)) ? 'express' : 'own';
+    const express = this.expressModel!;
+    const shown = this.train === express ? 'express' : 'own';
+    if (this.snapTrain) {
+      this.snapTrain = false;
+      if (want !== shown) this.swapTrain(want);
+      this.change = null;
+      return;
+    }
+    if (!this.change && want !== shown) this.startChange(want);
+    const c = this.change;
+    if (!c) return;
+    c.t += dt;
+    const t = c.t;
+    // The whirl winds round the whole train while it changes.
+    this.swirl.update(
+      dt,
+      CHANGE_S,
+      (d, out) => this.route.pointAt(sFront - d, out),
+      this.route.headingAt(sFront - this.train.length / 2),
+    );
+    if (!c.swapped) {
+      // The cars go one by one, from the last to the first, each in a twinkle.
+      const n = this.train.cars.length;
+      this.train.cars.forEach((car, i) => {
+        const k = Math.min(1, Math.max(0, (t - 0.35 - ((n - 1 - i) / n) * 0.55) / 0.18));
+        car.group.scale.setScalar(Math.max(0.001, 1 - k));
+      });
+      if (t >= CHANGE_SWAP_S) {
+        c.swapped = true;
+        this.swapTrain(c.to);
+        for (const car of this.train.cars) car.group.scale.setScalar(0.001);
+        if (this.train instanceof SteamTrain) this.train.growChimney(0);
+        const mid = this.route.pointAt(sFront - this.train.length / 2).setY(3);
+        this.fx.sparkle(mid);
+        this.fx.sparkle(this.train.front.position.clone().setY(4));
+        this.audio.treeLights();
+        // Into the express: the film shot along it (in full the first time today).
+        if (c.to === 'express' && this.session.state === 'playing') this.startFilm();
+      }
+      return;
+    }
+    // ...and the new train comes car by car from the front, each with a pop and a sparkle.
+    const n = this.train.cars.length;
+    this.train.cars.forEach((car, i) => {
+      const k = Math.min(1, Math.max(0, (t - CHANGE_SWAP_S - 0.1 - (i / n) * 0.8) / 0.22));
+      // Overshoots a little, like a jack-in-the-box.
+      const s = k <= 0 ? 0.001 : k < 1 ? k * 1.18 : 1;
+      if (k > 0 && car.group.scale.x <= 0.002)
+        this.sparks.burst(
+          tmpV.copy(car.group.position).setY(car.group.position.y + 2.5),
+          false,
+          false,
+          'gold',
+        );
+      car.group.scale.setScalar(Math.max(0.001, s));
+    });
+    // The express's chimney grows out of the boiler and blows a big cloud of steam with a whistle.
+    if (this.train instanceof SteamTrain && this.train === this.expressModel) {
+      const g = Math.min(1, Math.max(0, (t - CHANGE_SWAP_S - 0.5) / 0.6));
+      this.train.growChimney(g);
+      if (g >= 1 && t - dt < CHANGE_SWAP_S + 1.1) {
+        this.train.puff(true);
+        this.train.letOffSteam(1.8);
+        this.audio.steamHiss();
+        this.hornUntil = 0;
+        this.honk();
+        this.audio.locoBell(2);
+        this.say('train', EXPRESS.id, { delay: 1.6, polite: true });
+      }
+    }
+    if (t >= CHANGE_S) {
+      for (const car of this.train.cars) car.group.scale.setScalar(1);
+      if (this.train instanceof SteamTrain) this.train.growChimney(1);
+      this.change = null;
+    }
+  }
+
+  /**
+   * Our train is heard from where it is: to the left or right of the camera,
+   * and louder when the camera is right beside the engine (the film shot).
+   */
+  private trainSound(front: Vector3): void {
+    const cam = this.camera;
+    const to = tmpV.copy(front).sub(cam.position);
+    const d = Math.max(1, to.length());
+    const right = this.camRight.set(1, 0, 0).applyQuaternion(cam.quaternion);
+    const pan = (to.dot(right) / d) * 0.8;
+    const gain = this.film.active ? Math.min(1.7, Math.max(0.8, 14 / d)) : 1;
+    this.audio.setTrainSpace(pan, gain);
+  }
+
+  /** The film shot along the express begins (in full the first time today, short after). */
+  private startFilm(): void {
+    const cut = this.filmToday ? 'short' : 'full';
+    this.filmToday = true;
+    this.films++;
+    this.film.start(cut);
+    this.letterbox.classList.add('on');
+    // No words during the shot: the train and the music speak.
+    this.narrator.stop();
+    this.narrator.hold(filmLength(cut));
+    this.hud.showJunction(null);
+    this.setThingFocus(null);
+  }
+
+  private endFilm(): void {
+    this.film.stop();
+    this.letterbox.classList.remove('on');
+  }
+
+  /** A tap or a button during the film: the whistle, then the bell, in turn (the shot goes on). */
+  private filmTap(): void {
+    this.unlockAudio();
+    if (this.filmTaps++ % 2 === 0) this.honk();
+    else this.audio.locoBell(2);
+  }
+
+  /**
+   * The camera of the film shot (the game's own camera keeps following the
+   * train underneath, so the shot glides back into it at the end). Its cues:
+   * the bell, steam, the firebox, the sleigh flying over, the whistle and
+   * the music swelling.
+   */
+  private applyFilm(dt: number, sFront: number): void {
+    const pose = this.film.update(dt, (ds, right, up, out) => {
+      this.route.pointAt(sFront + ds, out);
+      const h = this.route.headingAt(sFront + ds);
+      out.x += -Math.sin(h) * right;
+      out.z += Math.cos(h) * right;
+      out.y += up;
+      return out;
+    });
+    for (const cue of this.film.cues.splice(0)) {
+      if (cue === 'bell') this.audio.locoBell(3);
+      if (cue === 'hiss' && this.train instanceof SteamTrain) {
+        this.audio.steamHiss();
+        this.train.letOffSteam(1.5);
+      }
+      if (cue === 'high') {
+        if (!this.sleigh.flying) {
+          this.sleigh.fly(1);
+          this.sleighFlights++;
+          this.sleighPlan.done();
+        }
+        this.audio.carol('jingleBells', 0.09, true);
+        setTimeout(() => {
+          this.hornUntil = 0;
+          if (this.film.active) this.honk();
+        }, 1300);
+      }
+    }
+    if (!pose) {
+      this.endFilm();
+      return;
+    }
+    if (pose.back > 0.3) this.letterbox.classList.remove('on');
+    const cam = this.camera;
+    this.rigEye.copy(cam.position);
+    this.rigQ.copy(cam.quaternion);
+    const rigFov = cam.fov;
+    cam.position.copy(pose.eye);
+    cam.lookAt(pose.look);
+    this.filmQ.copy(cam.quaternion);
+    if (pose.back > 0) {
+      cam.position.lerp(this.rigEye, pose.back);
+      cam.quaternion.slerpQuaternions(this.filmQ, this.rigQ, pose.back);
+    }
+    cam.fov = pose.fov + (rigFov - pose.fov) * pose.back;
+    cam.updateProjectionMatrix();
+    // (The game's camera puts its own field of view back the next frame.)
+    if (pose.back >= 1) cam.fov = rigFov;
+  }
+
+  /** The change begins: the whirl and the magic sound (the camera flies up beside the train, see changeFocus). */
+  private startChange(to: 'express' | 'own'): void {
+    this.changes++;
+    this.change = { to, t: 0, swapped: false };
+    this.swirl.start(Math.max(this.train.length, this.expressModel!.length));
+    this.audio.magic();
+  }
+
+  /**
+   * While the train changes, the camera flies up to the side of the line
+   * (as for the seek-and-find) with the whole train in the picture, the
+   * express's engine and every coach, and back to the child's view after.
+   */
+  private changeFocus(sFront: number): SeekFocus | null {
+    const c = this.change;
+    if (!c || this.session.state !== 'playing' || this.sim.dwelling || this.lookBack) return null;
+    const L = Math.max(this.train.length, this.expressModel!.length);
+    const mid = this.route.pointAt(sFront - L / 2);
+    const h = this.route.headingAt(sFront - L / 2);
+    // A point beyond the second track: the camera goes to the other side, above the scenery.
+    const lat = outward(SECOND_SIDE * 14);
+    mid.x += -Math.sin(h) * lat;
+    mid.z += Math.cos(h) * lat;
+    mid.y += 2;
+    return { at: mid, radius: L / 2 };
+  }
+
+  /** Put the express on the track (keeping the child's train), or the child's train back. */
+  private swapTrain(to: 'express' | 'own'): void {
+    const express = this.expressModel!;
+    if (to === 'express') {
+      if (this.train === express) return;
+      this.ownTrain = this.train;
+      this.showModel(express);
+    } else {
+      if (this.train !== express) return;
+      const own = this.ownTrain ?? this.buildOwn(this.save.data.trainId);
+      this.ownTrain = null;
+      this.showModel(own);
+    }
+  }
+
+  /** Nothing of the Christmas world flies about or lies around any more (a new day, switched off). */
+  private dropXmas(): void {
+    for (const p of this.presents) {
+      if (this.thingFocus === p.tap) this.setThingFocus(null);
+      p.dispose(this.scene, this.taps);
+    }
+    this.presents.length = 0;
+    this.sleigh.t = -1;
+    this.sleigh.group.visible = false;
+    this.elves.t = -1;
+    this.elves.group.visible = false;
+    if (this.thingFocus === this.sleigh.tap || this.thingFocus === this.elves.tap) this.setThingFocus(null);
+  }
+
+  /**
+   * The Christmas world goes on by itself: Santa's sleigh flies over now and
+   * then and drops presents, the elves race the train, the music box plays a
+   * carol now and then; presents left far behind go.
+   */
+  private updateXmas(dt: number, sFront: number): void {
+    const here =
+      this.transition.world === 'christmas' &&
+      this.session.state === 'playing' &&
+      this.save.data.settings.features.christmas;
+    const frame = this.trainFrame(sFront);
+    // (Not during the change and its film: the sleigh flies over in the film's high shot.)
+    const busy = !!this.change || this.film.active;
+    if (this.sleighPlan.update(dt, here, !this.sleigh.flying && !busy)) {
+      this.sleigh.fly(this.xmasRng.sign());
+      this.sleighPlan.done();
+      this.sleighFlights++;
+      this.audio.carol('jingleBells', 0.045);
+    }
+    this.sleigh.update(dt, frame, this.time);
+    this.trail.update(dt, this.sleigh.position, this.sleigh.flying);
+    for (const ev of this.sleigh.events.splice(0)) {
+      if (ev === 'loop') this.say('santa', 'hohoho', { polite: true });
+      if (ev === 'drop') this.dropPresents(DROP_PRESENTS, this.sleigh.position, sFront);
+    }
+    if (this.sleigh.flying) {
+      // Jingle bells, louder the nearer it flies.
+      this.bellsLeft -= dt;
+      if (this.bellsLeft <= 0) {
+        this.bellsLeft = 0.5;
+        const d = this.camera.position.distanceTo(this.sleigh.position);
+        if (this.audio.sleighBells(0.5, 1 - d / SLEIGH_HEARD_M) > 0) this.xmasBells++;
+      }
+    }
+    // The elves come out of the snow beside the line and race the train.
+    if (this.elvesPlan.update(dt, here && this.sim.speed > 4, !this.elves.racing && !busy)) {
+      if (this.startElves(sFront)) this.elvesPlan.done();
+      else this.elvesPlan.later();
+    }
+    this.elves.update(
+      dt,
+      sFront,
+      this.sim.speed,
+      (s, lat, out) => {
+        this.route.pointAt(s, out);
+        const h = this.route.headingAt(s);
+        out.x += -Math.sin(h) * outward(lat);
+        out.z += Math.cos(h) * outward(lat);
+        return h;
+      },
+      this.time,
+    );
+    for (const ev of this.elves.events.splice(0)) {
+      if (ev === 'burst') {
+        this.fx.sparkle(this.elves.group.position.clone().setY(1.5));
+        this.audio.whoosh();
+      }
+      if (ev === 'tumble') {
+        this.fx.sparkle(this.elves.group.position.clone().setY(1));
+        this.audio.tumble();
+      }
+      if (ev === 'gone' && this.thingFocus === this.elves.tap) this.setThingFocus(null);
+    }
+    // The presents fall, open, and go once they are far behind and out of sight.
+    for (let i = this.presents.length - 1; i >= 0; i--) {
+      const p = this.presents[i]!;
+      p.update(dt, this.time);
+      const behind = sFront - this.train.length - p.s;
+      if (p.done || (behind > 30 && (!this.toScreen(p.centre).on || behind > 160))) {
+        if (this.thingFocus === p.tap) this.setThingFocus(null);
+        p.dispose(this.scene, this.taps);
+        this.presents.splice(i, 1);
+      }
+    }
+    // The express's chimney sends up golden sparks as it goes.
+    if (this.train === this.expressModel && this.train instanceof SteamTrain && this.sim.speed > 2) {
+      this.sparkLeft -= dt;
+      if (this.sparkLeft <= 0) {
+        this.sparkLeft = 0.35 + Math.random() * 0.5;
+        this.sparks.burst(this.train.chimneyTop(tmpV), false, false, 'gold');
+      }
+    }
+    // Now and then a carol on the music box, when nobody is talking.
+    if (this.musicPlan.update(dt, here, this.narrator.quietFor > 2 && !this.audio.musicPlaying)) {
+      this.musicPlan.done();
+      this.audio.carol(MUSIC_BOX[this.carolNo++ % MUSIC_BOX.length]!, 0.04);
+    }
+  }
+
+  /** Presents fall from `from` onto free spots beside the line ahead, or onto the next platform. */
+  private dropPresents(n: number, from: Vector3, sFront: number): number {
+    let made = 0;
+    const stop = this.route.nextStop(sFront);
+    const sv = stop?.kind === 'station' ? this.stationView(stop.pieceId) : undefined;
+    const tracks = (this.tracks ??= [...this.route.allPieces(), ...[...this.leftViews].map((v) => v.piece)]);
+    const trackGap = (x: number, z: number) => Math.min(...tracks.map((p) => p.path.distanceXZ(x, z)));
+    const p = new Vector3();
+    for (let k = 0; k < n && this.presents.length < MAX_PRESENTS; k++) {
+      let at: Vector3 | null = null;
+      let s = 0;
+      // Some onto the platform of the station coming up, the rest into the snow beside the line.
+      if (sv?.station && stop && stop.s - sFront < 170 && this.xmasRng.chance(0.5)) {
+        const info = sv.station;
+        const ds = this.xmasRng.pick([-15, -7, 4, 12]) + this.xmasRng.range(-1.5, 1.5);
+        const local = info.centre + ds;
+        sv.piece.path.pointAt(local, p);
+        const h = sv.piece.path.headingAt(local);
+        const lat = info.side * PLATFORM_BACK_M;
+        at = new Vector3(p.x - Math.sin(h) * lat, p.y + PLATFORM_Y, p.z + Math.cos(h) * lat);
+        s = sv.piece.s0 + local;
+      }
+      for (let tries = 0; !at && tries < 8; tries++) {
+        s = sFront + 30 + k * 16 + this.xmasRng.range(0, 30);
+        this.route.pointAt(s, p);
+        const h = this.route.headingAt(s);
+        const lat = outward(this.xmasRng.sign() * this.xmasRng.range(5.5, 9));
+        const x = p.x - Math.sin(h) * lat;
+        const z = p.z + Math.cos(h) * lat;
+        if (trackGap(x, z) > 3.6 && this.site.free(x, z, 1.1) && !this.site.wet(x, z, 1))
+          at = new Vector3(x, p.y, z);
+      }
+      if (!at) continue;
+      const start = from.clone().add(new Vector3(this.xmasRng.range(-2, 2), -1, this.xmasRng.range(-2, 2)));
+      this.presents.push(new Present(this.scene, this.taps, this.xmasRng, start, at, s));
+      made++;
+    }
+    return made;
+  }
+
+  /** The child tapped Santa's sleigh: a loop the loop, "Ho ho ho!", and a shower of presents. */
+  private tapSleigh(): void {
+    if (!this.sleigh.loop()) return;
+    this.sleighLoops++;
+    this.narrator.say(phrase('santa', 'hohoho'));
+    this.audio.sleighBells(2.4, 1);
+    this.dropPresents(SHOWER_PRESENTS, this.sleigh.position, this.sim.s);
+    // Then one of the words in turn: Santa, the reindeer, presents, the sleigh.
+    const words = [
+      ['santa', 'santa'],
+      ['santa', 'reindeer'],
+      ['santa', 'presents'],
+      ['tap', 'sleigh'],
+    ] as const;
+    const [group, item] = words[this.santaWord++ % words.length]!;
+    this.say(group, item as never, { delay: 1.7, polite: true });
+  }
+
+  /** The child tapped a present: it opens and a toy jumps out; one the album lacks flies into it. */
+  private unwrap(tp: Tappable): void {
+    const p = this.presents.find((q) => q.tap === tp);
+    if (!p || !p.landed) return;
+    const have = this.save.stickers;
+    const toy = surpriseFor(have, this.xmasRng, this.lastToy);
+    if (!p.unwrap(toy)) return;
+    this.lastToy = toy;
+    this.toys.push(toy);
+    this.presentsOpened++;
+    const len = this.audio.unwrap();
+    setTimeout(() => this.audio.toy(toy), len * 900);
+    const at = p.centre;
+    this.fx.sparkle(at.clone().setY(at.y + 1));
+    setTimeout(() => this.fx.sparkle(at.clone().setY(at.y + 2.2)), 350);
+    this.say('toy', toy, { delay: len + 0.2 });
+    if (!have.has(toy) && this.save.data.settings.features.passengers) {
+      // Onto the Christmas page of the album, like a traveller's sticker.
+      setTimeout(() => {
+        const q = this.toScreen(at);
+        const from = q.on ? q : { x: window.innerWidth / 2, y: window.innerHeight / 2 };
+        this.rewards.flySticker(from.x, from.y, STICKER_ART[toy], this.album.button, () =>
+          this.stickerLanded(toy),
+        );
+      }, 900);
+    }
+  }
+
+  /** The elves burst out of the snow a little ahead, where their lane beside the line is free. */
+  private startElves(sFront: number): boolean {
+    const tracks = (this.tracks ??= [...this.route.allPieces(), ...[...this.leftViews].map((v) => v.piece)]);
+    const j = this.route.junctionS ?? Infinity;
+    const p = new Vector3();
+    for (const lat of this.xmasRng.chance(0.5) ? [9, -9, 12, -12] : [-9, 9, -12, 12]) {
+      let ok = true;
+      for (let d = 18; d <= 150 && ok; d += 6) {
+        const s = sFront + d;
+        if (s > j - 10) break;
+        this.route.pointAt(s, p);
+        const h = this.route.headingAt(s);
+        const x = p.x - Math.sin(h) * outward(lat);
+        const z = p.z + Math.cos(h) * outward(lat);
+        ok = this.site.free(x, z, 1.8) && !this.site.wet(x, z, 1.5);
+        ok &&= Math.min(...tracks.map((q) => q.path.distanceXZ(x, z))) > 4;
+      }
+      if (!ok) continue;
+      this.elves.start(sFront + 18, lat);
+      this.elfRaces++;
+      return true;
+    }
+    return false;
+  }
+
   // ---------- the seek-and-find ----------
 
   /** Now and then the next thing comes along the line: find it a place ahead. */
   private updateSeek(dt: number, sFront: number): void {
     const on = this.save.data.settings.features.seek;
-    const moving = on && !this.seekThing && this.session.state === 'playing' && this.sim.speed > 3;
+    const moving =
+      on && !this.seekThing && this.session.state === 'playing' && this.sim.speed > 3 && !this.film.active;
     if (this.seekPlanner.update(dt, moving) && moving) {
       if (this.placeSeek(sFront)) this.seekPlanner.placed();
       else this.seekPlanner.later();
@@ -1972,18 +2612,20 @@ export class Game {
     const f = this.save.data.settings.features;
     const here = v.piece.spec.world;
     const missing = (w: WorldId) => travellerStickers(w, f.seek).filter((id) => !have.has(id)).length;
+    // Only where a junction from here can lead (the Christmas world from the mountains only).
+    const open = this.openWorlds.filter((w) => w === here || reachable(w, here));
     let rider: Rider | null;
     if (look.friend) {
       // A friend from the favourite world: off to a world the child seldom rides in (only one friend at a time).
       if (!f.friend || this.passengers.friendAboard) return;
       const home = friendHome(look.friend);
-      const dest = friendDest(home, here, this.openWorlds, this.save.data.worldStations, this.rewardRng);
+      const dest = friendDest(home, here, open, this.save.data.worldStations, this.rewardRng);
       rider = dest ? this.passengers.board(here, look, [dest]) : null;
     } else
       rider = this.passengers.board(
         here,
         look,
-        this.openWorlds,
+        open,
         // Rather to a world whose page still lacks a traveller's sticker (much rather, with the pull on).
         (w) => missing(w) === 0,
         f.pull ? (w) => pullWeight(missing(w)) : undefined,
@@ -2130,20 +2772,24 @@ export class Game {
 
   // ---------- events ----------
 
-  private onCommit(take: Piece, from: WorldId, branch: Branch): void {
+  private onCommit(take: Piece, from: WorldId, _branch: Branch): void {
     this.views.get(take.spec.id)?.setHighlight('none');
     // Travellers heading for this world glow: they get off at its next station.
     this.rewards.arriving(take.spec.kind === 'depot' ? null : take.spec.world);
     // The album opens at the page of the world the train is in.
     if (!this.album.isOpen) this.album.show(take.spec.world);
     this.spark(true, 0);
-    if (branch === 'turn' && take.spec.world !== from) {
+    // Into another world (by the branch, or straight on out of a side world the parent switched off).
+    if (take.spec.kind !== 'depot' && take.spec.world !== from) {
       this.transition.enter(take.spec.world, take.s0, this.sim.s);
       const first = this.save.visit(take.spec.world);
       this.hud.popWorld(take.spec.world);
       if (first) setTimeout(() => this.audio.discover(), 1400);
       // The new world's name (after the discovery tune the first time).
       this.say('world', take.spec.world, { delay: first ? 2.3 : 0.4, polite: true });
+      // Christmas: Jingle Bells on the music box as the train rolls in.
+      if (take.spec.world === 'christmas')
+        setTimeout(() => this.audio.carol('jingleBells', 0.05), first ? 3600 : 1800);
     }
     this.showWorlds(take.spec.world);
   }
@@ -2158,6 +2804,11 @@ export class Game {
         // Standing at the platform: the camera turns to the doors (see doorFocus), the
         // chime plays, then the parent's recorded announcement for this world if there is one.
         const sv = this.stationView(e.stop.pieceId);
+        // The Christmas world: the big tree by the station lights up as the train comes in.
+        if (sv?.festive) {
+          sv.arrive();
+          this.audio.treeLights();
+        }
         this.doorSide = sv?.station?.side ?? 1;
         // The traveller waiting there steps over beside the door the camera turns to.
         if (sv?.station) {
@@ -2226,6 +2877,8 @@ export class Game {
       case 'depart':
         // A traveller who had not quite got on by now rides along all the same.
         if (this.boardingRider) this.riderIn();
+        // The Christmas express rings its bell as it pulls out.
+        if (this.train === this.expressModel) this.audio.locoBell();
         // The driver mode: the doors are shut, now the child starts the train.
         if (this.mode === 'driver') {
           this.waitForStart();
@@ -2303,7 +2956,9 @@ export class Game {
       return;
     }
     const p = this.train.contactPoint(which, this.ownTrack, this.sim.s, tmpV);
-    this.sparks.burst(p, big);
+    // Red, green and gold under the Christmas world's wire.
+    const festive = this.route.locate(this.sim.s).piece.spec.world === 'christmas';
+    this.sparks.burst(p, big, true, festive ? 'christmas' : 'electric');
     this.audio.spark(big);
     if (big) this.pad.rumble(0.7, 0.3, 160);
   }
@@ -2478,13 +3133,18 @@ export class Game {
       front,
       junction: showJunction && j !== null && c?.turn ? { s: j, branches: [c.straight, c.turn] } : null,
       doors: this.doorFocus(sFront),
-      seek: this.seekFocus(sFront),
+      seek: this.seekFocus(sFront) ?? this.changeFocus(sFront),
       extra: this.extraInShot(sFront),
       crossing: this.crossingFocus(sFront),
     });
+    if (this.film.active) this.applyFilm(dt, sFront);
     if (this.lookBack) this.aimBack(sFront);
     if (this.inspect) this.aimAt(this.inspect, sFront);
     this.trackCamera(front, dt);
+    XMAS_TRAIN_S.value = sFront - 3;
+    this.trainSound(front);
+    this.updateChange(dt, sFront);
+    this.updateXmas(dt, sFront);
     this.updateBoarding();
     this.updateSeek(dt, sFront);
     this.updateThingFocus(dt);
@@ -2527,6 +3187,8 @@ export class Game {
    * the child's horn, and goes once it is behind ours and out of sight.
    */
   private updateOncoming(dt: number, sFront: number, night: number, fogFar: number): void {
+    // Where there is no overhead line, only steam trains come the other way.
+    this.traffic.only = WORLDS[this.transition.world].steam ? STEAM_IDS : null;
     const events = this.traffic.update(dt, {
       ourS: sFront,
       ourFront: this.train.front.position,
@@ -2778,10 +3440,14 @@ export class Game {
     const show =
       !!c &&
       !!sides &&
+      // (A branch into a world just switched off, too near to plan again, is not offered.)
+      !!c.turn &&
+      this.openWorlds.includes(c.turn.spec.world) &&
       toJ > 0 &&
       toJ < JUNCTION_SHOW &&
       this.session.state === 'playing' &&
-      !this.sim.dwelling;
+      !this.sim.dwelling &&
+      !this.film.active;
     // Highlight the chosen branch on the track while the choice is open.
     if (c) {
       const near = toJ < JUNCTION_SHOW + 50;
@@ -2864,6 +3530,12 @@ export class Game {
           const at = p.s0 + ins;
           if (prev < at && s >= at) this.spark(false, i);
         }
+        // Under the festive masts of the Christmas world the first pantograph sparks at every one.
+        if (i === 0 && p.spec.world === 'christmas')
+          for (const sup of supportPositions(p.path.length)) {
+            const at = p.s0 + sup;
+            if (prev < at && s >= at && hasWire(p, sup)) this.spark(false, i);
+          }
       }
     }
   }
@@ -3074,6 +3746,30 @@ export class Game {
         const stop = this.route.nextStop(this.sim.s - this.train.length / 2);
         return stop?.kind === 'station' ? stop.s + this.train.length / 2 - this.sim.s : null;
       })(),
+      xmas: {
+        express: this.train === this.expressModel,
+        change: this.change?.to ?? null,
+        changes: this.changes,
+        sleigh: this.sleigh.flying,
+        sleighFlights: this.sleighFlights,
+        sleighLoops: this.sleighLoops,
+        presents: this.presents.map((p) => ({
+          landed: p.landed,
+          opened: p.opened >= 0,
+          ahead: p.s - this.sim.s,
+        })),
+        presentsOpened: this.presentsOpened,
+        toys: [...this.toys],
+        elves: this.elves.racing,
+        elfRaces: this.elfRaces,
+        carols: this.audio.carolsPlayed,
+        bells: this.xmasBells,
+        pantographsUp: this.train instanceof TrainModel ? this.train.pantographsUp : false,
+        trainLength: this.train.length,
+        film: this.film.active ? this.film.cut : null,
+        films: this.films,
+        filmTaps: this.filmTaps,
+      },
     });
     (window as unknown as { __metro: unknown }).__metro = {
       get state() {
@@ -3130,6 +3826,41 @@ export class Game {
       /** Stations served so far (for testing the worlds that open). */
       setStations: (n: number) => {
         this.save.data.stations = n;
+      },
+      /** The Christmas world: Santa's sleigh comes now (in that world), the elves race soon. */
+      sleighSoon: () => {
+        this.sleighPlan.due = 0;
+      },
+      elvesSoon: () => {
+        this.elvesPlan.due = 0;
+      },
+      /** Tap the sleigh, as a finger would (false when it is not flying). */
+      tapSleigh: () => {
+        if (!this.sleigh.flying) return false;
+        this.unlockAudio();
+        this.tapThing(this.sleigh.tap);
+        return true;
+      },
+      /** Presents fall now from above the train (tests; returns how many found a place). */
+      dropPresents: (n = 2) => this.dropPresents(n, this.train.front.position.clone().setY(18), this.sim.s),
+      /** Tap the nearest present lying wrapped on the ground, as a finger would. */
+      tapPresent: () => {
+        const p = this.presents
+          .filter((q) => q.landed && q.opened < 0)
+          .sort(
+            (a, b) => a.centre.distanceTo(this.camera.position) - b.centre.distanceTo(this.camera.position),
+          )[0];
+        if (!p) return false;
+        this.unlockAudio();
+        this.tapThing(p.tap);
+        return true;
+      },
+      /** Tap the elves on their sledge, as a finger would. */
+      tapElves: () => {
+        if (!this.elves.racing) return false;
+        this.unlockAudio();
+        this.tapThing(this.elves.tap);
+        return true;
       },
       /** Tap the light signal the train waits at, as a finger would. */
       tapSignal: () => {
@@ -3209,6 +3940,7 @@ export class Game {
         ].map(({ v, left }) => ({
           id: v.piece.spec.id,
           world: v.piece.spec.world,
+          kind: v.piece.spec.kind,
           s0: v.piece.s0,
           s1: v.piece.s0 + v.piece.path.length,
           ready: v.ready,

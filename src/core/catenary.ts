@@ -1,5 +1,32 @@
 import { inRange, type Piece } from './path';
 import { clamp, smoothstep } from './math';
+import { WORLDS } from './worlds';
+
+/** Into a world without an overhead line (steam, see `WorldDef.steam`) the wire reaches this far (metres)... */
+export const WIRE_END_M = 44;
+/** ...and out of one into the next world it starts again this far in. */
+export const WIRE_START_M = 16;
+
+/**
+ * The stretch of a piece under the overhead line (local arc lengths), or
+ * null for none: all of it, except in and next to a steam world, where the
+ * wire ends `WIRE_END_M` into the world (there the train changes into a
+ * steam express) and starts `WIRE_START_M` into the next one.
+ */
+export function wireSpan(piece: Piece): [number, number] | null {
+  const L = piece.path.length;
+  const steam = !!WORLDS[piece.spec.world].steam;
+  const after = piece.spec.after;
+  const fromSteam = !!after && !!WORLDS[after].steam;
+  if (steam) return after && !fromSteam ? [0, Math.min(L, WIRE_END_M)] : null;
+  return fromSteam ? [Math.min(L, WIRE_START_M), L] : [0, L];
+}
+
+/** Is there a contact wire over local arc length `s` of the piece? */
+export function hasWire(piece: Piece, s: number): boolean {
+  const span = wireSpan(piece);
+  return !!span && s >= span[0] - 0.01 && s <= span[1] + 0.01;
+}
 
 /** Contact wire height above the rail head in the open (metres). */
 export const WIRE_HEIGHT = 5.1;

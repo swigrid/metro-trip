@@ -30,7 +30,7 @@ describe('album pages and stickers', () => {
     }
     expect(new Set(ALL_STICKERS).size).toBe(ALL_STICKERS.length);
     for (const id of ALL_STICKERS) {
-      expect(phrase('sticker', id), id).toMatch(/^[A-Z][A-Za-z' ]*[a-z]!?$/);
+      expect(phrase('sticker', id), id).toMatch(/^[A-Z][A-Za-z' -]*[a-z]!?$/);
       expect(STICKERS[stickerWorld(id)]).toContain(id);
     }
   });

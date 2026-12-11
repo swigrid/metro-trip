@@ -279,6 +279,107 @@ export interface TunnelStyle {
   rockDark: number;
   cap: number | null;
   portal: number;
+  /** Not a mountain but giant wrapped presents in a row (the Christmas world). */
+  present?: boolean;
+}
+
+/** Paper and ribbon of the giant presents a tunnel in the Christmas world runs through. */
+const GIANT_WRAPS: readonly [number, number][] = [
+  [0xd8342b, 0xf2c230],
+  [0x1f8a4c, 0xf7f9fb],
+  [0x2e86de, 0xf2c230],
+  [0x8e44ad, 0xf7f9fb],
+];
+
+/** Cross-section of a giant present over both tracks (one track's half, see `widen`). */
+const PRESENT_SHELL: readonly ProfilePoint[] = [
+  [11.5, -0.2],
+  [11.5, 10.5],
+  [-11.5, 10.5],
+  [-11.5, -0.2],
+];
+
+/**
+ * The tunnel's outside in the Christmas world: two or three giant presents
+ * one after another, each with a ribbon round it, one along its top and a
+ * big bow, and smaller presents stacked beside them.
+ */
+function presentShell(
+  piece: Piece,
+  b: GeoBuilder,
+  rng: Rng,
+  r: { s0: number; s1: number },
+  peak: (x: number, z: number, r: number) => boolean,
+): [number, number][] {
+  const path = piece.path;
+  const a = r.s0 - 0.6;
+  const z = r.s1 + 0.6;
+  const n = z - a > 52 ? 3 : 2;
+  const first = rng.int(0, GIANT_WRAPS.length - 1);
+  const shell = widen(PRESENT_SHELL);
+  const ends: [number, number][] = [];
+  for (let k = 0; k < n; k++) {
+    const sa = a + ((z - a) * k) / n;
+    const sb = a + ((z - a) * (k + 1)) / n;
+    const [paper, ribbon] = GIANT_WRAPS[(first + k) % GIANT_WRAPS.length]!;
+    if (k === 0) ends.push([paper, ribbon]);
+    if (k === n - 1) ends.push([paper, ribbon]);
+    b.triangles(sweep(path, shell, { s0: sa, s1: sb, step: 3 }), paper);
+    // The ribbon round its middle and along its top.
+    const m = (sa + sb) / 2;
+    const band = shell.map(([x, y]) => [x * 1.012 + Math.sign(x) * 0.05, y <= 0 ? y : y + 0.06] as const);
+    b.triangles(sweep(path, band, { s0: m - 1.3, s1: m + 1.3, step: 1.3 }), ribbon);
+    b.triangles(
+      sweep(path, rectProfile(2.6, 0.14, MID, 10.57), { s0: sa + 0.2, s1: sb - 0.2, step: 3 }),
+      ribbon,
+    );
+    // Seams between two presents.
+    if (k > 0) {
+      const seam = shell.map(([x, y]) => [x * 1.02 + Math.sign(x) * 0.1, y <= 0 ? y : y + 0.12] as const);
+      b.triangles(sweep(path, seam, { s0: sa - 0.35, s1: sa + 0.35, step: 0.7 }), 0xf7f9fb);
+    }
+    // A big bow on top.
+    const top = at(piece, m, MID, 10.6);
+    const ry = -path.headingAt(m);
+    for (const sgn of [-1, 1])
+      b.torus(
+        2.1,
+        0.55,
+        ribbon,
+        { x: top.x, y: top.y + 1.4, z: top.z, ry: ry + Math.PI / 2, rz: sgn * 0.55 },
+        Math.PI * 2,
+        6,
+        14,
+      );
+    b.sphere(0.9, ribbon, { x: top.x, y: top.y + 0.6, z: top.z }, 8, 6);
+  }
+  // Smaller presents stacked beside the big ones (they take the ground like a mountain's peaks).
+  for (let i = 0; i < 4; i++) {
+    const s = r.s0 + (r.s1 - r.s0) * (0.15 + i * 0.23);
+    const side = i % 2 ? 1 : -1;
+    const p = at(piece, s, outward(side * rng.range(15, 19)), 0);
+    const w = rng.range(4.5, 7);
+    if (!peak(p.x, p.z, w * 0.75)) continue;
+    const [paper, ribbon] = GIANT_WRAPS[(first + i + 1) % GIANT_WRAPS.length]!;
+    const ry = rng.next() * 3;
+    const h = w * rng.range(0.7, 1.1);
+    placed(b, { x: p.x, z: p.z, ry }, (bb) => {
+      bb.box(w, h, w, paper, { y: h / 2 });
+      bb.box(w * 1.02, h * 1.01, w * 0.16, ribbon, { y: h / 2 });
+      bb.box(w * 0.16, h * 1.01, w * 1.02, ribbon, { y: h / 2 });
+      for (const sgn of [-1, 1])
+        bb.torus(
+          w * 0.17,
+          w * 0.05,
+          ribbon,
+          { x: sgn * w * 0.16, y: h + w * 0.12, rz: sgn * 0.5 },
+          Math.PI * 2,
+          5,
+          10,
+        );
+    });
+  }
+  return ends;
 }
 
 /** Rock mountain with a lined double-track tunnel, stone portals and lamps inside. */
@@ -307,6 +408,8 @@ export function buildTunnel(
   // Inside faces: the profile is listed clockwise so faces point inwards.
   b.triangles(sweep(path, [...lining].reverse(), { s0: r.s0, s1: r.s1, step: 1.5 }), style.lining);
 
+  // The giant presents' paper and ribbon at the two ends (their end faces are wrapped too).
+  const wraps = style.present ? presentShell(piece, b, rng, r, peak) : [];
   const bumps = Array.from({ length: 64 }, () => rng.range(-1, 1));
   const bump = (s: number, k: number) => bumps[(Math.floor(s / 6) * 7 + k * 13) % bumps.length]!;
   const outer = (s: number): ProfilePoint[] => {
@@ -327,8 +430,9 @@ export function buildTunnel(
       y <= 0 ? y : y * swell + bump(s, k + 3) * 0.8,
     ]);
   };
-  b.triangles(sweep(path, [], { s0: r.s0 - 0.6, s1: r.s1 + 0.6, step: 3, profileAt: outer }), style.rock);
-  if (style.cap !== null) {
+  if (!style.present)
+    b.triangles(sweep(path, [], { s0: r.s0 - 0.6, s1: r.s1 + 0.6, step: 3, profileAt: outer }), style.rock);
+  if (style.cap !== null && !style.present) {
     const cap = (s: number): ProfilePoint[] =>
       outer(s)
         .slice(2, 6)
@@ -336,7 +440,7 @@ export function buildTunnel(
     b.triangles(sweep(path, [], { s0: r.s0 + 1.5, s1: r.s1 - 1.5, step: 3, profileAt: cap }), style.cap);
   }
   // Peaks beside the tunnel make it read as a mountain.
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < (style.present ? 0 : 4); i++) {
     const s = r.s0 + (r.s1 - r.s0) * (0.15 + i * 0.23);
     const side = i % 2 ? 1 : -1;
     const p = at(piece, s, outward(side * rng.range(13, 20)), 0);
@@ -354,15 +458,29 @@ export function buildTunnel(
       b.cone(rad * 0.36, hgt * 0.36, style.cap, { x: p.x, y: hgt * 0.82 - 0.5, z: p.z }, 6);
   }
   // End faces close the gap between the lining and the rock shell.
-  for (const s of [r.s0 - 0.6, r.s1 + 0.6]) {
+  for (const [e, s] of [r.s0 - 0.6, r.s1 + 0.6].entries()) {
     const inner = lining.map(([x, y]) => at(piece, s, x, y).toArray());
-    const out = outer(s).map(([x, y]) => at(piece, s, x, y).toArray());
+    const face = style.present ? endFace(widen(PRESENT_SHELL)) : outer(s);
+    const out = face.map(([x, y]) => at(piece, s, x, y).toArray());
     const tris: number[] = [];
     for (let k = 0; k < inner.length - 1; k++) {
       tris.push(...inner[k]!, ...out[k]!, ...inner[k + 1]!, ...inner[k + 1]!, ...out[k]!, ...out[k + 1]!);
       tris.push(...inner[k + 1]!, ...out[k]!, ...inner[k]!, ...out[k + 1]!, ...out[k]!, ...inner[k + 1]!);
     }
-    b.triangles(tris, style.portal);
+    const wrap = wraps[e];
+    b.triangles(tris, wrap ? wrap[0] : style.portal);
+    if (wrap) {
+      // The ribbon down the middle of the end face, above the portal, and across it beside it.
+      const dir = e === 0 ? -1 : 1;
+      const mid = at(piece, s + dir * 0.08, MID, 0);
+      const ry = -path.headingAt(s);
+      const low = TUNNEL_CEILING + 2.4;
+      b.box(0.1, 10.6 - low, 2.6, wrap[1], { x: mid.x, y: mid.y + (10.6 + low) / 2, z: mid.z, ry });
+      for (const side of [-1, 1]) {
+        const p = at(piece, s + dir * 0.08, outward(side * 9.2), 0);
+        b.box(0.1, 2.2, 4.6, wrap[1], { x: p.x, y: p.y + 5.3, z: p.z, ry });
+      }
+    }
   }
   // Portals.
   for (const [s, dir] of [
@@ -386,6 +504,19 @@ export function buildTunnel(
   }
 }
 
+/**
+ * A present's box outline as eight points matching the lining's eight (see
+ * the end faces in buildTunnel): the bottom corners, up the sides and over the top.
+ */
+function endFace(shell: readonly ProfilePoint[]): ProfilePoint[] {
+  const [br, tr, tl, bl] = shell as [ProfilePoint, ProfilePoint, ProfilePoint, ProfilePoint];
+  const lerp = (a: ProfilePoint, b: ProfilePoint, t: number): ProfilePoint => [
+    a[0] + (b[0] - a[0]) * t,
+    a[1] + (b[1] - a[1]) * t,
+  ];
+  return [br, lerp(br, tr, 0.45), tr, lerp(tr, tl, 0.4), lerp(tr, tl, 0.6), tl, lerp(bl, tl, 0.45), bl];
+}
+
 export const inTunnel = (piece: Piece, s: number, margin = 0): boolean => inRange(piece.tunnel, s, margin);
 
 // ---------- stations ----------
@@ -394,6 +525,8 @@ export const inTunnel = (piece: Piece, s: number, margin = 0): boolean => inRang
 export const PLATFORM_Y = 1.02;
 const PLATFORM_EDGE = 1.62;
 const PLATFORM_WIDTH = 4.6;
+/** Along the back of the platform, by the railing (metres from our track): presents land there. */
+export const PLATFORM_BACK_M = PLATFORM_EDGE + PLATFORM_WIDTH - 1.0;
 export { PLATFORM_HALF };
 /** The pictogram sign hangs this far behind the platform's centre (metres). */
 const SIGN_BACK = 8.5;

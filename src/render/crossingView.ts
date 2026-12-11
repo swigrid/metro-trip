@@ -284,6 +284,7 @@ const HOUSE: Record<WorldId, [number, number]> = {
   jungle: [0x9a7b55, 0x4f7a35],
   harbor: [0x8f9aa6, 0xb5442f],
   rainbow: [0xf2e6d0, 0x6b5b73],
+  christmas: [0xa8302a, 0x3a2a24],
 };
 
 /** A house facing the loop in front of it, with its door to the road. */

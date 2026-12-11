@@ -9,6 +9,7 @@ import type { FriendKind } from '../core/lure';
 import type { TravellerLook } from '../core/passengers';
 import type { GeoBuilder } from './kit';
 import * as P from './props';
+import { reindeer } from './xmasProps';
 
 interface Shape {
   /** Scale of the scenery model to about a traveller's size. */
@@ -35,6 +36,7 @@ const SHAPES: Record<FriendKind, Shape> = {
     bag: { x: -0.08, y: 0.55, w: 0.28, h: 0.2, d: 0.34 },
   },
   duck: { s: 1.6, build: (b) => P.duck(b), bag: { x: -0.25, y: 0.78, w: 0.36, h: 0.3, d: 0.44 } },
+  reindeer: { s: 0.7, build: reindeer, bag: { x: -0.4, y: 1.75, w: 0.6, h: 0.45, d: 0.9 } },
 };
 
 /** A friend facing +x (like a traveller), standing at the origin. */

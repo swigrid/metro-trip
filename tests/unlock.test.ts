@@ -29,7 +29,8 @@ describe('worlds that open one by one', () => {
   it('a new game starts with three worlds; every few stations the next one opens, and stays open', () => {
     const mem = memory();
     const s = new SaveStore(mem, 'meadow', TRAINS);
-    expect(s.openWorlds(ENABLED_WORLDS)).toEqual([...FIRST_WORLDS]);
+    // The Christmas world off the mountains is open from the start (its own switch, not unlocking).
+    expect(s.openWorlds(ENABLED_WORLDS)).toEqual([...FIRST_WORLDS, 'christmas']);
     const opened: WorldId[] = [];
     for (let i = 0; i < UNLOCK_EVERY_STATIONS * 6; i++) {
       const before = opened.length;
@@ -51,7 +52,25 @@ describe('worlds that open one by one', () => {
     s.setFeature('unlockWorlds', false);
     expect(s.openWorlds(ENABLED_WORLDS)).toEqual([...ENABLED_WORLDS]);
     s.setFeature('unlockWorlds', true);
-    expect(s.openWorlds(ENABLED_WORLDS)).toEqual([...FIRST_WORLDS]);
+    expect(s.openWorlds(ENABLED_WORLDS)).toEqual([...FIRST_WORLDS, 'christmas']);
+  });
+
+  it('the Christmas world: open with its switch on (the default), gone with it off', () => {
+    const s = new SaveStore(memory(), 'meadow', TRAINS);
+    expect(s.data.settings.features.christmas).toBe(true);
+    expect(s.openWorlds(ENABLED_WORLDS)).toContain('christmas');
+    s.setFeature('christmas', false);
+    expect(s.openWorlds(ENABLED_WORLDS)).not.toContain('christmas');
+    s.setFeature('unlockWorlds', false);
+    expect(s.openWorlds(ENABLED_WORLDS)).toEqual(ENABLED_WORLDS.filter((w) => w !== 'christmas'));
+    // It is never one of the worlds that open one by one.
+    const t = new SaveStore(memory(), 'meadow', TRAINS);
+    const opened: WorldId[] = [];
+    for (let i = 0; i < UNLOCK_EVERY_STATIONS * 8; i++) {
+      const w = t.stationServed(ENABLED_WORLDS);
+      if (w) opened.push(w);
+    }
+    expect(opened).not.toContain('christmas');
   });
 
   it('a save from before (0.12) keeps every world it had discovered open', () => {
@@ -75,7 +94,7 @@ describe('worlds that open one by one', () => {
     for (let i = 0; i < UNLOCK_EVERY_STATIONS * 3; i++) s.stationServed(ENABLED_WORLDS);
     s.visit('desert');
     s.resetProgress('desert');
-    expect(s.openWorlds(ENABLED_WORLDS)).toEqual(['meadow', 'mountains', 'sea', 'desert']);
+    expect(s.openWorlds(ENABLED_WORLDS)).toEqual(['meadow', 'mountains', 'sea', 'desert', 'christmas']);
     expect(s.data.stations).toBe(0);
   });
 
@@ -102,7 +121,7 @@ describe('worlds that open one by one', () => {
 describe('the seek-and-find', () => {
   it('has one thing for every world, each with its word', () => {
     expect(new Set(SEEK_KINDS).size).toBe(ENABLED_WORLDS.length);
-    for (const w of ENABLED_WORLDS) expect(phrase('tap', SEEK[w])).toMatch(/^An? [a-z]+$/);
+    for (const w of ENABLED_WORLDS) expect(phrase('tap', SEEK[w])).toMatch(/^An? [a-z]+( [a-z]+)?$/);
   });
 
   it('comes now and then while riding, never while the train stands', () => {

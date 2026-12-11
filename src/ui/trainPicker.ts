@@ -143,11 +143,15 @@ export class TrainPicker {
     this.refresh();
   }
 
+  /** Trains not in the game now: a locked special train of a world the parent switched off. */
+  hidden: (id: string) => boolean = () => false;
+
   /** Show which trains are locked, and whether any is new (the depot button glows). */
   refresh(): void {
     let anyNew = false;
     for (const [id, b] of this.picks) {
       const own = this.owned(id);
+      b.hidden = !own && this.hidden(id);
       const isNew = own && this.fresh(id);
       anyNew ||= isNew;
       b.classList.toggle('locked', !own);

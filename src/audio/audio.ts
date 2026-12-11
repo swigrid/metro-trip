@@ -1,5 +1,6 @@
 /* All sounds are synthesised with Web Audio: no audio files, no network. */
 import type { WorldId } from '../core/types';
+import { carolLength, carolNotes, CAROLS, type CarolId } from './carols';
 import type { TapKind } from '../render/tappables';
 import type { HornSound } from '../render/trainSets';
 
@@ -20,6 +21,8 @@ const AMBIENT: Record<WorldId, { freq: number; q: number; vol: number; type: Biq
   jungle: { freq: 1800, q: 0.5, vol: 0.02, type: 'highpass' },
   harbor: { freq: 380, q: 0.5, vol: 0.055, type: 'lowpass' },
   rainbow: { freq: 2600, q: 0.3, vol: 0.05, type: 'highpass' },
+  // A soft winter wind under the snow.
+  christmas: { freq: 560, q: 0.7, vol: 0.035, type: 'bandpass' },
 };
 
 /** One voice of a horn or whistle. */
@@ -90,6 +93,15 @@ export class AudioEngine {
   bellsPlayed = 0;
   /** End of the longest tone or noise started since it was reset (seconds from now). */
   private span = 0;
+  /**
+   * Our train's own sounds (chuffs, rail joints, its horn or whistle, bell and
+   * steam) go through this: panned and louder or softer by where the train is
+   * from the camera, so the sound goes with the camera along the train.
+   */
+  private trainIn: GainNode | null = null;
+  private trainPan: StereoPannerNode | null = null;
+  /** Where sounds go while one of the train's own is being made (see `onTrain`). */
+  private bus: AudioNode | null = null;
 
   get ready(): boolean {
     return !!this.ctx && this.ctx.state === 'running';
@@ -116,6 +128,11 @@ export class AudioEngine {
         this.master = this.ctx.createGain();
         this.master.gain.value = this.volume;
         this.master.connect(comp).connect(this.ctx.destination);
+        this.trainIn = this.ctx.createGain();
+        if (typeof this.ctx.createStereoPanner === 'function') {
+          this.trainPan = this.ctx.createStereoPanner();
+          this.trainIn.connect(this.trainPan).connect(this.master);
+        } else this.trainIn.connect(this.master);
         this.noise = this.makeNoise(2.5);
         this.roll = this.loop('lowpass', 160, 0.9);
         this.hiss = this.loop('bandpass', 4200, 2.5);
@@ -179,7 +196,28 @@ export class AudioEngine {
   }
 
   private out(): AudioNode | null {
-    return this.ready ? this.master : null;
+    return this.ready ? (this.bus ?? this.master) : null;
+  }
+
+  /** Make the sounds of `fn` as our train's own (see `trainIn`). */
+  private onTrain<T>(fn: () => T): T {
+    this.bus = this.trainIn;
+    try {
+      return fn();
+    } finally {
+      this.bus = null;
+    }
+  }
+
+  /**
+   * Where our train is heard from: `pan` -1 (left) to 1 (right) and `gain`
+   * (1 as usual, more when the camera is right beside it).
+   */
+  setTrainSpace(pan: number, gain: number): void {
+    if (!this.ctx || !this.trainIn) return;
+    const now = this.ctx.currentTime;
+    this.trainIn.gain.setTargetAtTime(Math.max(0, Math.min(2, gain)), now, 0.08);
+    this.trainPan?.pan.setTargetAtTime(Math.max(-1, Math.min(1, pan)), now, 0.08);
   }
 
   /** Simple enveloped oscillator. */
@@ -260,7 +298,7 @@ export class AudioEngine {
    */
   playHorn(h: HornSound, source: HornSource = 'own'): number {
     const plan = hornPlan(h);
-    const dest = this.out();
+    const dest = source === 'own' && this.ready ? (this.trainIn ?? this.out()) : this.out();
     if (!dest || !this.ctx || !this.noise) return plan.duration;
     const ctx = this.ctx;
     const now = ctx.currentTime;
@@ -374,14 +412,18 @@ export class AudioEngine {
   /** One exhaust beat of a steam engine: "ch". */
   chuff(speed: number): void {
     const v = Math.min(1, 0.35 + speed / 14);
-    this.burst(0.16, 0.16 * v, 900, 'bandpass', 0, 0.9);
-    this.burst(0.1, 0.12 * v, 180, 'lowpass', 0, 0.7);
+    this.onTrain(() => {
+      this.burst(0.16, 0.16 * v, 900, 'bandpass', 0, 0.9);
+      this.burst(0.1, 0.12 * v, 180, 'lowpass', 0, 0.7);
+    });
   }
 
   /** Steam let out of the cylinders when a steam train sets off. */
   steamHiss(): void {
-    this.burst(1.3, 0.1, 3200, 'highpass', 0, 0.5);
-    this.burst(0.9, 0.06, 1400, 'bandpass', 0.05, 0.6);
+    this.onTrain(() => {
+      this.burst(1.3, 0.1, 3200, 'highpass', 0, 0.5);
+      this.burst(0.9, 0.06, 1400, 'bandpass', 0.05, 0.6);
+    });
   }
 
   clack(): void {
@@ -698,6 +740,173 @@ export class AudioEngine {
     };
   }
 
+  // ---------- the Christmas world ----------
+
+  /** Music played now (a carol), until then (AudioContext time), and the bus its notes go through. */
+  private musicUntil = 0;
+  private musicBus: GainNode | null = null;
+  /** Carols actually played (sound on), for the tests. */
+  carolsPlayed = 0;
+
+  /** One shake of sleigh bells: a few tiny bright jingles at once. */
+  private jingle(start: number, vol: number): void {
+    for (let k = 0; k < 3; k++) {
+      const f = [2637, 3136, 3520, 3951, 4699][Math.floor(Math.random() * 5)]!;
+      this.tone(f, start + k * 0.012, 0.16, 'sine', vol * 0.5);
+      this.tone(f * 1.51, start + k * 0.012, 0.08, 'sine', vol * 0.2);
+    }
+    this.burst(0.05, vol * 0.6, 6500, 'highpass', start, 0.8);
+  }
+
+  /** Sleigh bells jingling for `seconds`, `near` (0..1) as loud as when close by. Returns how long. */
+  sleighBells(seconds: number, near = 1): number {
+    const v = Math.max(0, Math.min(1, near)) * 0.09;
+    if (v < 0.004) return 0;
+    for (let t = 0; t < seconds; t += 0.11 + Math.random() * 0.05)
+      this.jingle(t, v * (0.7 + Math.random() * 0.3));
+    return seconds;
+  }
+
+  /** Is a carol playing now? */
+  get musicPlaying(): boolean {
+    return !!this.ctx && this.ctx.currentTime < this.musicUntil;
+  }
+
+  /**
+   * A carol on the music box (our own synthesis of an old public-domain
+   * tune, see carols.ts), soft so the English words stay clear; Jingle Bells
+   * with sleigh bells on the beat. Nothing if one is still playing, unless
+   * `cut`. Returns how long it plays (0 when it did not start).
+   */
+  carol(id: CarolId, vol = 0.05, cut = false): number {
+    if (!this.ready || !this.ctx || !this.master) return 0;
+    if (this.musicPlaying && !cut) return 0;
+    // A carol cut short fades out (its notes are already scheduled on its own bus).
+    const now = this.ctx.currentTime;
+    const old = this.musicBus;
+    if (old) {
+      old.gain.cancelScheduledValues(now);
+      old.gain.setValueAtTime(old.gain.value, now);
+      old.gain.linearRampToValueAtTime(0, now + 0.3);
+      setTimeout(() => old.disconnect(), 400);
+    }
+    const bus = this.ctx.createGain();
+    bus.connect(this.master);
+    this.musicBus = bus;
+    this.bus = bus;
+    try {
+      this.scheduleCarol(id, vol);
+    } finally {
+      this.bus = null;
+    }
+    const len = carolLength(id) + 0.6;
+    this.musicUntil = now + len;
+    this.carolsPlayed++;
+    return len;
+  }
+
+  private scheduleCarol(id: CarolId, vol: number): void {
+    const notes = carolNotes(id);
+    for (const n of notes) {
+      // A plucked comb: a bright tine with a quick fall, an octave partial and a soft low hum.
+      this.tone(n.freq, n.at, Math.max(0.35, n.len * 1.6), 'sine', vol);
+      this.tone(n.freq * 2, n.at, 0.18, 'sine', vol * 0.25);
+      this.tone(n.freq / 2, n.at, Math.max(0.3, n.len), 'triangle', vol * 0.35);
+    }
+    if (id === 'jingleBells') {
+      const beat = CAROLS.jingleBells.beat;
+      for (let t = 0; t < carolLength(id); t += beat) this.jingle(t, vol * 0.8);
+    }
+  }
+
+  /** A present unwraps: paper rustles, the lid pops off. */
+  unwrap(): number {
+    this.span = 0;
+    this.burst(0.35, 0.09, 2400, 'bandpass', 0, 0.9);
+    this.burst(0.2, 0.07, 1500, 'bandpass', 0.12, 1.2);
+    this.tone(520, 0.32, 0.12, 'sine', 0.1, 1040);
+    this.burst(0.04, 0.12, 900, 'bandpass', 0.32, 2);
+    return this.span;
+  }
+
+  /** What jumped out of a present: each toy its own little sound. Returns how long. */
+  toy(kind: string): number {
+    this.span = 0;
+    const t = this.tone.bind(this);
+    switch (kind) {
+      case 'teddy':
+        // A squeak, squeak.
+        t(880, 0, 0.14, 'sine', 0.08, 1320);
+        t(880, 0.2, 0.18, 'sine', 0.08, 1400);
+        break;
+      case 'ball':
+        // Boing-boing-boing, lower and lower.
+        [0, 0.28, 0.48].forEach((at, i) => t(420 - i * 60, at, 0.18, 'sine', 0.1 - i * 0.02, 180));
+        break;
+      case 'toyTrain':
+        // A tiny toot-toot.
+        t(988, 0, 0.16, 'square', 0.04);
+        t(988, 0.22, 0.3, 'square', 0.04);
+        t(1245, 0.22, 0.3, 'square', 0.03);
+        break;
+      case 'jackInBox':
+        // The spring: a wobbling boing up.
+        t(180, 0, 0.5, 'triangle', 0.12, 900);
+        [784, 988, 1175].forEach((f, i) => this.bell(f, 0.3 + i * 0.1, 0.4, 0.05));
+        break;
+      default:
+        [1047, 1319, 1568].forEach((f, i) => this.bell(f, i * 0.08, 0.4, 0.05));
+    }
+    return this.span;
+  }
+
+  /** A snowman sneezes: "a... a... CHOO!" (its carrot nose flies off). */
+  sneeze(): number {
+    this.span = 0;
+    this.tone(300, 0, 0.3, 'triangle', 0.06, 420);
+    this.tone(360, 0.38, 0.3, 'triangle', 0.07, 560);
+    this.burst(0.3, 0.22, 1800, 'bandpass', 0.78, 0.6);
+    this.burst(0.25, 0.12, 3600, 'highpass', 0.8, 0.5);
+    return this.span;
+  }
+
+  /**
+   * The train turns into the Christmas express (or back): a magic glissando
+   * up, sleigh bells and a shimmer. Returns how long it sounds.
+   */
+  magic(): number {
+    this.span = 0;
+    for (let i = 0; i < 12; i++) this.bell(523 * 2 ** (i / 7), i * 0.07, 0.6, 0.045);
+    this.sleighBells(1.6, 0.9);
+    this.burst(1.2, 0.05, 5200, 'highpass', 0.2, 0.4);
+    [1568, 2093, 2637].forEach((f, i) => this.bell(f, 1.0 + i * 0.12, 0.9, 0.05));
+    return this.span;
+  }
+
+  /** The express's bell on its boiler: a few strokes of "dong". */
+  locoBell(strokes = 3): void {
+    this.onTrain(() => {
+      for (let i = 0; i < strokes; i++) this.bell(698, i * 0.42, 1.1, 0.07);
+    });
+  }
+
+  /** Elves burst out of the snow: a soft whoosh and a giggle-like trill. */
+  whoosh(): void {
+    this.burst(0.45, 0.12, 900, 'bandpass', 0, 0.6);
+    [1319, 1568, 1319, 1760].forEach((f, i) => this.tone(f, 0.25 + i * 0.07, 0.08, 'triangle', 0.05));
+  }
+
+  /** The elves' sledge tips over into the snow: a slide down and a soft flump. */
+  tumble(): void {
+    this.tone(900, 0, 0.5, 'sine', 0.06, 220);
+    this.burst(0.35, 0.14, 500, 'lowpass', 0.45, 0.7);
+  }
+
+  /** The big Christmas tree at a station lights up: a rising sparkle. */
+  treeLights(): void {
+    [784, 988, 1175, 1568, 1976, 2349].forEach((f, i) => this.bell(f, i * 0.07, 0.7, 0.045));
+  }
+
   /** Soft lullaby when the metro goes to sleep in the depot. */
   lullaby(): void {
     const notes = [784, 659, 587, 523, 587, 523, 440, 392];
@@ -722,8 +931,10 @@ export class AudioEngine {
     this.clackAcc += speed * dt;
     if (this.clackAcc > 15) {
       this.clackAcc -= 15;
-      this.tone(95, 0, 0.05, 'triangle', 0.07 * v);
-      this.tone(95, 0.11, 0.05, 'triangle', 0.06 * v);
+      this.onTrain(() => {
+        this.tone(95, 0, 0.05, 'triangle', 0.07 * v);
+        this.tone(95, 0.11, 0.05, 'triangle', 0.06 * v);
+      });
     }
     if (world === 'jungle' || world === 'meadow') {
       this.nextBird -= dt;

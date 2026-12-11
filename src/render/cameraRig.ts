@@ -81,6 +81,9 @@ export function focusDoors(d: DoorFocus, aspect: number): number[] {
  */
 export type ShotMode = CamMode | 'doors' | 'crossing' | 'seek';
 
+/** A train longer than this (metres) gets a higher camera behind it, to see the engine over its coaches. */
+const LONG_TRAIN_M = 33;
+
 /** Field-of-view limits and how far each view may back away to fit everything. */
 const LIMITS: Record<ShotMode, { fov: number; maxFov: number; maxHFov: number; dolly: number }> = {
   chase: { fov: 56, maxFov: 72, maxHFov: 95, dolly: 22 },
@@ -319,7 +322,9 @@ export class CameraRig {
         const sCam = sFront - L - (inTunnel ? 8 : 11);
         route.pointAt(sCam, eye);
         const away = -SECOND_SIDE * (inTunnel ? 0.4 : 1.4);
-        eye.set(eye.x + rx * away, eye.y + (inTunnel ? 3.6 : 4.7), eye.z + rz * away);
+        // Behind a long train (the Christmas express) higher up, to see over the coaches to the engine.
+        const long = inTunnel ? 0 : Math.max(0, L - LONG_TRAIN_M) * 0.28;
+        eye.set(eye.x + rx * away, eye.y + (inTunnel ? 3.6 : 4.7) + long, eye.z + rz * away);
         route.pointAt(sFront + 10, look);
         look.y += 2.4;
         // The train with some landscape beside it, the wire above and the track ahead...

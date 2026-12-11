@@ -212,7 +212,8 @@ test('a traveller rides to their world and gives a sticker; two stickers unlock 
   // The depot: the new train glows, the child picks it and rides it.
   await page.locator('.train-btn').tap();
   await expect(page.locator(`.pick.fresh[data-train="${special}"]`)).toBeVisible();
-  await expect(page.locator('.pick.locked')).toHaveCount(7);
+  // Nine special trains, one of them unlocked now.
+  await expect(page.locator('.pick.locked')).toHaveCount(8);
   await page.locator(`.pick[data-train="${special}"]`).tap();
   await expect.poll(async () => (await state(page)).train).toBe(special);
   await expect(page.locator('.train-btn.has-new')).toHaveCount(0);

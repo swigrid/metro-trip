@@ -28,6 +28,7 @@ const TRAIN: Record<string, string> = {
   'steam-jungle': 'Jungle train',
   'steam-harbour': 'Harbour train',
   rainbow: 'Rainbow train',
+  'steam-christmas': 'Christmas train',
 };
 
 /** Said when the train rolls into another world. */
@@ -40,6 +41,7 @@ const WORLD: Record<WorldId, string> = {
   jungle: 'Jungle',
   harbor: 'Harbour',
   rainbow: 'Rainbow',
+  christmas: 'Merry Christmas!',
 };
 
 /**
@@ -56,6 +58,7 @@ const DEST: Record<WorldId, string> = {
   jungle: 'To the jungle!',
   harbor: 'To the harbour!',
   rainbow: 'To the rainbow!',
+  christmas: 'To the North Pole!',
 };
 
 /** A tap on the seek-and-find's cloud: what to look for. */
@@ -68,6 +71,7 @@ const FIND: Record<SeekKind, string> = {
   elephant: 'Find the elephant!',
   seaplane: 'Find the seaplane!',
   butterfly: 'Find the butterfly!',
+  polarBear: 'Find the polar bear!',
 };
 
 /**
@@ -76,7 +80,7 @@ const FIND: Record<SeekKind, string> = {
  * coming the other way sounds its horn and is then named like the child's
  * own trains (TRAIN above).
  */
-const TAP: Record<Exclude<TapKind, 'train' | 'oncoming'>, string> = {
+const TAP: Record<Exclude<TapKind, 'train' | 'oncoming' | 'present'>, string> = {
   cow: 'A cow',
   duck: 'A duck',
   sheep: 'A sheep',
@@ -129,7 +133,36 @@ const TAP: Record<Exclude<TapKind, 'train' | 'oncoming'>, string> = {
   bigWheel: 'A big wheel',
   airship: 'An airship',
   waterfall: 'A waterfall',
+  // The Christmas world. A present says what jumped out of it (see TOY), Santa's sleigh "Ho ho ho!" first.
+  sleigh: 'A sleigh',
+  polarBear: 'A polar bear',
+  reindeer: 'A reindeer',
+  elf: 'An elf',
+  gingerbread: 'A gingerbread house',
+  workshop: "Santa's workshop",
+  xmasTree: 'A Christmas tree',
+  skater: 'Skating!',
+  gingerbreadMan: 'A gingerbread man',
 };
+
+/** What jumps out of a present when the child unwraps it (the toys of the Christmas album page). */
+const TOY = {
+  teddy: 'A teddy bear',
+  ball: 'A ball',
+  toyTrain: 'A toy train',
+  jackInBox: 'A jack-in-the-box',
+} as const;
+
+/**
+ * Santa's sleigh: he calls "Ho ho ho!" (a deeper voice, see voice.json), and
+ * after a tap the narrator names one of these in turn.
+ */
+const SANTA = {
+  hohoho: 'Ho ho ho!',
+  santa: 'Santa Claus!',
+  reindeer: 'Reindeer!',
+  presents: 'Lots of presents!',
+} as const;
 
 /** The driver mode: the train stops at a red signal, or before a junction, and waits for the child. */
 const DRIVER = {
@@ -179,6 +212,11 @@ const STICKER: Record<StickerId, string> = {
   elephant: TAP.elephant,
   seaplane: TAP.seaplane,
   butterfly: TAP.butterfly,
+  teddy: TOY.teddy,
+  ball: TOY.ball,
+  toyTrain: TOY.toyTrain,
+  jackInBox: TOY.jackInBox,
+  polarBear: TAP.polarBear,
 };
 
 /** The workshop: the colours to paint a train or a roof with, said when picked. */
@@ -270,6 +308,8 @@ export const PHRASEBOOK = {
   colour: COLOUR,
   item: ITEM,
   night: NIGHT,
+  toy: TOY,
+  santa: SANTA,
 } as const;
 
 type Book = typeof PHRASEBOOK;

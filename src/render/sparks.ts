@@ -3,6 +3,7 @@ import {
   BufferAttribute,
   BufferGeometry,
   CanvasTexture,
+  Color,
   PointLight,
   Points,
   PointsMaterial,
@@ -13,6 +14,15 @@ import {
 } from 'three';
 
 const N = 140;
+
+/** Colours of sparks: the usual blue-white, or Christmas red, green and gold (the Christmas world). */
+export type SparkColours = 'electric' | 'christmas' | 'gold';
+const COLOURS: Record<SparkColours, readonly number[]> = {
+  electric: [0xd8f0ff],
+  christmas: [0xff4a3a, 0x3ee06a, 0xffd23f],
+  gold: [0xffd23f, 0xffb02e, 0xfff1a0],
+};
+const FLASH: Record<SparkColours, number> = { electric: 0xa8d8ff, christmas: 0xffd98a, gold: 0xffc861 };
 
 let sharedGlow: CanvasTexture | null = null;
 
@@ -37,6 +47,8 @@ export function glowTexture(): CanvasTexture | null {
 /** Electric sparks from the pantograph: particles, a blue flash and a glow. */
 export class Sparks {
   private readonly pos = new Float32Array(N * 3).fill(-999);
+  private readonly col = new Float32Array(N * 3).fill(1);
+  private readonly tint = new Color();
   private readonly vel = Array.from({ length: N }, () => new Vector3());
   private readonly life = new Float32Array(N);
   private readonly geo = new BufferGeometry();
@@ -48,11 +60,13 @@ export class Sparks {
 
   constructor(scene: Scene) {
     this.geo.setAttribute('position', new BufferAttribute(this.pos, 3));
+    this.geo.setAttribute('color', new BufferAttribute(this.col, 3));
     const tex = glowTexture();
     const pts = new Points(
       this.geo,
       new PointsMaterial({
-        color: 0xd8f0ff,
+        color: 0xffffff,
+        vertexColors: true,
         size: 0.32,
         transparent: true,
         blending: AdditiveBlending,
@@ -86,17 +100,23 @@ export class Sparks {
    * scene with the blue flash (ours); sparks of a train coming the other way
    * are only particles, so they never move our train's light away.
    */
-  burst(at: Vector3, big: boolean, flash = true): void {
+  burst(at: Vector3, big: boolean, flash = true, colours: SparkColours = 'electric'): void {
     let made = 0;
     const want = big ? 60 : 26;
+    const palette = COLOURS[colours];
     for (let i = 0; i < N && made < want; i++) {
       if (this.life[i]! > 0) continue;
       this.life[i] = 0.35 + this.rnd() * 0.45;
       this.pos.set([at.x, at.y - 0.02, at.z], i * 3);
+      this.tint.setHex(palette[made % palette.length]!);
+      this.col.set([this.tint.r, this.tint.g, this.tint.b], i * 3);
       this.vel[i]!.set((this.rnd() - 0.5) * 6, this.rnd() * 3.5 + 0.5, (this.rnd() - 0.5) * 6);
       made++;
     }
+    this.geo.attributes.color!.needsUpdate = true;
     if (!flash) return;
+    this.light.color.setHex(FLASH[colours]);
+    (this.glow.material as SpriteMaterial).color.setHex(FLASH[colours]);
     this.light.position.copy(at);
     this.glow.position.copy(at);
     this.flash = big ? 0.24 : 0.16;

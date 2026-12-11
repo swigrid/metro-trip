@@ -122,7 +122,7 @@ test('the whole game with a controller only', async ({ page }) => {
   // The focus starts on the page's tab; one tab along (left from the last one).
   const first = await focused(page);
   expect(first?.cls).toContain('album-tab');
-  const last = first?.data.world === 'rainbow';
+  const last = ['rainbow', 'christmas'].includes(first?.data.world ?? '');
   await press(page, last ? PAD.left : PAD.right);
   const tab = await focused(page);
   expect(tab?.cls).toContain('album-tab');

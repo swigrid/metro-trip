@@ -56,7 +56,20 @@ export type TapKind =
   | 'whale'
   | 'bigWheel'
   | 'airship'
-  | 'waterfall';
+  | 'waterfall'
+  /** The Christmas world (see core/christmas.ts): Santa's sleigh and the presents it drops... */
+  | 'sleigh'
+  | 'present'
+  /** ...its seek-and-find thing and its scenery... */
+  | 'polarBear'
+  | 'reindeer'
+  | 'elf'
+  | 'gingerbread'
+  | 'workshop'
+  | 'xmasTree'
+  /** ...and what grows there when it is the favourite world. */
+  | 'skater'
+  | 'gingerbreadMan';
 
 export type Motion = 'jump' | 'spin' | 'wiggle' | 'pulse' | 'none';
 
@@ -119,6 +132,16 @@ const DEFAULT_MOTION: Partial<Record<TapKind, Motion>> = {
   oncoming: 'none',
   crossing: 'none',
   signal: 'none',
+  sleigh: 'none',
+  present: 'none',
+  polarBear: 'jump',
+  reindeer: 'jump',
+  elf: 'jump',
+  gingerbread: 'pulse',
+  workshop: 'pulse',
+  xmasTree: 'wiggle',
+  skater: 'spin',
+  gingerbreadMan: 'jump',
 };
 
 const ray = new Raycaster();

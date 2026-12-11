@@ -16,9 +16,9 @@ const memory = (): KeyValueStore => {
 };
 
 describe('special trains come quickly at first', () => {
-  it('the first after 2 stickers, the second after 4, then every 3, all 8 by 22', () => {
-    expect(TRAIN_AT).toEqual([2, 4, 7, 10, 13, 16, 19, 22]);
-    expect([0, 1, 2, 3, 4, 6, 7, 21, 22, 40].map(trainsDue)).toEqual([0, 0, 1, 1, 2, 2, 3, 7, 8, 8]);
+  it('the first after 2 stickers, the second after 4, then every 3, all 9 by 25', () => {
+    expect(TRAIN_AT).toEqual([2, 4, 7, 10, 13, 16, 19, 22, 25]);
+    expect([0, 1, 2, 3, 4, 6, 7, 21, 22, 25, 40].map(trainsDue)).toEqual([0, 0, 1, 1, 2, 2, 3, 7, 8, 9, 9]);
   });
 
   it('stickers from all over the album unlock trains one by one, each with its page', () => {
@@ -35,7 +35,7 @@ describe('special trains come quickly at first', () => {
         unlocked += s.addSticker(id).unlocked.length;
         expect(s.data.trains.length).toBe(unlocked);
       }
-    expect(s.data.trains).toHaveLength(8);
+    expect(s.data.trains).toHaveLength(9);
   });
 
   it('an album from before (full of stickers, few trains) gets the trains it earned, one after another', () => {
@@ -59,13 +59,16 @@ describe('where a traveller goes, in a picture and a word', () => {
   it('every world has its place picture and a simple "To the …!" for the voice', () => {
     for (const w of ALL_WORLDS) {
       expect(WORLD_ICON[w]).toContain(`clipPath id="wp-${w}"`);
-      expect(phrase('dest', w)).toMatch(/^To the [a-z]+!$/);
+      // A place: "To the farm!", or a name of two words ("To the North Pole!").
+      expect(phrase('dest', w)).toMatch(/^To the ([a-z]+|[A-Z][a-z]+ [A-Z][a-z]+)!$/);
     }
     expect(phrase('dest', 'mountains')).toBe('To the mountains!');
     expect(phrase('dest', 'meadow')).toBe('To the farm!');
   });
 
   it('the seek-and-find says what to find', () => {
-    for (const k of SEEK_KINDS) expect(phrase('find', k)).toBe(`Find the ${k}!`);
+    for (const k of SEEK_KINDS)
+      expect(phrase('find', k)).toBe(`Find the ${phrase('tap', k)!.replace(/^An? /, '')}!`);
+    expect(phrase('find', 'polarBear')).toBe('Find the polar bear!');
   });
 });

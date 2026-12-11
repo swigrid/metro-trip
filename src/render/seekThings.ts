@@ -10,6 +10,7 @@ import type { SeekKind } from '../core/album';
 import { GeoBuilder } from './kit';
 import { MAT } from './materials';
 import { makeObject } from './props';
+import { polarBear } from './xmasProps';
 
 export type SeekMotion = 'ground' | 'air' | 'water';
 
@@ -22,6 +23,7 @@ export const SEEK_MOTION: Record<SeekKind, SeekMotion> = {
   seaplane: 'air',
   butterfly: 'air',
   dolphin: 'water',
+  polarBear: 'ground',
 };
 
 /** How far a ground thing goes along its lane before it turns round (metres); the game checks it is free. */
@@ -34,7 +36,7 @@ const AIR: Record<string, { r: number; y: number; speed: number }> = {
   butterfly: { r: 3.5, y: 3.6, speed: 0.9 },
 };
 /** Speed of ground things along their lane (m/s). */
-const GROUND_SPEED: Record<string, number> = { tractor: 1.8, jeep: 3.2, elephant: 1.1 };
+const GROUND_SPEED: Record<string, number> = { tractor: 1.8, jeep: 3.2, elephant: 1.1, polarBear: 1.2 };
 /** Bigger than life, like toys, so small eyes spot them from the train. */
 const SEEK_SCALE: Record<SeekKind, number> = {
   tractor: 1.7,
@@ -45,6 +47,7 @@ const SEEK_SCALE: Record<SeekKind, number> = {
   seaplane: 1.5,
   butterfly: 1.8,
   dolphin: 1.8,
+  polarBear: 1.25,
 };
 /** How much room a thing needs around its centre (metres), for the game's placing. */
 export const SEEK_ROOM: Record<SeekKind, number> = {
@@ -56,6 +59,7 @@ export const SEEK_ROOM: Record<SeekKind, number> = {
   seaplane: 23,
   butterfly: 4.5,
   dolphin: 6,
+  polarBear: 3.8,
 };
 
 const parts = (o: Object3D, name: string) => o.getObjectByName(name);
@@ -68,6 +72,9 @@ function wheel(b: GeoBuilder, r: number, x: number, z: number): void {
 /** A seek-and-find thing's model (also for what grows in a favourite world, see grow.ts). */
 export function build(kind: SeekKind): Group {
   switch (kind) {
+    case 'polarBear':
+      // Our own polar bear in a scarf and a bobble hat (the Christmas world).
+      return makeObject((b) => polarBear(b));
     case 'tractor':
       return makeObject((b) => {
         b.box(2.6, 0.9, 1.4, 0x2ea84f, { x: 0.4, y: 1.25 });

@@ -8,6 +8,8 @@ job.json:
    "voice": "bf_emma", "speed": 0.9, "lang": "en-gb",
    "items": [{"text": "Let's go!", "wav": "/tmp/.../lets-go.wav"}]}
 
+An item may bring its own "voice", "lang" and "speed" (Santa's "Ho ho ho!").
+
 Kokoro sometimes slurs a short phrase on its own (a breath that sounds like
 "the" in front of the word). With "whisper" set to a folder, every phrase is
 recorded in a few takes (other end punctuation, a little faster or slower) and a local
@@ -107,8 +109,11 @@ def main() -> None:
     report = {}
     for item in job["items"]:
         best = None
-        for say, speed in takes(item["text"], item.get("say"), job["speed"]) if judge else [(item.get("say", item["text"]), job["speed"])]:
-            audio, sr = tts.create(say, voice=job["voice"], speed=speed, lang=job["lang"])
+        voice = item.get("voice", job["voice"])
+        lang = item.get("lang", job["lang"])
+        base_speed = item.get("speed", job["speed"])
+        for say, speed in takes(item["text"], item.get("say"), base_speed) if judge else [(item.get("say", item["text"]), base_speed)]:
+            audio, sr = tts.create(say, voice=voice, speed=speed, lang=lang)
             audio = fade(level(trim(np.asarray(audio, dtype=np.float64), sr), sr), sr)
             heard, confidence = judge.hear(audio, sr) if judge else ("", 0.0)
             similar = difflib.SequenceMatcher(None, words(heard), words(item["text"])).ratio()
