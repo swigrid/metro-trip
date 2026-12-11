@@ -18,7 +18,7 @@ import { Route } from '../src/core/route';
 import { defaultSave, parseSave, SaveStore, worldShown, type KeyValueStore } from '../src/core/save';
 import type { WorldId } from '../src/core/types';
 import { ENABLED_WORLDS, reachable, UNLOCK_ORDER, WORLDS } from '../src/core/worlds';
-import { Film, FILM_BACK_S, filmLength } from '../src/render/film';
+import { Film, FILM_BACK_S, FILM_S } from '../src/render/film';
 import { EXPRESS, SPECIAL_IDS, trainSet } from '../src/render/trainSets';
 
 /*
@@ -304,7 +304,7 @@ describe('the film shot along the express', () => {
 
   it('runs its shots, glides back to the game camera and ends', () => {
     const f = new Film();
-    f.start('full');
+    f.start();
     let backAt = -1;
     let t = 0;
     for (; t < 30 && f.active; t += 0.05) {
@@ -315,18 +315,20 @@ describe('the film shot along the express', () => {
       expect(pose.back).toBeLessThanOrEqual(1);
     }
     expect(f.active).toBe(false);
-    expect(t).toBeCloseTo(filmLength('full'), 0);
-    expect(filmLength('full') - backAt).toBeCloseTo(FILM_BACK_S, 0);
+    expect(t).toBeCloseTo(FILM_S, 0);
+    expect(FILM_S - backAt).toBeCloseTo(FILM_BACK_S, 0);
   });
 
-  it('plays its cues once each, and the short one is short', () => {
+  it('is the whole shot every time it starts, each cue once', () => {
     const f = new Film();
-    f.start('full');
-    for (let i = 0; i < 400; i++) f.update(0.05, track);
-    expect(f.cues).toEqual(['bell', 'hiss', 'cab', 'coaches', 'high']);
-    expect(filmLength('short')).toBeGreaterThanOrEqual(3);
-    expect(filmLength('short')).toBeLessThanOrEqual(5);
-    expect(filmLength('full')).toBeGreaterThanOrEqual(10);
-    expect(filmLength('full')).toBeLessThanOrEqual(15);
+    for (let run = 0; run < 3; run++) {
+      f.start();
+      let t = 0;
+      while (f.update(0.05, track)) t += 0.05;
+      expect(t).toBeCloseTo(FILM_S, 0);
+      expect(f.cues.splice(0)).toEqual(['bell', 'hiss', 'cab', 'coaches', 'high']);
+    }
+    expect(FILM_S).toBeGreaterThanOrEqual(10);
+    expect(FILM_S).toBeLessThanOrEqual(15);
   });
 });

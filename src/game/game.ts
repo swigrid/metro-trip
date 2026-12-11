@@ -156,7 +156,7 @@ import { PLATFORM_BACK_M } from '../render/structures';
 import { EXPRESS } from '../render/trainSets';
 import { xmasSamples, XMAS_TRAIN_S } from '../render/xmasDecor';
 import { ElfRace, Present, Sleigh, Swirl, Trail, type Frame } from '../render/xmasShow';
-import { Film, filmLength } from '../render/film';
+import { Film, FILM_S } from '../render/film';
 
 export interface GameOptions {
   /** Low-cost rendering for automated tests. */
@@ -451,8 +451,8 @@ interface DebugState {
     bells: number;
     pantographsUp: boolean;
     trainLength: number;
-    /** The film shot along the express: running now (full or short), how many so far, taps during them. */
-    film: 'full' | 'short' | null;
+    /** The film shot along the express: running now (always the whole of it), how many so far, taps during them. */
+    film: 'full' | null;
     films: number;
     filmTaps: number;
   };
@@ -677,12 +677,11 @@ export class Game {
   /** The right train is put on the track at once (a new ride, a new day), without the change. */
   private snapTrain = true;
   /**
-   * The film shot along the express after the change (render/film.ts): the
-   * full one the first time in a day, a short one after; the black bars at
-   * the top and bottom; taps during it whistle or ring the bell.
+   * The film shot along the express after every change into it
+   * (render/film.ts), with black bars at the top and bottom; taps during it
+   * whistle or ring the bell.
    */
   private readonly film = new Film();
-  private filmToday = false;
   private films = 0;
   private filmTaps = 0;
   private readonly letterbox: HTMLDivElement;
@@ -1141,7 +1140,6 @@ export class Game {
     this.dropRiders();
     this.dropSeek();
     this.dropXmas();
-    this.filmToday = false;
     this.endFilm();
     this.buildRoute(Math.floor(Math.random() * 1e9), this.transition.world);
     this.hud.setStopped(false);
@@ -2007,7 +2005,7 @@ export class Game {
         this.fx.sparkle(mid);
         this.fx.sparkle(this.train.front.position.clone().setY(4));
         this.audio.treeLights();
-        // Into the express: the film shot along it (in full the first time today).
+        // Into the express: the whole film shot along it, every time.
         if (c.to === 'express' && this.session.state === 'playing') this.startFilm();
       }
       return;
@@ -2062,16 +2060,14 @@ export class Game {
     this.audio.setTrainSpace(pan, gain);
   }
 
-  /** The film shot along the express begins (in full the first time today, short after). */
+  /** The film shot along the express begins (the whole of it, at every way in). */
   private startFilm(): void {
-    const cut = this.filmToday ? 'short' : 'full';
-    this.filmToday = true;
     this.films++;
-    this.film.start(cut);
+    this.film.start();
     this.letterbox.classList.add('on');
     // No words during the shot: the train and the music speak.
     this.narrator.stop();
-    this.narrator.hold(filmLength(cut));
+    this.narrator.hold(FILM_S);
     this.hud.showJunction(null);
     this.setThingFocus(null);
   }
@@ -3766,7 +3762,7 @@ export class Game {
         bells: this.xmasBells,
         pantographsUp: this.train instanceof TrainModel ? this.train.pantographsUp : false,
         trainLength: this.train.length,
-        film: this.film.active ? this.film.cut : null,
+        film: this.film.active ? 'full' : null,
         films: this.films,
         filmTaps: this.filmTaps,
       },

@@ -63,20 +63,33 @@ const ready = (page: Page) =>
     timeout: 60_000,
   });
 
-/** Ride on from the mountains, taking the first junction that leads into the Christmas world. */
+/**
+ * Ride on, taking the first junction that leads into the Christmas world
+ * (from anywhere else, first the way into the mountains).
+ */
 async function intoChristmas(page: Page): Promise<void> {
-  for (let i = 0; i < 300; i++) {
+  await rideTo(page, 'christmas');
+}
+
+/** Ride on into `world` by the first junction that leads there (or towards the mountains first). */
+async function rideTo(page: Page, world: string): Promise<void> {
+  for (let i = 0; i < 400; i++) {
     const s = await state(page);
-    if (s.world === 'christmas') return;
-    const w = await page.evaluate(() => {
-      const m = (window as unknown as Debug).__metro;
-      if (m.turnWorld() === 'christmas') m.choose('turn');
-      return m.turnWorld();
-    });
-    if (w !== 'christmas') await page.evaluate(() => (window as unknown as Debug).__metro.warp(40));
+    if (s.world === world) return;
+    const taken = await page.evaluate(
+      ({ world, here }) => {
+        const m = (window as unknown as Debug).__metro;
+        const w = m.turnWorld();
+        const toward = w === world || (world === 'christmas' && here !== 'mountains' && w === 'mountains');
+        if (toward) m.choose('turn');
+        return toward;
+      },
+      { world, here: s.world },
+    );
+    if (!taken) await page.evaluate(() => (window as unknown as Debug).__metro.warp(40));
     await page.waitForTimeout(150);
   }
-  throw new Error('never got into the Christmas world');
+  throw new Error(`never got into ${world}`);
 }
 
 test.beforeEach(async ({ page }) => {
@@ -86,7 +99,7 @@ test.beforeEach(async ({ page }) => {
 test('a junction in the mountains leads into the Christmas world: the express, the film, back to the view', async ({
   page,
 }) => {
-  test.setTimeout(180_000);
+  test.setTimeout(300_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(String(e)));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
@@ -139,6 +152,30 @@ test('a junction in the mountains leads into the Christmas world: the express, t
   expect(s.cam).toBe(view);
   await expect(page.locator('.letterbox.on')).toHaveCount(0);
   expect(s.xmas.films).toBe(1);
+
+  // Out of the Christmas world: a short change back to the child's metro, no film.
+  for (let i = 0; i < 300 && (await state(page)).world === 'christmas'; i++) {
+    const taken = await page.evaluate(() => {
+      const m = (window as unknown as Debug).__metro;
+      return m.turnWorld() ? m.choose('turn') || true : false;
+    });
+    if (!taken) await page.evaluate(() => (window as unknown as Debug).__metro.warp(40));
+    await page.waitForTimeout(150);
+  }
+  await expect.poll(async () => (await state(page)).xmas.express, { timeout: 30_000 }).toBe(false);
+  s = await state(page);
+  expect(s.xmas.film).toBeNull();
+  expect(s.xmas.films).toBe(1);
+
+  // In again: the whole film again (at every way in, not once a day).
+  await intoChristmas(page);
+  await expect
+    .poll(async () => (await state(page)).xmas.film, { timeout: 60_000, intervals: [100] })
+    .toBe('full');
+  await expect.poll(async () => (await state(page)).xmas.film, { timeout: 30_000 }).toBeNull();
+  s = await state(page);
+  expect(s.xmas.films).toBe(2);
+  expect(s.xmas.express).toBe(true);
   expect(errors).toEqual([]);
 });
 

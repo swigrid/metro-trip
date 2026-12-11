@@ -197,8 +197,8 @@ rodič v rodičovskom menu.
     hore a dole): nízko pri koľajniciach spredu, keď sa lokomotíva vynorí z iskier; pomaly popri hnacích kolesách a
     ojniciach; popri kabíne, ktorá žiari od ohniska; pozdĺž svietiacich okien s mávajúcimi cestujúcimi a elfmi;
     potom vysoko nad celý vlak pod polárnou žiarou, preletia sane, lokomotíva zapíska a hudba zosilnie. Nakoniec
-    sa kamera plynulo vráti na pohľad, ktorý mal hráč. Celý záber je len pri prvej premene za deň, potom krátky
-    (asi 4 s). Vlak počas záberu stále ide, hlas mlčí; ťuknutie alebo tlačidlo ovládača zapíska alebo zazvoní.
+    sa kamera plynulo vráti na pohľad, ktorý mal hráč. Celý záber príde pri každom vjazde do vianočnej krajiny;
+    premena späť pri odchode je krátka a bez filmu. Vlak počas záberu stále ide, hlas mlčí; ťuknutie alebo tlačidlo ovládača zapíska alebo zazvoní.
     Zvuk vlaku je priestorový (ide s kamerou).
   - **Santove sane** so štyrmi sobmi (zlaté lampáše a trblietavá stopa) asi každých 30 až 40 sekúnd preletia
     nad vlakom, spravia slučku, Santa zvolá „Ho ho ho!“ (hlbší hlas), zhodia darčeky a cinkajú rolničky. Ťuknutie

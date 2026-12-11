@@ -4,7 +4,7 @@
  * the view the child had. The train never stops; the shot only moves the
  * camera (see Game.applyFilm).
  *
- * The full shot (first change of the day), about 13 s:
+ * The whole shot at every change into the express, about 13 s:
  *  1. low at the rails ahead: the engine comes out of the cloud of sparks,
  *     its head lamp shining through the snow;
  *  2. slowly along its side: the big driving wheels and rods close up;
@@ -13,12 +13,10 @@
  *  5. up high over the whole train under the northern lights, Santa's
  *     sleigh flying over and the engine whistling;
  *  6. back to the child's own view.
- * Later changes get a short one (about 4 s): the rails ahead, then up high.
+ * (The change back on the way out has no film.)
  */
 import { Vector3 } from 'three';
 import { smoothstep } from '../core/math';
-
-export type FilmCut = 'full' | 'short';
 
 /** A camera spot in the train's frame: metres ahead of its front (negative: behind), to the right, up. */
 type Spot = readonly [number, number, number];
@@ -105,40 +103,11 @@ const FULL: readonly Shot[] = [
 ];
 const FULL_END = 12.9;
 
-const SHORT: readonly Shot[] = [
-  {
-    t: 0,
-    eye: [
-      [10, 1.1, 0.75],
-      [13, 1.4, 0.9],
-    ],
-    look: [
-      [-1, 0, 2.4],
-      [-2, 0, 2.3],
-    ],
-    fov: 48,
-    cue: 'bell',
-  },
-  {
-    t: 1.8,
-    eye: [
-      [-18, 8, 5],
-      [-50, 22, 24],
-    ],
-    look: [
-      [-12, 0, 2],
-      [30, 0, 0],
-    ],
-    fov: 56,
-  },
-];
-const SHORT_END = 3.3;
-
 /** Seconds of the glide back to the child's view at the end. */
 export const FILM_BACK_S = 1.4;
 
-/** How long a film runs, the glide back included (seconds). */
-export const filmLength = (cut: FilmCut): number => (cut === 'full' ? FULL_END : SHORT_END) + FILM_BACK_S;
+/** How long the film runs, the glide back included (seconds). */
+export const FILM_S = FULL_END + FILM_BACK_S;
 
 /** Where the camera is in the film now (world space), and how far it has glided back to the game's own. */
 export interface FilmPose {
@@ -155,7 +124,6 @@ export type TrackPoint = (ds: number, right: number, up: number, out: Vector3) =
 export class Film {
   /** Seconds into the film (-1: none). */
   t = -1;
-  cut: FilmCut = 'full';
   /** Cues of shots that have started since the game last asked. */
   readonly cues: FilmCue[] = [];
   private shot = -1;
@@ -170,11 +138,10 @@ export class Film {
 
   /** Seconds left until the camera is the game's own again. */
   get left(): number {
-    return this.active ? filmLength(this.cut) - this.t : 0;
+    return this.active ? FILM_S - this.t : 0;
   }
 
-  start(cut: FilmCut): void {
-    this.cut = cut;
+  start(): void {
     this.t = 0;
     this.shot = -1;
   }
@@ -187,8 +154,8 @@ export class Film {
   update(dt: number, at: TrackPoint): FilmPose | null {
     if (this.t < 0) return null;
     this.t += dt;
-    const shots = this.cut === 'full' ? FULL : SHORT;
-    const end = this.cut === 'full' ? FULL_END : SHORT_END;
+    const shots = FULL;
+    const end = FULL_END;
     if (this.t >= end + FILM_BACK_S) {
       this.t = -1;
       return null;
