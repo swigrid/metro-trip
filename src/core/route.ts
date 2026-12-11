@@ -401,8 +401,10 @@ export class Route {
       }),
       s0,
     );
-    // Never a light signal right after another one: at most one every two pieces.
+    // Never a light signal right after another one: at most one every two pieces. And none on
+    // the way into a steam world, where the train changes and its film shot runs (nothing stops it).
     if (this.last.signalS !== undefined) delete piece.signalS;
+    if (WORLDS[world].steam && !WORLDS[this.last.spec.world].steam) delete piece.signalS;
     return piece;
   }
 }

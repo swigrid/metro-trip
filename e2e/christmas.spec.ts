@@ -142,6 +142,41 @@ test('a junction in the mountains leads into the Christmas world: the express, t
   expect(errors).toEqual([]);
 });
 
+test('in the driver mode too: into the Christmas world, the change and the film, nothing waits meanwhile', async ({
+  page,
+}) => {
+  test.setTimeout(180_000);
+  // (autoDoors taps the big button for the start and red signals too.)
+  await page.goto('./?e2e&mode=driver&nosw&seed=11&world=mountains');
+  await ready(page);
+  for (let i = 0; i < 400; i++) {
+    const s = (await state(page)) as State & { gate: string | null; phase: string };
+    if (s.world === 'christmas') break;
+    if (s.gate === 'junction') {
+      const xmas = page.locator('.junction[data-world="christmas"]:not([hidden])');
+      await ((await xmas.count()) ? xmas : page.locator('.junction.right')).first().tap({ force: true });
+    } else if (!s.gate && s.phase === 'none') {
+      const w = await page.evaluate(() => (window as unknown as Debug).__metro.turnWorld());
+      if (w !== 'christmas') await page.evaluate(() => (window as unknown as Debug).__metro.warp(30));
+    }
+    await page.waitForTimeout(150);
+  }
+  expect((await state(page)).world).toBe('christmas');
+  await expect
+    .poll(async () => (await state(page)).xmas.film, { timeout: 60_000, intervals: [100] })
+    .toBe('full');
+  let slowest = Infinity;
+  for (let i = 0; i < 200; i++) {
+    const s = (await state(page)) as State & { gate: string | null };
+    if (!s.xmas.film) break;
+    expect(s.gate).toBeNull();
+    slowest = Math.min(slowest, s.speed);
+    await page.waitForTimeout(100);
+  }
+  expect(slowest).toBeGreaterThan(3);
+  expect((await state(page)).xmas.express).toBe(true);
+});
+
 test('presents open with a toy for the album; Santa loops when tapped', async ({ page }) => {
   test.setTimeout(120_000);
   await page.goto('./?e2e&mode=trip&nosw&seed=21&world=christmas');

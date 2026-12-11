@@ -89,6 +89,17 @@ describe('the Christmas world on the map', () => {
     expect(toXmas / fromMountains).toBeGreaterThan(0.5);
   });
 
+  it('no red signal on the way in, where the train changes and its film runs', () => {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8]) {
+      const { route } = ride(ALL_OPEN, 'mountains', seed, 0);
+      for (let i = 0; i < 60; i++) {
+        if (route.candidates!.turn!.spec.world === 'christmas') route.setChoice('turn');
+        const p = route.commit();
+        if (p.spec.world === 'christmas' && p.spec.after !== 'christmas') expect(p.signalS).toBeUndefined();
+      }
+    }
+  });
+
   it('switched off, no junction ever leads there (the route only knows the open worlds)', () => {
     const open = ALL_OPEN.filter((w) => w !== 'christmas');
     for (const seed of [1, 2, 3]) {
