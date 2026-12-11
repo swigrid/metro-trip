@@ -2,7 +2,8 @@
 
 **Hrať: <https://swigrid.github.io/metro-trip/>** (Safari na iPade alebo iPhone, na šírku aj na výšku)
 
-Detská 3D hra pre iPad a iPhone. Elektrické metro alebo starý parný vlak jazdí samo cez osem svetov pod trolejovým vedením, cez mosty,
+Detská 3D hra pre iPad a iPhone. Elektrické metro alebo starý parný vlak jazdí samo cez osem svetov (a vianočnú krajinu
+za horami) pod trolejovým vedením, cez mosty,
 viadukty a tunely. Zberač na streche sa šmýka po drôte a občas preskočí iskra. Pred výhybkou pulzujú dva
 veľké piktogramy a ťuknutím dieťa vyberie, kam metro pôjde. Bez ťuknutia ide rovno a ostane v tom istom
 svete. V hre nie je ani jedno písmeno.
@@ -32,8 +33,9 @@ rodič v rodičovskom menu.
 - **Výhybka:** ťuknutie na piktogram iného sveta znamená odbočiť. Vybraná vetva koľají zožltne, výmena cvakne a
   šípka na stojane sa otočí.
 - **Svety:** lúky s riekou, zasnežené hory s tunelmi, more s plážou a majákom, mesto v noci s nadzemnou traťou,
-  púšť s ťavami a viaduktmi, džungľa, prístav s loďami a žeriavmi, dážď s dúhou. Hore vľavo sa rozsvieti každý
-  objavený svet.
+  púšť s ťavami a viaduktmi, džungľa, prístav s loďami a žeriavmi, dážď s dúhou, a zo zasnežených hôr výhybkou
+  vianočná krajina (pozri nižšie). Hore vľavo sa rozsvieti každý objavený svet; vianočná krajina je malý odznak
+  na rohu hôr.
 - **Prechod do iného sveta:** do nového sveta sa ide, nič sa naraz neprepne. Už pred výhybkou je za odbočkou
   vidieť krajinu a trať nového sveta (sneh, piesok, mesto). Výhybka aj trať, po ktorej vlak prišiel, ostávajú na
   mieste v starom svete a zmiznú, až keď sú ďaleko za vlakom a mimo záberu. Zem má hranicu medzi svetmi priamo
@@ -94,26 +96,28 @@ rodič v rodičovskom menu.
   tvare, jeho veci vzadu na nástupišti). Ovláda sa dotykom aj ovládačom.
 - **Depo** (hore vpravo, tlačidlo s vlakom): hala, kde každá súprava stojí na vlastnej koľaji. Od začiatku sú
   tu štyri súpravy metra (zelená, žltá, červená, modrá) a štyri staré parné vlaky (zelený, červený, modrý a
-  čierny). Parné vlaky dymia z komína, čuchcú a nemajú zberač, takže neiskria. Pod nimi čaká osem zvláštnych
+  čierny). Parné vlaky dymia z komína, čuchcú a nemajú zberač, takže neiskria. Pod nimi čaká deväť zvláštnych
   súprav ako tmavé siluety s obrázkom sveta. Prichádzajú s nálepkami, zo začiatku rýchlo: prvá po 2 nálepkách v
-  albume (pár minút hrania), druhá po 4, potom vždy po 3 ďalších (7, 10, 13, 16, 19, 22). Príde súprava strany,
+  albume (pár minút hrania), druhá po 4, potom vždy po 3 ďalších (7, 10, 13, 16, 19, 22, 25). Príde súprava strany,
   na ktorú nálepka práve pribudla (ak ju už dieťa má, tak strany s najviac nálepkami), a plná strana vždy
   odomkne svoju (lúka: stará
   električka, hory: snežný pluh, more: prímorský parný vlak, mesto: nočný vlak, púšť: zlatý parný vlak,
-  džungľa: džungľový parný vlak, prístav: prístavný parný vlak, dúha: dúhový vlak). Všetky sú vlastný dizajn.
+  džungľa: džungľový parný vlak, prístav: prístavný parný vlak, dúha: dúhový vlak, Vianoce: vianočný expres).
+  Všetky sú vlastný dizajn.
 - **Svety ako miesta:** každý svet má jeden veľký okrúhly obrázok miesta, ktoré rodič povie jednou vetou, a ten
   istý obrázok je všade (rad svetov, výhybka, bublina a odznak cestujúceho, album):
 
-  | svet    | rodič povie            | hlas povie        | obrázok                            |
-  | ------- | ---------------------- | ----------------- | ---------------------------------- |
-  | lúka    | „Ujo ide na farmu.“    | To the farm!      | červená stodola s kravou           |
-  | hory    | „Ujo ide do hôr.“      | To the mountains! | hory so snehom na vrchoch          |
-  | more    | „Ujo ide k moru.“      | To the sea!       | plachetnica na vlnách, slnko       |
-  | mesto   | „Ujo ide do mesta.“    | To the city!      | domy so svietiacimi oknami, mesiac |
-  | púšť    | „Ujo ide do púšte.“    | To the desert!    | pyramída v piesku, kaktus          |
-  | džungľa | „Ujo ide do džungle.“  | To the jungle!    | opica na liane medzi listami       |
-  | prístav | „Ujo ide do prístavu.“ | To the harbour!   | loď s kontajnermi a žeriav         |
-  | dúha    | „Ujo ide k dúhe.“      | To the rainbow!   | dúha s obláčikmi                   |
+  | svet    | rodič povie            | hlas povie         | obrázok                            |
+  | ------- | ---------------------- | ------------------ | ---------------------------------- |
+  | lúka    | „Ujo ide na farmu.“    | To the farm!       | červená stodola s kravou           |
+  | hory    | „Ujo ide do hôr.“      | To the mountains!  | hory so snehom na vrchoch          |
+  | more    | „Ujo ide k moru.“      | To the sea!        | plachetnica na vlnách, slnko       |
+  | mesto   | „Ujo ide do mesta.“    | To the city!       | domy so svietiacimi oknami, mesiac |
+  | púšť    | „Ujo ide do púšte.“    | To the desert!     | pyramída v piesku, kaktus          |
+  | džungľa | „Ujo ide do džungle.“  | To the jungle!     | opica na liane medzi listami       |
+  | prístav | „Ujo ide do prístavu.“ | To the harbour!    | loď s kontajnermi a žeriav         |
+  | dúha    | „Ujo ide k dúhe.“      | To the rainbow!    | dúha s obláčikmi                   |
+  | Vianoce | „Ujo ide na Vianoce.“  | To the North Pole! | stromček s hviezdou, darčeky, noc  |
 
 - **Cestujúci s cieľom:** na stanici čaká cestujúci s klobúkom a batohom. Keď zastaví vlak, podíde k dverám a
   nad ním sa ukáže bublina s obrázkom miesta, kam chce ísť (nikdy nezakryje tlačidlá a obrázky hore). Po
@@ -128,7 +132,8 @@ rodič v rodičovskom menu.
 - **Hľadačka:** občas (asi raz za minútu či dve jazdy) sa hore vľavo od albumu (na iPhone na výšku pod
   odznakmi) ukáže obláčik s obrázkom niečoho, čo príde popri trati, a s lupou pri ňom (hľadaj!): na lúke
   traktor, v horách orol, pri mori delfín, v meste vrtuľník, v púšti džíp, v džungli slon, v prístave
-  hydroplán, v dúhe motýľ (vlastný dizajn, väčšie ako v skutočnosti, aby ich malé oči videli). Obláčik je len
+  hydroplán, v dúhe motýľ, na Vianoce ľadový medveď v šále (vlastný dizajn, väčšie ako v skutočnosti, aby ich
+  malé oči videli). Obláčik je len
   nápoveda: ťuknutie naň povie, čo hľadať („Find the dolphin!“), a šípka z neho ukáže, kam sa pozerať. Na
   samotnej veci je pulzujúci žltý krúžok s trblietkami a keď na ňu dieťa pár sekúnd neťukne, ukáže sa ruka,
   ktorá na ňu ťuká. Keď vec príde blízko, kamera ju z každého pohľadu (aj bočného či zhora) plynulo dostane do
@@ -155,10 +160,10 @@ rodič v rodičovskom menu.
   - **Záblesk sveta:** keď výhybka vedie do iného sveta, spoza jej tlačidla vykukne okienko v tvare tunela s
     oblohou a zemou toho sveta a s tým, čo v ňom žije: na lúke skáče ovečka, v horách letí orol, pri mori
     vyskakuje delfín, v meste praskne ohňostroj, v púšti sa kýve palma, v džungli sa hojdá opica, v prístave
-    pláva loď, v dúhe poletuje motýľ. Ťuknutie na okienko vyberie tú cestu, ako tlačidlo.
+    pláva loď, v dúhe poletuje motýľ, na Vianoce vyskočí panák z krabice. Ťuknutie na okienko vyberie tú cestu, ako tlačidlo.
   - **Kamarát z obľúbeného sveta:** občas na nástupišti namiesto cestujúceho čaká kamarát z obľúbeného sveta
     s batôžkom (z lúky ovečka, z hôr snehuliak, z mora krab, z mesta pes, z púšte ťava, z džungle opica, z
-    prístavu mačka, z dúhy kačka). Chce sa pozrieť do sveta, kam dieťa chodí najmenej (nikdy do svojho). Vo
+    prístavu mačka, z dúhy kačka, z Vianoc sob). Chce sa pozrieť do sveta, kam dieťa chodí najmenej (nikdy do svojho). Vo
     vlaku je jeho odznak, a keď ho dieťa doveze, vystúpi, poskakuje od radosti, hlas povie „Hooray!“ a dá
     nálepku. Naraz jazdí nanajvýš jeden kamarát.
   - **Plný album ťahá inam:** keď je strana sveta v albume plná, cestujúci tam chcú ísť už len zriedka a radšej
@@ -168,10 +173,53 @@ rodič v rodičovskom menu.
     sánkujúce deti na kopci, snežná fréza s oblúkom snehu a polárna žiara; na lúke deti so šarkanmi, balóny a
     zajace; pri mori surferi, regata plachetníc a veľryba s fontánou; v meste ruské koleso so svetlami,
     vzducholoď a ohňostroj; v púšti karavána tiav, oáza s palmami a balóny; v džungli kŕdeľ papagájov, vodopád
-    a slonica so slončaťom; v prístave čajky, výletná loď a ohňostroj; v dúhe motýle, balóny a dvojitá dúha.
+    a slonica so slončaťom; v prístave čajky, výletná loď a ohňostroj; v dúhe motýle, balóny a dvojitá dúha; na
+    Vianoce deti korčuľujúce na zamrznutom jazierku, tancujúci perníkoví panáčikovia a ohňostroj.
     Všetko sa hýbe samo a dá sa naň ťuknúť (hlas povie „A sledge“, „A snow blower“, „A kite“, „A rabbit“,
     „Surfing!“, „A whale“, „A big wheel“, „An airship“, „A waterfall“…). Pribúda len na novej trati, nič
     nezmizne pred očami.
+- **Vianočná krajina** (Severný pól, vlastný dizajn v nálade zasneženého Štedrého večera): je v hre celý rok
+  a vypína sa v rodičovskom menu. Vedie do nej len výhybka zo zasnežených hôr, a to často (najneskôr každá druhá
+  výhybka v horách), aby dieťa, ktoré je v snehu najradšej, ťahala ďalej. Neodomyká sa staničkami, je otvorená,
+  kým je zapnutá. Prechod je ako do každého sveta plynulý; obloha stmavne do večera, sneží a nad krajinou vlnia
+  polárna žiara.
+  - **Premena na vianočný expres:** trolej s girlandami a farebnými svetielkami, ktoré sa rozsvietia, keď popod ne
+    prejde zberač, a s červenými, zelenými a zlatými iskrami, vedie len kúsok do krajiny. Kde končí, zberač sa
+    sklopí a vlak (akýkoľvek, v oboch režimoch) sa kúzlom premení na **vianočný expres**: vír zlatých iskier a
+    snehových vločiek, rolničky a zvonček, vozne zmiznú jeden po druhom a zjavia sa nové, z kotla vyrastie komín a
+    vybuchne para a píšťala. Expres je vlastný dizajn: veľká čierna parná lokomotíva s veľkým reflektorom, zvonom a
+    venčekom, tender a päť nočne modrých vozňov so svietiacimi oknami a svetielkami na streche, v oknách mávajú
+    cestujúci a elfovia. Ďalej v krajine trolej nie je, pri trati svietia lampy a z komína idú zlaté iskry. Pri
+    odchode do iného sveta sa expres rovnakým kúzlom premení späť na súpravu dieťaťa a zberač sa zdvihne, keď
+    je nad ním drôt. Vlaky oproti sú tu len parné. Kamera počas premeny vyletí nabok nad trať, aby bol v zábere
+    celý vlak.
+  - **Filmový záber:** hneď po premene ide kamera ako vo filme pozdĺž celého expresu (asi 13 s, s čiernymi pásmi
+    hore a dole): nízko pri koľajniciach spredu, keď sa lokomotíva vynorí z iskier; pomaly popri hnacích kolesách a
+    ojniciach; popri kabíne, ktorá žiari od ohniska; pozdĺž svietiacich okien s mávajúcimi cestujúcimi a elfmi;
+    potom vysoko nad celý vlak pod polárnou žiarou, preletia sane, lokomotíva zapíska a hudba zosilnie. Nakoniec
+    sa kamera plynulo vráti na pohľad, ktorý mal hráč. Celý záber je len pri prvej premene za deň, potom krátky
+    (asi 4 s). Vlak počas záberu stále ide, hlas mlčí; ťuknutie alebo tlačidlo ovládača zapíska alebo zazvoní.
+    Zvuk vlaku je priestorový (ide s kamerou).
+  - **Santove sane** so štyrmi sobmi (zlaté lampáše a trblietavá stopa) asi každých 30 až 40 sekúnd preletia
+    nad vlakom, spravia slučku, Santa zvolá „Ho ho ho!“ (hlbší hlas), zhodia darčeky a cinkajú rolničky. Ťuknutie
+    na sane: ďalšia slučka, kamera ich drží v zábere, „Ho ho ho!“, dážď darčekov a jedno zo slov „Santa Claus!“,
+    „Reindeer!“, „Lots of presents!“, „A sleigh“.
+  - **Darčeky** padajú na padáčikoch k trati a na nástupištia. Ťuknutie darček rozbalí: veko odletí a vyskočí
+    hračka (macko, lopta, vláčik alebo panák z krabice) s trblietkami; hlas povie, čo to je („A teddy bear“), a
+    hračka, ktorá v albume chýba, letí na vianočnú stranu albumu. Darček ide aj ovládačom (krúžok na ňom, spodné
+    tlačidlo).
+  - **Pri trati:** snehuliaci tancujú a občas kýchnu, až im odletí mrkva (po ťuknutí hneď, „A snowman“), ľadový
+    medveď v šále, sobi, perníkové domčeky, Santova dielňa s dymiacim komínom (po ťuknutí z neho vyletia
+    trblietky), kopy darčekov, cukrové palice, stromčeky s ozdobami a svetielkami, elfovia, ktorí mávajú. Elfovia na
+    sánkach občas vybehnú zo snehu a pretekajú sa s vlakom, kým sa neprevrátia do záveja. Tunel vedie cez rad
+    obrovských darčekov s mašľami.
+  - **Stanica:** za druhou koľajou stojí obrovský stromček, ktorý sa rozsvieti, keď vlak zastaví (vidno ho za
+    vlakom aj pri dverách), na konci nástupišťa sa parí kakao z hrnčekov. Expres zazvoní, keď sa pohne.
+  - **Hudba a zvuky:** hracia skrinka hrá občas koledu (Jingle Bells, We Wish You a Merry Christmas, Deck the
+    Halls, O Christmas Tree, vlastné spracovanie voľných melódií syntézou v hre), pri saniach Jingle Bells s
+    rolničkami; vietor, rolničky, zvonček, rozbaľovanie, piskot macka, boing lopty a panáka, kýchnutie.
+  - **V albume** je strana Vianoc: štyri hračky z darčekov a ľadový medveď (hľadačka: „Find the polar bear!“).
+    Plná strana (alebo počet nálepiek) odomkne vianočný expres do depa, takže sa ním dá jazdiť aj inde.
 - **Ťukanie:** vlak (klaksón alebo píšťala, iskra či obláčik), kravy, ovce, kačky, veterný mlyn, balóny, snehuliak, chata, srnky, loďky,
   maják, čajky, kraby, domy, autá, ohňostroj, kaktusy, ťavy, pyramída, papagáje, opice, žeriav, loď, remorkér,
   žaby, dáždniky, mraky, cestujúci a železničné priecestia.
@@ -207,6 +255,9 @@ nastavíš:
   čo jazdia, vystúpia), **Hľadačka** (vypnuté = nič nepríde a nálepku hľadačky dajú aj cestujúci) a
   **Odomykanie svetov** (vypnuté = všetky svety hneď; po zapnutí platia znova odomknuté svety) a **Dielňa**
   (vypnuté = vlaky aj stanice ako pôvodne, vyfarbenie ostane uložené na neskôr),
+- **vianočná krajina**: zapnutá alebo vypnutá (predvolene zapnutá, aj ovládačom). Vypnutá zmizne z výhybiek,
+  radu svetov, albumu, cieľov cestujúcich aj z depa (ak expres ešte nie je odomknutý); ak vlak práve ide
+  vianočnou krajinou, najbližšia výhybka ho rovno vyvedie späť do hôr,
 - **lákanie do svetov**: **Záblesk sveta**, **Kamarát z obľúbeného sveta**, **Plný album ťahá inam** a
   **Obľúbený svet rastie**, každé zvlášť zapnuté alebo vypnuté (aj ovládačom),
 - **vymazanie postupu**: album, odomknuté súpravy, odomknuté a objavené svety, farby vlakov, vlastná stanica a
@@ -231,6 +282,9 @@ dotyk popri ňom funguje ďalej. Rýchlosť ostáva automatická.
 | bočné tlačidlá LB/RB, pravá páčka doľava/doprava | kamera, pohľad po pohľade                                                                                                       |
 | smerový kríž, ľavá páčka                         | na výhybke doľava či doprava; inak žltý krúžok cez veci na ťukanie; v menu pohyb po tlačidlách                                  |
 | zobrazenie (⧉, Share/Create) + menu, držať 3 s   | rodičovské menu (gesto pre dospelého)                                                                                           |
+
+Počas filmového záberu po premene na vianočný expres každé tlačidlo ovládača (okrem kamier, albumu a depa)
+zapíska alebo zazvoní a záber ide ďalej.
 
 Keď je ovládač pripojený, pri tlačidlách v hre je nakreslené tlačidlo ovládača, ktoré urobí to isté, bez písmen:
 Xbox farebným kruhom (zelený, červený, modrý, žltý), PlayStation tvarom (✕ ○ □ △), iný ovládač polohou v
@@ -301,6 +355,9 @@ curl -LO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-fil
 curl -LO https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/voices-v1.0.bin
 ```
 
+Santovo „Ho ho ho!“ nahráva hlbší hlas Kokoro `am_santa` (z toho istého `voices-v1.0.bin`, Apache-2.0); ktoré
+frázy majú vlastný hlas, je v `OWN_VOICE` v `scripts/generate-voice.mjs` a pri klipe vo `voice.json`.
+
 Novú frázu dopíš do `src/audio/phrases.ts` a spusti `npm run voice`. Iný hlas:
 `npm run voice -- --all --voice bf_emma` (britské ženské hlasy: `bf_emma`, `bf_isabella`, `bf_alice`,
 `bf_lily`). Frázy, ktoré kód ešte nemá, sa dajú nahrať vopred: `npm run voice -- "Open the doors!"`. Klipy
@@ -350,7 +407,9 @@ najbližšou výhybkou), `__metro.turnWorld()`, `__metro.setFeature('passengers'
 príde hneď, ako je pre ňu miesto), `__metro.tapSeek()` a `__metro.setStations(3)` (počet staníc k ďalšiemu
 svetu), `__metro.setWorldStations({ mountains: 25 })` (počty staníc v svetoch, teda obľúbený svet a jeho
 rast na novej trati), `__metro.friendSoon()` (na najbližšej postavenej stanici čaká kamarát) a
-`__metro.inspect('whale')` (kamera sa pozerá na najbližšiu vec daného druhu, `null` vráti kameru hre). `?mode=trip` alebo `?mode=driver` spustí
+`__metro.inspect('whale')` (kamera sa pozerá na najbližšiu vec daného druhu, `null` vráti kameru hre), vo vianočnej
+krajine `__metro.sleighSoon()`, `__metro.tapSleigh()`, `__metro.dropPresents(3)`, `__metro.tapPresent()`,
+`__metro.elvesSoon()` a `__metro.tapElves()` (`?world=christmas` začne rovno v nej, už ako expres). `?mode=trip` alebo `?mode=driver` spustí
 hru rovno v danom režime, bez obrazovky výberu (tak bežia e2e testy). E2E testy ovládača podstrčia hre
 falošný ovládač (`e2e/fakePad.ts`).
 E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný cez `E2E_PORT=4291 npm run test:e2e`.
@@ -363,13 +422,16 @@ E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný ce
   pokračuje),
   trolejové vedenie (`catenary`), priecestia (`crossing`: druh podľa cesty a stavový automat pokoj → výstraha →
   závory dole → vlak prešiel → závory hore; `roadTraffic`: autá na ceste, rad pred priecestím), album a súpravy, ktoré odomyká (`album`), dielňa (`workshop`: farby, nálepky na vlaku, vlastná stanica),
-  koniec dňa (`dusk`: stmievanie cestou domov), hľadačka (`seek`: kedy príde ďalšia vec), cestujúci s cieľom
+  koniec dňa (`dusk`: stmievanie cestou domov), hľadačka (`seek`: kedy príde ďalšia vec), vianočná krajina
+  (`christmas`: čo je v darčeku, kedy prídu sane a elfovia; trolej končí podľa `catenary.wireSpan`), cestujúci s cieľom
   (`passengers`; trať
   podľa nich častejšie ponúka výhybku do ich sveta, `route`), lákanie do svetov (`lure`: obľúbený svet,
   kamarát, ťah k medzerám v albume, čo kde rastie), svety a prechody (`worlds`, `env`, `transition`: obloha a počasie podľa
   polohy vlaku; `groundField`: ktorému svetu patrí ktoré miesto zeme), časovač (`session`) a ukladanie
   (`save`). Všetko je pokryté testami v `tests/`.
-- `src/render`: Three.js grafika. Kamaráti z obľúbeného sveta s batôžkom sú v `friends`, čo v obľúbenom svete
+- `src/render`: Three.js grafika. Vianočná krajina: modely (`xmasProps`), scenéria, svetielka na stožiaroch a
+  stromček na stanici (`xmasDecor`), sane, darčeky, elfovia a vír pri premene (`xmasShow`), filmový záber (`film`),
+  expres je `EXPRESS` v `trainSets` a jeho lokomotíva v `steamTrain`. Kamaráti z obľúbeného sveta s batôžkom sú v `friends`, čo v obľúbenom svete
   rastie, v `grow` (veci na zemi sa stavajú pred bežnou scenériou sveta, na vode a na oblohe po nej). Kusy trate sa stavajú po malých kúskoch (najviac 3 ms za snímku, aj krajina
   sveta po pár veciach), aby výhybka nespôsobila zaseknutie, a všetky shadery sa skompilujú už pri štarte.
   Zem sfarbuje shader podľa sveta najbližšej trate (`groundField`), voda má farbu svojho sveta. Trať, výhybky a
@@ -381,7 +443,8 @@ E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný ce
   ponad vlak a stojí, kým vlak neprejde. Priecestia (`crossingView`) blikajú cez materiál bez nových svetiel a
   všetky autá sú v jednej inštancovanej flotile (`cars`). Parné vlaky sú v
   `steamTrain`, dym a para v `smoke` (jedna inštancovaná geometria s recyklovanými obláčikmi).
-- `src/audio`: zvuky syntetizované cez Web Audio (aj klaksóny a píšťaly každej súpravy), nahrávky hlásení a
+- `src/audio`: zvuky syntetizované cez Web Audio (aj klaksóny a píšťaly každej súpravy, koledy na hracej
+  skrinke z `carols`), nahrávky hlásení a
   anglické slová: frázy (`phrases`), kedy čo povedať (`speech`: debounce, rušenie predchádzajúceho slova, ticho
   počas hlásenia na stanici) a prehrávanie nahratých klipov (`voice`).
 - `src/input`: herný ovládač (`gamepad`: druh ovládača podľa mena, tlačidlá na akcie hry, opakovanie smeru,

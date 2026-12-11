@@ -24,6 +24,20 @@ Všetky 3D modely, ikony, piktogramy a zvuky v hre sú vlastné:
 - Klaksóny metra, parné píšťaly a čuchtanie parných vlakov sú tiež syntetizované cez Web Audio API,
   bez nahrávok.
 
+- **Vianočná krajina** je vlastný dizajn v nálade zasneženého Štedrého večera: Santa, sobi, elfovia, snehuliaci,
+  ľadový medveď, darčeky, hračky, perníkové domčeky, Santova dielňa a vianočný expres sú postavené kódom z
+  jednoduchých tvarov. Nekopíruje žiadny film, knihu, postavu ani značku: nie je v nej vlak, postavy, scény,
+  piesne ani názov žiadnej rozprávky, žiadne nápisy, logá ani známe postavičky (napríklad soba s červeným nosom či
+  snehuliaka z piesne). Vianočný expres je vlastný dizajn (čierna lokomotíva, nočne modré vozne), nie kópia
+  vlaku z filmu ani skutočného rušňa.
+- **Koledy** hrá hracia skrinka syntézou cez Web Audio (`src/audio/carols.ts`, vlastné spracovanie, žiadne
+  nahrávky). Sú to len melódie voľné na použitie (public domain): Jingle Bells (James Lord Pierpont, 1857), We
+  Wish You a Merry Christmas (tradičná anglická), Deck the Halls (tradičná waleská), O Christmas Tree /
+  O Tannenbaum (tradičná nemecká). Rolničky, zvonček, vietor, rozbaľovanie darčekov a ďalšie zvuky sú tiež
+  syntetizované, bez nahrávok.
+- **Santovo „Ho ho ho!“** je nahraté tým istým modelom Kokoro-82M, hlasom `am_santa` (Apache-2.0, súčasť
+  `voices-v1.0.bin`).
+
 ## Knižnice
 
 | Knižnica                                             | Licencia | Použitie                       |
