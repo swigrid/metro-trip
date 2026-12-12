@@ -17,6 +17,29 @@ const state = (page: Page) =>
 
 const LIVE_SAVE = readFileSync(new URL('./fixtures/live-save-0.17.1.json', import.meta.url), 'utf8');
 
+// The same microphone everywhere (WebKit on Linux has no MediaRecorder): the recording buttons are on,
+// and the microphone itself says no, so the gate is what is tested.
+const fakeMic = (target: { addInitScript: Page['addInitScript'] }) =>
+  target.addInitScript(() => {
+    const w = window as unknown as { MediaRecorder?: unknown };
+    if (typeof w.MediaRecorder === 'undefined')
+      w.MediaRecorder = class {
+        static isTypeSupported() {
+          return false;
+        }
+      };
+    if (!navigator.mediaDevices)
+      Object.defineProperty(navigator, 'mediaDevices', { value: {}, configurable: true });
+    Object.defineProperty(navigator.mediaDevices, 'getUserMedia', {
+      value: () => Promise.reject(new Error('no microphone in the tests')),
+      configurable: true,
+    });
+  });
+
+test.beforeEach(async ({ page }) => {
+  await fakeMic(page);
+});
+
 async function openParent(page: Page): Promise<void> {
   await page.locator('.parent-corner').dispatchEvent('pointerdown');
   await expect(page.locator('.parent')).toBeVisible({ timeout: 6000 });
@@ -91,6 +114,7 @@ test.describe('in English (any other language)', () => {
 test.describe('in Slovak and Czech', () => {
   test('a Slovak device gets the Slovak menu', async ({ browser }) => {
     const ctx = await browser.newContext({ locale: 'sk-SK' });
+    await fakeMic(ctx);
     const page = await ctx.newPage();
     await page.goto('./?e2e&mode=trip&nosw&seed=3');
     await openParent(page);
