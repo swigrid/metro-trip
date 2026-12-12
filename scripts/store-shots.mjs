@@ -3,8 +3,8 @@
 //   iPhone with Dynamic Island, medium display: 874 x 402 points at 3x = 2622 x 1206 px
 //   iPad 13":                                   1376 x 1032 points at 2x = 2752 x 2064 px
 // Run: npm run build:store && node scripts/store-shots.mjs [port]
-import { spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, rmSync } from 'node:fs';
 import { webkit } from '@playwright/test';
 
 const port = Number(process.argv[2] ?? 4310);
@@ -116,8 +116,12 @@ try {
       // In the app the sound starts by itself, so its "tap for sound" hint never shows there.
       await page.addStyleTag({ content: '.sound-hint{display:none!important}' });
       await shot.ready(page);
+      // App Store screenshots may not have an alpha channel: shot as a JPEG, saved as a PNG by sips.
       const file = new URL(`${d.dir}/${shot.name}.png`, out);
-      await page.screenshot({ path: file.pathname });
+      const jpg = new URL(`${d.dir}/${shot.name}.jpg`, out);
+      await page.screenshot({ path: jpg.pathname, type: 'jpeg', quality: 100 });
+      execFileSync('sips', ['-s', 'format', 'png', jpg.pathname, '--out', file.pathname]);
+      rmSync(jpg);
       console.warn('shot', d.dir, shot.name);
       await ctx.close();
     }
