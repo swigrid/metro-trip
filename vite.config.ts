@@ -14,11 +14,18 @@ const base = process.env.BASE_PATH ?? './';
 // PREVIEW=1 builds the preview (see the README): the same game under its own name, with its own
 // saved progress, recordings, service worker and cache, so it never touches the real game's.
 const preview = process.env.PREVIEW === '1';
+// STORE=1 builds the App Store edition (see ios/ and capacitor.config.ts): the same game, bundled
+// whole into the app, without the service worker or any update from the web.
+const store = process.env.STORE === '1';
 const title = preview ? 'Metro na výlete – náhľad' : 'Metro na výlete';
 
 export default defineConfig({
   base,
-  define: { __APP_VERSION__: JSON.stringify(pkg.version), __PREVIEW__: JSON.stringify(preview) },
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    __PREVIEW__: JSON.stringify(preview),
+    __STORE__: JSON.stringify(store),
+  },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1200,
@@ -38,6 +45,8 @@ export default defineConfig({
           : html,
     },
     VitePWA({
+      // The app has everything inside and updates through the App Store.
+      disable: store,
       registerType: 'autoUpdate',
       injectRegister: false,
       includeAssets: ['icons/*.png', 'icons/*.svg'],

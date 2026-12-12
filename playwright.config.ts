@@ -32,6 +32,7 @@ export default defineConfig({
         'hints.spec.ts',
         'christmas.spec.ts',
         'scenic.spec.ts',
+        'parent.spec.ts',
       ],
       use: { ...devices['iPad Pro 11 landscape'], browserName: 'webkit' },
     },

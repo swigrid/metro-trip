@@ -16,7 +16,15 @@ export interface Recording {
   created: number;
 }
 
-export class RecordingStore {
+/** Where the parent's announcements are kept: IndexedDB here, native files in the app (native/recordings.ts). */
+export interface Recordings {
+  get(world: WorldId): Promise<Recording | null>;
+  put(world: WorldId, blob: Blob): Promise<void>;
+  remove(world: WorldId): Promise<void>;
+  list(): Promise<WorldId[]>;
+}
+
+export class RecordingStore implements Recordings {
   private db: Promise<IDBDatabase> | null = null;
 
   constructor(
