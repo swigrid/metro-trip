@@ -158,7 +158,7 @@ import { xmasSamples, XMAS_TRAIN_S } from '../render/xmasDecor';
 import { ElfRace, Present, Sleigh, Swirl, Trail, type Frame } from '../render/xmasShow';
 import { Film, FILM_S, type FilmCue } from '../render/film';
 import { HOLE_MAT, cutGround } from '../render/terrain';
-import { WATERFALL_MAT } from '../render/scenic/common';
+import { momentSamples, WATERFALL_MAT } from '../render/scenic/common';
 import type { MomentId } from '../core/scenic';
 
 export interface GameOptions {
@@ -1044,8 +1044,10 @@ export class Game {
     const beamBack = lighthouseBeamMaterial();
     beamBack.side = BackSide;
     const samples = new Group();
-    for (const m of [MAT.water, beam, beamBack, MAT.sceneryDouble, WATERFALL_MAT, HOLE_MAT])
+    for (const m of [MAT.water, beam, beamBack, MAT.sceneryDouble, WATERFALL_MAT, HOLE_MAT, MAT.railWet])
       samples.add(new Mesh(tri, m));
+    // The big moments' own materials (spray, the rainbow, puddles, snow and sand puffs...).
+    samples.add(...momentSamples(tri));
     // New pieces come out of the haze with dithered twins of the shared materials (see fade.ts).
     for (const { base, fade } of fadeTemplates())
       samples.add(base === MAT.sleeper ? new InstancedMesh(tri, fade, 1) : new Mesh(tri, fade));
@@ -1582,7 +1584,7 @@ export class Game {
       this.elves.hooray();
       this.audio.cheer();
       this.say('tap', 'elf', { delay: 0.3 });
-    } else if (tp.kind === 'viaduct' || tp.kind === 'falls' || tp.kind === 'mountain') {
+    } else if (tp.obj.userData.moment) {
       // A big moment's landmark: its sound, and its word only the first time (once per moment).
       const len = this.audio.tap(tp.kind);
       const key = `${this.momentOf(tp)}:${tp.kind}`;
@@ -2179,12 +2181,22 @@ export class Game {
       if (this.momentSaid.has(key)) return;
       this.momentSaid.add(key);
       // The landmark's own word counts too: tapping it later stays quiet.
-      if (m.id === 'valley') this.momentSaid.add(`${v.piece.spec.id}:viaduct`);
+      const same: Partial<Record<MomentId, TapKind>> = {
+        valley: 'viaduct',
+        falls: 'falls',
+        river: 'liftBridge',
+        lift: 'liftBridge',
+      };
+      const k = same[m.id];
+      if (k) this.momentSaid.add(`${v.piece.spec.id}:${k}`);
       this.momentWords++;
       this.narrator.stop();
       this.say('scenic', m.id, { delay: 0.9 });
     } else if (cue === 'roar') this.audio.waterRoar(2.5);
     else if (cue === 'avalanche') this.audio.avalanche();
+    else if (cue === 'storm') this.audio.sandstorm();
+    else if (cue === 'foghorn') this.audio.foghorn();
+    else if (cue === 'bell') this.audio.liftBell();
   }
 
   /** The piece of the big moment a landmark belongs to. */
@@ -3321,8 +3333,8 @@ export class Game {
     MAT_TIME.value = this.time;
     this.fx.update(dt);
     this.buildPending();
-    for (const v of this.views.values()) v.update(dt, this.time);
-    for (const v of this.leftViews) v.update(dt, this.time);
+    for (const v of this.views.values()) v.update(dt, this.time, sFront);
+    for (const v of this.leftViews) v.update(dt, this.time, sFront);
     this.updateSwitch(dt);
     // What the train has left goes only once it is behind it and out of the picture.
     this.recycler.update(sFront - this.train.length, this.camera, fog.far);
@@ -3348,11 +3360,21 @@ export class Game {
   private updateOncoming(dt: number, sFront: number, night: number, fogFar: number): void {
     // Where there is no overhead line, only steam trains come the other way.
     this.traffic.only = WORLDS[this.transition.world].steam ? STEAM_IDS : null;
+    // A lift bridge goes up for a ship only if no train coming the other way will reach it
+    // meanwhile, and no new one sets off while it is up (see scenic/coast.ts).
+    let liftBusy = false;
+    for (const v of this.views.values()) {
+      const lift = v.moment?.lift;
+      if (!lift) continue;
+      const at = v.piece.s0 + lift.s;
+      lift.allowed = this.traffic.trains.every((t) => tailS(t) < at - 25 || frontS(t) - at > 260);
+      liftBusy ||= lift.busy;
+    }
     const events = this.traffic.update(dt, {
       ourS: sFront,
       ourFront: this.train.front.position,
       ourLength: this.train.length,
-      line: () => oncomingLine(this.route, this.behind, this.session.state !== 'playing'),
+      line: () => (liftBusy ? null : oncomingLine(this.route, this.behind, this.session.state !== 'playing')),
       inSight: (t) => !outOfSight(this.oncomingBounds(t), this.camera, fogFar),
       hasTrack: (p) => this.shown.has(p),
     });

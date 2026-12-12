@@ -12,7 +12,7 @@
 import type { IndexRange, PieceFeatures } from './trackPlan';
 import type { WorldId } from './types';
 
-export type MomentId = 'valley' | 'loop';
+export type MomentId = 'valley' | 'loop' | 'cliff' | 'river' | 'canyon' | 'falls' | 'lift' | 'arch';
 
 export interface ScenicDef {
   id: MomentId;
@@ -96,6 +96,94 @@ export const SCENIC: Partial<Record<WorldId, ScenicDef>> = {
     filmAt: 16.5,
   },
 };
+
+/** Straight over the middle of a level piece of 16 steps (a valley crossed on a bridge). */
+const LEVEL16 = Array<number>(17).fill(0);
+const STRAIGHT16: (number | null)[] = [0, 0, R, R, 0, 0, 0, 0, 0, 0, 0, R, R, R, R, R, R];
+
+Object.assign(SCENIC, {
+  /*
+   * The sea: the line climbs gently onto a headland and runs along the top of
+   * a rock cliff over the water; a lighthouse stands out on the point, its
+   * beam turning into the dusk.
+   */
+  sea: {
+    id: 'cliff',
+    heights: [0, 0, 0, 0.8, 2.1, 3.6, 5, 6.1, 6.6, 6.6, 6.1, 5, 3.6, 2.1, 0.8, 0, 0],
+    turns: [0, 0, R, R, 0, 0, 0, 0, 0, 0, 0, 0, R, R, R, R, R],
+    features: {},
+    span: [3, 13],
+    branch: -1,
+    filmAt: 5.4,
+  },
+  /*
+   * The city at night: a suspension bridge with lit cables and red lights on
+   * its towers carries the line over a river deep in its walled valley,
+   * between skyscrapers on both banks.
+   */
+  city: {
+    id: 'river',
+    heights: LEVEL16,
+    turns: STRAIGHT16,
+    features: { viaduct: [3.4, 9.6] },
+    span: [2.8, 10.2],
+    branch: -1,
+    filmAt: 4.4,
+  },
+  /*
+   * The desert: a long steel trestle over a deep canyon of red rock bands;
+   * a sandstorm rolls past beside it.
+   */
+  desert: {
+    id: 'canyon',
+    heights: LEVEL16,
+    turns: STRAIGHT16,
+    features: { viaduct: [3.4, 9.6] },
+    span: [2.8, 10.2],
+    branch: 1,
+    filmAt: 5.4,
+  },
+  /*
+   * The jungle: a steel arch bridge over a ravine right in front of a giant
+   * waterfall, then under a rock overhang behind a curtain of falling water.
+   */
+  jungle: {
+    id: 'falls',
+    heights: LEVEL16,
+    turns: [0, 0, R, R, 0, 0, 0, 0, 0, 0, 0, 0, R, R, R, R, R],
+    features: { viaduct: [4.3, 7.7], tunnel: [8.5, 11] },
+    span: [3.6, 11.5],
+    branch: 1,
+    filmAt: 5.8,
+  },
+  /*
+   * The harbour: a vertical lift bridge over a canal from the basin to an
+   * inner dock. Its span stands up while a ship sails through, and comes down
+   * in good time before the train.
+   */
+  harbor: {
+    id: 'lift',
+    heights: LEVEL16,
+    turns: [0, 0, R, R, 0, 0, 0, 0, 0, 0, 0, 0, R, R, R, R, R],
+    features: { viaduct: [9.55, 10.65] },
+    span: [1.5, 11.5],
+    branch: -1,
+    filmAt: 2.45,
+  },
+  /*
+   * The rain: the line runs under a great rainbow standing over it, the
+   * rails shine wet, and puddles beside them mirror the rainbow.
+   */
+  rainbow: {
+    id: 'arch',
+    heights: LEVEL16,
+    turns: [0, 0, R, R, R, 0, 0, 0, 0, 0, 0, R, R, R, R, R, R],
+    features: {},
+    span: [4, 12],
+    branch: 1,
+    filmAt: 5,
+  },
+} satisfies Partial<Record<WorldId, ScenicDef>>);
 
 /** The moment of a world, if it has one. */
 export const scenicOf = (world: WorldId): ScenicDef | undefined => SCENIC[world];

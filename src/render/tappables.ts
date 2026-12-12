@@ -73,7 +73,10 @@ export type TapKind =
   /** The big moments of the worlds (core/scenic.ts): what they are built round. */
   | 'viaduct'
   | 'falls'
-  | 'mountain';
+  | 'mountain'
+  | 'skyscraper'
+  | 'puddle'
+  | 'liftBridge';
 
 export type Motion = 'jump' | 'spin' | 'wiggle' | 'pulse' | 'none';
 

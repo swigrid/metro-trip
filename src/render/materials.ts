@@ -20,6 +20,8 @@ export const MAT = {
   /** Self-lit parts: lamps, lit windows, signal lights. */
   glow: new MeshBasicMaterial({ vertexColors: true }),
   rail: new MeshPhongMaterial({ color: 0xc9d0d8, specular: 0x9aa3ad, shininess: 70, flatShading: true }),
+  /** Rails shining wet in the rain (the rain's big moment). */
+  railWet: new MeshPhongMaterial({ color: 0xe4ebf2, specular: 0xffffff, shininess: 180, flatShading: true }),
   railOn: new MeshBasicMaterial({ color: 0xffd23f }),
   railOff: new MeshLambertMaterial({
     color: 0x6f7680,

@@ -192,7 +192,11 @@ describe('the big moments stand where they make sense', () => {
           0,
           (s) => {
             for (const v of s.views) if (v.moment && v.piece.spec.world === world) built++;
-            found.push(...audit(s).filter((f) => STRICT.includes(f.rule)));
+            // What the moment's piece put there, or what stands on it.
+            const moments = new Set(s.views.filter((v) => v.moment).map((v) => v.piece.spec.id));
+            const involved = (f: Finding) =>
+              moments.has(f.piece) || [...moments].some((id) => f.detail?.includes(`#${id}`));
+            found.push(...audit(s).filter((f) => STRICT.includes(f.rule) && involved(f)));
           },
           true,
         );

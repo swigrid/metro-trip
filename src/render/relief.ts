@@ -26,8 +26,10 @@ interface ReliefStyle {
   far: number;
   radius: [number, number];
   height: [number, number];
-  /** Shape: smooth domes, sharp ridged peaks... */
-  shape: 'dome' | 'peak';
+  /** Shape: smooth domes, sharp ridged peaks, flat-topped mesas, stepped terraces (one picked per hill). */
+  shape: 'dome' | 'peak' | 'mesa' | 'terrace' | readonly ('dome' | 'mesa')[];
+  /** Only on the side away from the water or the avenue (the sea, the harbour, the city). */
+  inland?: boolean;
   /** Share of them on the left, beyond the second track, where the land may rise steeply near the line. */
   left: number;
   paint: LandPaint;
@@ -84,6 +86,120 @@ export const RELIEF: Partial<Record<WorldId, ReliefStyle>> = {
   },
 };
 
+const SAND = 0xe2bf7c;
+const SAND_DARK = 0xd1a964;
+const MESA = [0xb5532e, 0xc4683a, 0xd47f45, 0xa94a2a];
+const JUNGLE = 0x3d7a34;
+const JUNGLE_DARK = 0x2f6329;
+
+Object.assign(RELIEF, {
+  sea: {
+    count: 5,
+    near: 48,
+    far: 150,
+    radius: [34, 56],
+    height: [10, 26],
+    shape: 'dome',
+    inland: true,
+    left: 0.5,
+    paint: (y: number, steep: number, x: number, z: number) => {
+      const n = hash2(Math.floor(x / 5), Math.floor(z / 5), 25);
+      if (steep > 0.65) return mixHex(0x9c8a70, 0x85765f, n);
+      return mixHex(0xb7b06a, 0x98a35a, 0.3 + n * 0.5 + (y > 14 ? 0.2 : 0));
+    },
+    trees: (b: GeoBuilder, rng: Rng, x: number, z: number, y: number, h: number) => {
+      if (y > h * 0.7 || !rng.chance(0.35)) return;
+      P.placed(b, { x, z, y: y - 0.3, s: rng.range(0.9, 1.2) }, (bb) => P.palm(bb, rng));
+    },
+  },
+  city: {
+    count: 5,
+    near: 52,
+    far: 150,
+    radius: [36, 60],
+    height: [12, 26],
+    shape: 'terrace',
+    inland: true,
+    left: 0.5,
+    paint: (_y: number, steep: number, x: number, z: number) => {
+      const n = hash2(Math.floor(x / 4), Math.floor(z / 4), 27);
+      if (steep > 0.5) return mixHex(0x5a5650, 0x4b4843, n);
+      return mixHex(0x2f4a33, 0x3a5a3c, n);
+    },
+    trees: (b: GeoBuilder, rng: Rng, x: number, z: number, y: number) => {
+      if (!rng.chance(0.45)) return;
+      P.placed(b, { x, z, y: y - 0.2, s: rng.range(0.7, 1) }, (bb) => P.broadTree(bb, rng, 0x2c5a3a));
+    },
+  },
+  desert: {
+    count: 6,
+    near: 46,
+    far: 160,
+    radius: [26, 52],
+    height: [14, 32],
+    shape: ['mesa', 'mesa', 'dome'],
+    left: 0.55,
+    paint: (y: number, steep: number, x: number, z: number) => {
+      if (steep < 0.35) return mixHex(SAND, SAND_DARK, hash2(Math.floor(x / 6), Math.floor(z / 6), 29));
+      const band = Math.floor((y + hash2(Math.floor(x / 9), Math.floor(z / 9), 6) * 1.4) / 2.8);
+      return MESA[((band % MESA.length) + MESA.length) % MESA.length]!;
+    },
+  },
+  jungle: {
+    count: 7,
+    near: 40,
+    far: 130,
+    radius: [28, 50],
+    height: [14, 32],
+    shape: 'dome',
+    left: 0.6,
+    paint: (_y: number, steep: number, x: number, z: number) => {
+      const n = hash2(Math.floor(x / 4), Math.floor(z / 4), 31);
+      if (steep > 0.72) return mixHex(0x5d665a, 0x4b5449, n);
+      return mixHex(JUNGLE, JUNGLE_DARK, n);
+    },
+    trees: (b: GeoBuilder, rng: Rng, x: number, z: number, y: number) => {
+      P.placed(b, { x, z, y: y - 0.4, s: rng.range(0.9, 1.4) }, (bb) => P.jungleTree(bb, rng));
+    },
+  },
+  harbor: {
+    count: 4,
+    near: 70,
+    far: 170,
+    radius: [36, 60],
+    height: [12, 30],
+    shape: 'dome',
+    inland: true,
+    left: 0.5,
+    paint: (y: number, steep: number, x: number, z: number) => {
+      const n = hash2(Math.floor(x / 5), Math.floor(z / 5), 33);
+      if (steep > 0.6) return mixHex(0x7f8288, 0x6c6f75, n);
+      return mixHex(0x6f9a55, 0x5d8a48, n + (y > 16 ? 0.3 : 0));
+    },
+    trees: (b: GeoBuilder, rng: Rng, x: number, z: number, y: number, h: number) => {
+      if (y > h * 0.8 || !rng.chance(0.5)) return;
+      P.placed(b, { x, z, y: y - 0.3, s: rng.range(0.8, 1.2) }, (bb) => P.firTree(bb, rng, 0x2f6b4a, false));
+    },
+  },
+  rainbow: {
+    count: 9,
+    near: 34,
+    far: 130,
+    radius: [28, 48],
+    height: [6, 15],
+    shape: 'dome',
+    left: 0.5,
+    paint: (y: number, _steep: number, x: number, z: number) => {
+      const n = hash2(Math.floor(x / 5), Math.floor(z / 5), 35);
+      return mixHex(0x6ea653, 0x5a944a, 0.2 + n * 0.6 - (y > 9 ? 0.15 : 0));
+    },
+    trees: (b: GeoBuilder, rng: Rng, x: number, z: number, y: number, h: number) => {
+      if (y > h * 0.7 || !rng.chance(0.4)) return;
+      P.placed(b, { x, z, y: y - 0.3, s: rng.range(0.8, 1.2) }, (bb) => P.broadTree(bb, rng, 0x4a8a3a));
+    },
+  },
+} satisfies Partial<Record<WorldId, ReliefStyle>>);
+
 /**
  * How high the land may rise beside a track, `d` metres from it: level next
  * to it, then gently on its right (where the side view and the crossing's
@@ -126,7 +242,8 @@ export function* buildRelief(ctx: ReliefCtx, out: HillRecord[] = []): Generator<
   const tracks = ctx.tracks();
   for (let i = 0; i < style.count; i++) {
     const s = rng.range(L * 0.12, L * 0.88);
-    const side = rng.chance(style.left) ? -1 : 1;
+    const side = style.inland ? (-piece.spec.side as 1 | -1) : rng.chance(style.left) ? -1 : 1;
+    const kind = typeof style.shape === 'string' ? style.shape : rng.pick(style.shape);
     const d = rng.range(style.near, style.far);
     const p = piece.path.pointAt(s);
     const h = piece.path.headingAt(s);
@@ -154,12 +271,19 @@ export function* buildRelief(ctx: ReliefCtx, out: HillRecord[] = []): Generator<
       const ang = Math.atan2(dz, dx);
       const lobe = 1 + 0.16 * Math.sin(ang * ridges + phase);
       const rough =
-        (hash2(Math.round(hx / 4), Math.round(hz / 4), ctx.owner) - 0.5) * (style.shape === 'peak' ? 3 : 1);
+        (hash2(Math.round(hx / 4), Math.round(hz / 4), ctx.owner) - 0.5) * (kind === 'peak' ? 3 : 1);
+      const dome = 0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, r * lobe * 0.95));
       const shape =
-        style.shape === 'peak'
+        kind === 'peak'
           ? Math.pow(1 - r, 1.5) * lobe
-          : 0.5 + 0.5 * Math.cos(Math.PI * Math.min(1, r * lobe * 0.95));
-      let y = top * shape + rough * (1 - r);
+          : kind === 'mesa'
+            ? r * lobe < 0.55
+              ? 1
+              : Math.max(0, 1 - (r * lobe - 0.55) / 0.22)
+            : kind === 'terrace'
+              ? Math.round(dome * 5) / 5
+              : dome;
+      let y = top * (kind === 'dome' && typeof style.shape !== 'string' ? 0.3 : 1) * shape + rough * (1 - r);
       // On this world's land only: nearer this piece's track than any other world's...
       const own = piece.path.distanceXZ(hx, hz, 8);
       if (ctx.branchGap(hx, hz) < own + 4) return 0;

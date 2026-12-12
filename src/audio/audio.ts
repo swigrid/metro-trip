@@ -982,6 +982,25 @@ export class AudioEngine {
     this.burst(1.4, 0.05, 3600, 'highpass', 0.9);
   }
 
+  /** A sandstorm rolls past: wind rising and falling, sand hissing. */
+  sandstorm(): void {
+    this.burst(4.5, 0.16, 420, 'bandpass', 0, 0.5);
+    this.burst(3.8, 0.07, 2400, 'highpass', 0.6);
+    this.burst(2.5, 0.09, 900, 'bandpass', 1.4, 0.8);
+  }
+
+  /** A lighthouse's foghorn: one deep, long note far over the water. */
+  foghorn(): void {
+    this.tone(98, 0, 2.2, 'sawtooth', 0.05);
+    this.tone(147, 0, 2.2, 'triangle', 0.04);
+  }
+
+  /** A lift bridge's warning bell as its span comes down, and its motors humming. */
+  liftBell(): void {
+    for (let i = 0; i < 6; i++) this.bell(1175, i * 0.5, 0.35, 0.05);
+    this.tone(55, 0, 3.2, 'sawtooth', 0.025);
+  }
+
   /** Soft lullaby when the metro goes to sleep in the depot. */
   lullaby(): void {
     const notes = [784, 659, 587, 523, 587, 523, 440, 392];

@@ -17,61 +17,102 @@ import type { Piece } from '../../core/path';
 import { HORIZON } from '../../core/roads';
 import type { SiteMap } from '../../core/site';
 import { WORLDS } from '../../core/worlds';
+import { SCENIC, type MomentId } from '../../core/scenic';
 import type { FilmScript } from '../film';
 import { MAT, paintWater } from '../materials';
 import * as P from '../props';
 import { hash2, mixHex, Valley } from '../terrain';
-import { archViaduct, at, fallSheet, MID, WATERFALL_MAT, type MomentCtx, type MomentView } from './common';
+import {
+  archViaduct,
+  at,
+  fallSheet,
+  MID,
+  SPRAY_MAT,
+  WATERFALL_MAT,
+  type MomentCtx,
+  type MomentView,
+} from './common';
+
+/** How a valley crossed by the line is shaped (the meadows' valley, the canyon, the ravine, the river's). */
+export interface ValleyShape {
+  depth: number;
+  /** Its head lies this far out on the side of the junction's branch, with a rim and a floor this wide round it. */
+  headAt: number;
+  headRim: number;
+  headFloor: number;
+  /** Its arm out the other way to the horizon: rim and floor half widths. */
+  armRim: number;
+  armFloor: number;
+  /** How steep its walls are (see ValleySpec.steep). */
+  steep: number;
+}
+
+export const VALLEY_SHAPES: Partial<Record<MomentId, ValleyShape>> = {
+  valley: { depth: 22, headAt: 16, headRim: 30, headFloor: 13, armRim: 30, armFloor: 9, steep: 1.7 },
+  canyon: { depth: 32, headAt: 14, headRim: 24, headFloor: 8, armRim: 28, armFloor: 7, steep: 3.2 },
+  falls: { depth: 26, headAt: 12, headRim: 26, headFloor: 13, armRim: 24, armFloor: 7, steep: 2.4 },
+  river: { depth: 14, headAt: 18, headRim: 34, headFloor: 26, armRim: 46, armFloor: 34, steep: 3 },
+};
 
 const DEPTH = 22;
-/** The head of the valley lies this far to the right of our track, and the rim round it is this wide. */
-const HEAD_AT = 16;
-const HEAD_RIM = 30;
-const HEAD_FLOOR = 13;
-const ARM_RIM = 30;
-const ARM_FLOOR = 9;
 const STEP = 8;
-/** The film's low camera stands on the valley floor this far down the valley (to the left), at first and at last. */
+/** The film's low camera stands on the valley floor this far down the valley (away from its head), at first and at last. */
 const FILM_LOW = [-88, -80] as const;
 
-interface ValleyPlan {
+export interface ValleyPlan {
   valley: Valley;
-  /** Middle of the crossing, the line's heading there and the right of it. */
+  shape: ValleyShape;
+  /** Middle of the crossing, the line's heading there and the unit vector from the line towards the head. */
   centre: Vector3;
   heading: number;
   right: [number, number];
-  /** Where the waterfall comes over the cliff and where it lands. */
+  /** The head's side of the line: 1 to the right, -1 to the left. */
+  hs: 1 | -1;
+  /** Where water comes over the head's cliff and where it lands. */
   lip: Vector3;
   foot: Vector3;
 }
 
 const PLANS = new WeakMap<Piece, ValleyPlan>();
 
-/** The crossing: the middle of the viaduct, the heading there and the rim's half width at the line. */
+/** The planned valley of a piece (once laid). */
+export const valleyPlan = (piece: Piece): ValleyPlan | undefined => PLANS.get(piece);
+
+/** The side of the line the junction this piece starts at turns off to: the head of its valley lies there. */
+function headSide(piece: Piece): 1 | -1 {
+  const w = WORLDS[piece.spec.world];
+  if (w.water || w.avenue) return -piece.spec.side as 1 | -1;
+  return SCENIC[piece.spec.world]?.branch ?? 1;
+}
+
+/** The crossing: the middle of the bridge, the heading there and the rim's half width at the line. */
 function crossing(piece: Piece) {
   const r = piece.viaduct!;
   const sMid = (r.s0 + r.s1) / 2;
   const centre = piece.path.pointAt(sMid);
   const heading = piece.path.headingAt(sMid);
-  const right: [number, number] = [-Math.sin(heading), Math.cos(heading)];
+  const hs = headSide(piece);
+  const right: [number, number] = [-Math.sin(heading) * hs, Math.cos(heading) * hs];
   // The abutments stand a few metres back from the rim on solid ground.
   const rim = (r.s1 - r.s0) / 2 - 3;
-  return { sMid, centre, heading, right, rim };
+  return { sMid, centre, heading, right, rim, hs };
 }
 
 /** The ground the valley's head and its crossing take (a junction's other branch keeps off it). */
 export function valleyCore(piece: Piece): [number, number, number][] {
+  const shape = VALLEY_SHAPES[piece.scenic!.id]!;
   const { centre, right, rim } = crossing(piece);
   const out: [number, number, number][] = [];
-  for (let k = HEAD_AT; k >= -24; k -= 10) out.push([centre.x + right[0] * k, centre.z + right[1] * k, rim]);
-  out.push([centre.x + right[0] * HEAD_AT, centre.z + right[1] * HEAD_AT, HEAD_RIM + 2]);
+  for (let k = shape.headAt; k >= -24; k -= 10)
+    out.push([centre.x + right[0] * k, centre.z + right[1] * k, rim]);
+  out.push([centre.x + right[0] * shape.headAt, centre.z + right[1] * shape.headAt, shape.headRim + 2]);
   return out;
 }
 
 /**
  * Plan the valley when the piece is laid: the head and the crossing as they
- * are, the arm to the left out beyond the horizon, bending away from the way
- * ahead like a road, until something is in its way (`free`).
+ * are, the arm the other way out beyond the horizon, bending away from the
+ * way ahead like a road, until something is in its way (`free`).
  */
 export function layValley(
   piece: Piece,
@@ -79,7 +120,8 @@ export function layValley(
   owner: number,
   free: (x: number, z: number, r: number) => boolean,
 ): void {
-  const { centre, heading, right, rim } = crossing(piece);
+  const shape = VALLEY_SHAPES[piece.scenic!.id]!;
+  const { centre, heading, right, rim, hs } = crossing(piece);
   const line: [number, number][] = [];
   const rims: number[] = [];
   const floors: number[] = [];
@@ -88,12 +130,24 @@ export function layValley(
     rims.push(r);
     floors.push(f);
   };
-  push(centre.x + right[0] * HEAD_AT, centre.z + right[1] * HEAD_AT, HEAD_RIM, HEAD_FLOOR);
-  push(centre.x + right[0] * 8, centre.z + right[1] * 8, rim, ARM_FLOOR + 2);
+  // The floor narrows under the line for a viaduct's spans (a wide river keeps its width).
+  const under = Math.min(shape.armFloor + 2, rim - 6);
+  push(
+    centre.x + right[0] * shape.headAt,
+    centre.z + right[1] * shape.headAt,
+    shape.headRim,
+    shape.headFloor,
+  );
+  push(
+    centre.x + right[0] * 8,
+    centre.z + right[1] * 8,
+    rim,
+    Math.max(under, Math.min(shape.headFloor, shape.armFloor)),
+  );
   // Both tracks and the masts beyond the second one: the full width there.
   for (let k = 0; k >= -16; k -= STEP)
-    push(centre.x + right[0] * k, centre.z + right[1] * k, rim, ARM_FLOOR + 1);
-  // The arm to the left: straight out, then bending round to straight across.
+    push(centre.x + right[0] * k, centre.z + right[1] * k, rim, Math.max(under - 1, shape.armFloor));
+  // The arm out the other way: straight out, then bending round to straight across.
   let a = Math.atan2(-right[1], -right[0]);
   const across = Math.sin(a) >= 0 ? Math.PI / 2 : -Math.PI / 2;
   let x = centre.x - right[0] * 16;
@@ -104,35 +158,35 @@ export function layValley(
       a += Math.sign(across - a) * Math.min(Math.abs(across - a), STEP / 140);
     x += Math.cos(a) * STEP;
     z += Math.sin(a) * STEP;
-    const r = along < 60 ? rim + (ARM_RIM - rim) * ((along - 16) / 44) : ARM_RIM;
+    const r = along < 60 ? rim + (shape.armRim - rim) * ((along - 16) / 44) : shape.armRim;
     if (!free(x, z, r)) {
       open = false;
       break;
     }
-    push(x, z, r, ARM_FLOOR);
+    push(x, z, r, shape.armFloor);
   }
   const valley = new Valley({
     line,
     rim: rims,
     floor: floors,
-    depth: DEPTH,
+    depth: shape.depth,
     closed: [true, !open],
-    steep: 1.7,
+    steep: shape.steep,
     seed: piece.spec.seed & 0xffff,
   });
   for (const [dx, dz, dr] of valley.discs()) site.add(owner, 'valley', dx, dz, dr);
-  const h = HEAD_AT;
+  const h = shape.headAt;
   const lip = new Vector3(
-    centre.x + right[0] * (h + HEAD_RIM - 0.5),
+    centre.x + right[0] * (h + shape.headRim - 0.5),
     2.6,
-    centre.z + right[1] * (h + HEAD_RIM - 0.5),
+    centre.z + right[1] * (h + shape.headRim - 0.5),
   );
   const foot = new Vector3(
-    centre.x + right[0] * (h + HEAD_FLOOR - 1),
-    -DEPTH + 0.2,
-    centre.z + right[1] * (h + HEAD_FLOOR - 1),
+    centre.x + right[0] * (h + shape.headFloor - 1),
+    -shape.depth + 0.2,
+    centre.z + right[1] * (h + shape.headFloor - 1),
   );
-  PLANS.set(piece, { valley, centre, heading, right, lip, foot });
+  PLANS.set(piece, { valley, shape, centre, heading, right, hs, lip, foot });
 }
 
 /** The ground level under the meadows' viaduct (for things on this piece that stand there). */
@@ -158,7 +212,9 @@ export function* buildValley(ctx: MomentCtx): Generator<void, MomentView | null,
   const { piece, b, rng } = ctx;
   const plan = PLANS.get(piece);
   if (!plan || !piece.viaduct) return null;
-  const { valley, right, lip, foot } = plan;
+  const { valley, right, lip, foot, hs, shape } = plan;
+  const HEAD_FLOOR = shape.headFloor;
+  const ARM_FLOOR = shape.armFloor;
   const holes = [valley.build(b, paint, 10)];
   yield;
   // The river from the pool at the foot of the waterfall along the floor (into a lake if the valley ends).
@@ -218,7 +274,12 @@ export function* buildValley(ctx: MomentCtx): Generator<void, MomentView | null,
     if (Math.abs(q.u) < 6.5 || Math.abs(q.u) > q.rim - 2) continue;
     if (!ctx.offOtherTracks(x, z, 6) || nearOwnTracks(piece, x, z, 8)) continue;
     // Not in front of the film's camera down on the floor.
-    const cam = at(piece, (piece.viaduct.s0 + piece.viaduct.s1) / 2, (FILM_LOW[0] + FILM_LOW[1]) / 2, 0);
+    const cam = at(
+      piece,
+      (piece.viaduct.s0 + piece.viaduct.s1) / 2,
+      (hs * (FILM_LOW[0] + FILM_LOW[1])) / 2,
+      0,
+    );
     if (Math.hypot(cam.x - x, cam.z - z) < 22) continue;
     const y = valley.heightAt(x, z);
     // Not on the steep rock.
@@ -249,15 +310,11 @@ export function* buildValley(ctx: MomentCtx): Generator<void, MomentView | null,
   fallGeo.setAttribute('color', new Float32BufferAttribute(sheet.col, 3));
   fallGeo.computeBoundingSphere();
   const fall = new Mesh(fallGeo, WATERFALL_MAT);
+  fall.userData.moment = true;
   ctx.group.add(fall);
-  const sprayMat = new MeshBasicMaterial({
-    color: 0xffffff,
-    transparent: true,
-    opacity: 0.55,
-    depthWrite: false,
-  });
+  const sprayMat = SPRAY_MAT;
   const sprayGeo = new SphereGeometry(1, 7, 5);
-  ctx.materials.push(sprayMat, sprayGeo);
+  ctx.materials.push(sprayGeo);
   const spray: Mesh[] = [];
   for (let i = 0; i < 7; i++) {
     const m = new Mesh(sprayGeo, sprayMat);
@@ -283,6 +340,7 @@ export function* buildValley(ctx: MomentCtx): Generator<void, MomentView | null,
   const marker = new Mesh(new SphereGeometry(9, 6, 4), new MeshBasicMaterial({ visible: false }));
   ctx.materials.push(marker.geometry, marker.material as MeshBasicMaterial);
   marker.position.copy(mid);
+  marker.userData.moment = true;
   ctx.group.add(marker);
   ctx.owned.push(ctx.taps.add(marker, 'viaduct', { radius: 14, motion: 'none', duration: 1 }));
   const sMid = (span.s0 + span.s1) / 2;
@@ -297,8 +355,8 @@ export function* buildValley(ctx: MomentCtx): Generator<void, MomentView | null,
         eyeIn: 'piece',
         lookIn: 'mid',
         eye: [
-          [sMid - 2, FILM_LOW[0], -DEPTH + 2.4],
-          [sMid + 2, FILM_LOW[1], -DEPTH + 3.2],
+          [sMid - 2, hs * FILM_LOW[0], -DEPTH + 2.4],
+          [sMid + 2, hs * FILM_LOW[1], -DEPTH + 3.2],
         ],
         look: [
           [0, 0, -7],
@@ -314,12 +372,12 @@ export function* buildValley(ctx: MomentCtx): Generator<void, MomentView | null,
         eyeIn: 'piece',
         lookIn: 'piece',
         eye: [
-          [sMid + 30, -78, 16],
-          [sMid + 22, -70, 22],
+          [sMid + 30, hs * -78, 16],
+          [sMid + 22, hs * -70, 22],
         ],
         look: [
-          [sMid - 2, 10, -10],
-          [sMid + 4, 14, -9],
+          [sMid - 2, hs * 10, -10],
+          [sMid + 4, hs * 14, -9],
         ],
         fov: 50,
         cue: 'roar',
@@ -414,4 +472,26 @@ export class GeoWater {
     g.computeBoundingSphere();
     return new Mesh(g, MAT.water);
   }
+}
+
+/**
+ * The water down in a valley: a river along its floor (`half` wide) from its
+ * head to its far end, a pool at the head and a lake where the valley ends
+ * short of the horizon; or none at all (a dry canyon).
+ */
+export function valleyWater(ctx: MomentCtx, plan: ValleyPlan, half: number, pool: number): Mesh | null {
+  const { valley, right, foot, shape } = plan;
+  if (half <= 0) return null;
+  const line = valley.spec.line;
+  const water = new GeoWater();
+  const y = -shape.depth + 0.1;
+  water.ribbon([[foot.x - right[0] * 3, foot.z - right[1] * 3], ...line.slice(1)], half, y);
+  if (pool > 0) water.disc(foot.x, foot.z, pool, y + 0.01, 20);
+  if (valley.spec.closed[1]) {
+    const e = line[line.length - 1]!;
+    water.disc(e[0], e[1], Math.max(half + 2, shape.armFloor + 2), y + 0.01, 20);
+  }
+  const mesh = water.mesh(WORLDS[ctx.piece.spec.world].env.water);
+  ctx.group.add(mesh);
+  return mesh;
 }

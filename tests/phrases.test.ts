@@ -72,6 +72,9 @@ const TAP_KINDS = [
   'viaduct',
   'falls',
   'mountain',
+  'skyscraper',
+  'puddle',
+  'liftBridge',
 ] as const satisfies readonly TapKind[];
 // Fails to compile when a new TapKind is not listed above (a present says what was in it, see TOY).
 type Missing = Exclude<TapKind, 'train' | 'oncoming' | 'present' | (typeof TAP_KINDS)[number]>;

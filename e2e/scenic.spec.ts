@@ -187,3 +187,35 @@ test('the parent switch takes the big moments out', async ({ page }) => {
   expect(s.scenic.ahead).toHaveLength(0);
   expect(s.scenic.films).toBe(0);
 });
+
+/** Every other world's big moment: its film runs through and gives the camera back, nothing stops. */
+const MOMENTS: [string, string, number][] = [
+  ['sea', 'cliff', 3],
+  ['city', 'river', 3],
+  ['desert', 'canyon', 3],
+  ['jungle', 'falls', 3],
+  ['harbor', 'lift', 3],
+  ['rainbow', 'arch', 3],
+];
+for (const [world, id, seed] of MOMENTS)
+  test(`${world}: the film of its big moment runs through while the train rides on`, async ({
+    page,
+  }, info) => {
+    test.skip(info.project.name !== 'ipad-webkit', 'one screen is enough for each world');
+    test.setTimeout(150_000);
+    const errors: string[] = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await page.goto(`./?e2e&scenic&mode=trip&nosw&seed=${seed}&world=${world}`);
+    await ready(page);
+    expect(await upToMoment(page)).toBe(id);
+    const view = (await state(page)).view;
+    await expect
+      .poll(async () => (await state(page)).scenic.film, { timeout: 30_000, intervals: [100] })
+      .toBe(id);
+    const slowest = await watchFilm(page);
+    expect(slowest).toBeGreaterThan(3);
+    const s = await state(page);
+    expect(s.scenic.films).toBe(1);
+    expect(s.view).toBe(view);
+    expect(errors).toEqual([]);
+  });

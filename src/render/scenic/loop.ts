@@ -12,7 +12,6 @@ import {
   Matrix4,
   Mesh,
   MeshBasicMaterial,
-  MeshLambertMaterial,
   SphereGeometry,
   Vector3,
 } from 'three';
@@ -24,7 +23,7 @@ import * as P from '../props';
 import { rectProfile, sweep, type ProfilePoint } from '../sweep';
 import { buildHill, hash2, mixHex } from '../terrain';
 import { TUNNEL_CEILING } from '../structures';
-import { archViaduct, at, TRACK_KEEP, type MomentCtx, type MomentView } from './common';
+import { archViaduct, at, keepCamera, SNOW_MAT, TRACK_KEEP, type MomentCtx, type MomentView } from './common';
 
 interface LoopPlan {
   /** Middle of the loop and the radius of the peak's foot inside it. */
@@ -159,10 +158,9 @@ export function* buildLoop(ctx: MomentCtx): Generator<void, MomentView | null, v
   // The avalanche gallery.
   const gal = piece.tunnel;
   // Soft white puffs of snow (lit a little from within, so they never look like rocks).
-  const snowMat = new MeshLambertMaterial({ color: 0xffffff, emissive: 0xaab6c4 });
   const snowGeo = new IcosahedronGeometry(0.6, 1);
-  ctx.materials.push(snowMat, snowGeo);
-  const chunks = new InstancedMesh(snowGeo, snowMat, 70);
+  ctx.materials.push(snowGeo);
+  const chunks = new InstancedMesh(snowGeo, SNOW_MAT, 70);
   chunks.visible = false;
   chunks.frustumCulled = false;
   ctx.group.add(chunks);
@@ -254,12 +252,15 @@ export function* buildLoop(ctx: MomentCtx): Generator<void, MomentView | null, v
   // Tap the peak: its word.
   const marker = new Mesh(new SphereGeometry(foot * 0.6, 8, 6), new MeshBasicMaterial({ visible: false }));
   marker.position.set(centre.x, PEAK * 0.35, centre.z);
+  marker.userData.moment = true;
   ctx.materials.push(marker.geometry, marker.material as MeshBasicMaterial);
   ctx.group.add(marker);
   ctx.owned.push(ctx.taps.add(marker, 'mountain', { radius: foot * 0.6, motion: 'none', duration: 1 }));
 
   const h = (s: number) => path.heightAt(s);
   const g0 = gal ? gal.s0 : above + 40;
+  keepCamera(ctx, below - 30, 17, 6);
+  keepCamera(ctx, g0 + 14, 20, 6);
   const film: FilmScript = {
     kind: 'scenic',
     end: 7.6,

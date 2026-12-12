@@ -181,7 +181,9 @@ rodič v rodičovskom menu.
 - **Členitá krajina:** krajina nie je rovina. Pri každom úseku trate sa na zemi jeho sveta dvíhajú kopce, hrebene
   a štíty, v každom svete inak: na lúkach mierne zvlnené zelené kopce so stromami, v horách vysoké zasnežené štíty s
   jedľami na úbočí. Trať ide dolinou: hneď pri koľajach je zem rovná, ďalej mierne stúpa vpravo (kde stojí bočná
-  kamera a kamera pri priecestí, aby ostali nad zemou) a strmšie vľavo za druhou koľajou. Kopce klesnú na rovinu okolo
+  kamera a kamera pri priecestí, aby ostali nad zemou) a strmšie vľavo za druhou koľajou. Pri mori kopce za plážou,
+  v meste terasy na strane bez bulváru, v púšti stolové hory a duny, v džungli strmé zarastené kopce, v prístave
+  kopce za prístavom a v daždi zvlnená zelená krajina. Kopce klesnú na rovinu okolo
   ciest, riek, stožiarov a všetkého, čo tam už stojí, a na hranici sveta, takže zem dvoch svetov sa vždy stretne v
   jednej výške a nijaká cesta nevedie do kopca. Ďaleké kopce majú hrubšiu sieť ako blízke. Doliny a údolia pod
   úrovňou zeme (údolie pod viaduktom) vyrežú do roviny otvor (stencil), takže sa do nich dá pozrieť aj zhora.
@@ -203,6 +205,30 @@ rodič v rodičovskom menu.
     trati, kamera hľadí hore na most, cez ktorý vlak prechádza; potom z doliny pri galérii, ako vlak vchádza dnu a zo
     svahu sa cez strechu galérie zosype sneh (neškodne pred oknami). Slovo „Round and round!“, ťuknutie na štít
     „A mountain“. V slučke pískajú kolesá, na moste duní, v galérii a tuneloch sa ozýva ozvena.
+  - **More – útes nad zátokou s majákom:** trať mierne vystúpi na výbežok (6,6 m) a ide po hrane skalného útesu, pod
+    ním more bez pláže a skalné ihly; na skale vysunutej do mora stojí maják, jeho lúč krúži do súmraku. Záber: z
+    mora nízko nad vodou útes, maják a vlak na ňom; potom od lampy majáka, lúč preletí a vlak ide po útese pod ním,
+    zatrúbi lodný roh majáka. Slovo „Lighthouse!“, ťuknutie na maják „A lighthouse“.
+  - **Mesto v noci – visutý most nad riekou:** rieka tečie hlboko medzi kamennými nábrežiami, cez ňu vedie visutý
+    most so svetielkami na lanách, červenými svetlami na pylónoch a lampami, ktorých odraz sa trbliece na vode. Na
+    brehu (na strane bez bulváru) stoja mrakodrapy, v závere údolia vyviera rieka s fontánou. Bulvár pred údolím
+    odbočí do bočnej ulice a za ním sa vráti. Záber: z nábrežia pri vode vlak vysoko na moste, potom zhora od
+    mrakodrapu celý most. Slovo „Bridge!“, ťuknutie na mrakodrap „A skyscraper“.
+  - **Púšť – oceľový viadukt nad kaňonom:** hlboký kaňon (32 m) s červenými pásmi skál, na dne kaktusy a balvany, cez
+    neho dlhý oceľový viadukt na priehradových pilieroch. Záber: z dna kaňonu hore na vlak na viadukte, potom z
+    okraja kaňonu, ako za viaduktom prejde piesočná búrka (vietor a piesok, vlaku sa nedotkne). Slovo „A canyon“.
+  - **Džungľa – most pred obrovským vodopádom:** roklina, v ktorej závere padá široký vodopád z útesu porasteného
+    džungľou; tesne pred ním ju preklenie oceľový oblúkový most. Za ním ide trať pod skalným previsom a z jeho hrany
+    padá vodná clona, za ktorou vlak prejde. Záber: od jazierka pod vodopádom, potom spoza vodnej clony. Slovo
+    „Waterfall!“.
+  - **Prístav – zdvíhací most:** cez kanál z prístavnej nádrže do vnútorného doku vedie zdvíhací most s dvoma vežami.
+    Kým je vlak ďaleko, rozpätie je hore a z doku pomaly vyplával loď popod neho do nádrže; potom sa rozpätie spustí
+    (zvonček, svetlá prejdú z červenej na zelenú) vždy najneskôr 70 m pred vlakom, a s ním aj jeho koľaje a trolej.
+    Záber: z nábrežia loď pod zdvihnutým mostom, potom spoza mosta, ako sa spúšťa a vlak sa blíži. Slovo „A ship“,
+    ťuknutie na most „Bridge!“.
+  - **Dážď – vlak popod dúhu:** nad traťou stojí veľká dúha, koľaje sa lesknú mokré a v mlákach pri trati sa zrkadlí
+    dúha a krúžia kruhy od kvapiek. Záber: nízko od mláky za dúhou vlak prichádza popod ňu, potom zhora za vlakom,
+    ako ňou prejde. Slovo „A rainbow“, ťuknutie na mláku „A puddle“.
 - **Vianočná krajina** (Severný pól, vlastný dizajn v nálade zasneženého Štedrého večera): je v hre celý rok
   a vypína sa v rodičovskom menu. Vedie do nej len výhybka zo zasnežených hôr, a to často (najneskôr každá druhá
   výhybka v horách), aby dieťa, ktoré je v snehu najradšej, ťahala ďalej. Neodomyká sa staničkami, je otvorená,

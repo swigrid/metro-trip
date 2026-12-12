@@ -50,7 +50,8 @@ export interface Shot {
  * music swells... (the Christmas express); the word of a big moment, its
  * waterfall roaring, snow sliding off a gallery's roof... (the worlds).
  */
-export type FilmCue = 'bell' | 'hiss' | 'cab' | 'coaches' | 'high' | 'word' | 'roar' | 'avalanche';
+export type FilmCue =
+  'bell' | 'hiss' | 'cab' | 'coaches' | 'high' | 'word' | 'roar' | 'avalanche' | 'storm' | 'foghorn';
 
 /** A whole film: its shots and when the last one ends (the glide back comes after). */
 export interface FilmScript {

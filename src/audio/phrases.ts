@@ -147,15 +147,27 @@ const TAP: Record<Exclude<TapKind, 'train' | 'oncoming' | 'present'>, string> = 
   viaduct: 'Viaduct!',
   falls: 'Waterfall!',
   mountain: 'A mountain',
+  skyscraper: 'A skyscraper',
+  puddle: 'A puddle',
+  liftBridge: 'Bridge!',
 };
 
 /**
  * The big moments of the worlds (core/scenic.ts): the word said once while
  * its film shot runs, the thing it is built round.
  */
+/** The rainbow's word, as on its sticker ("Rainbow" alone is the rain world's name). */
+const STICKER_RAINBOW = 'A rainbow';
+
 const SCENIC: Record<MomentId, string> = {
   valley: TAP.viaduct,
   loop: 'Round and round!',
+  cliff: 'Lighthouse!',
+  river: 'Bridge!',
+  canyon: 'A canyon',
+  falls: TAP.falls,
+  lift: TAP.ship,
+  arch: STICKER_RAINBOW,
 };
 
 /** What jumps out of a present when the child unwraps it (the toys of the Christmas album page). */

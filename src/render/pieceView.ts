@@ -626,6 +626,7 @@ export class PieceView {
     const gg = glow.build();
     if (gg) this.group.add(new Mesh(gg, MAT.glow));
     for (const hole of this.moment?.holes ?? []) this.group.add(hole);
+    if (this.moment?.wetRails && this.rails) this.rails.material = MAT.railWet;
     yield;
     boundsOf(this.group, this.bounds);
   }
@@ -708,17 +709,19 @@ export class PieceView {
     if (this.ready) this.streetCars?.update(dt, hidden);
   }
 
-  update(dt: number, time: number): void {
+  /** `sFront`: route distance of our train's front (the big moments time things by it). */
+  update(dt: number, time: number, sFront?: number): void {
     if (this.ready) this.age += dt;
     if (this.fade?.update(dt)) this.fade = null;
     this.crowd?.update(dt, time);
     this.signal?.update(dt, time);
-    if (this.ready) this.moment?.update(dt, time, null);
+    if (this.ready) this.moment?.update(dt, time, sFront === undefined ? null : sFront - this.piece.s0);
   }
 
   setHighlight(h: Highlight): void {
     if (!this.rails) return;
-    this.rails.material = h === 'on' ? MAT.railOn : h === 'off' ? MAT.railOff : MAT.rail;
+    const own = this.moment?.wetRails ? MAT.railWet : MAT.rail;
+    this.rails.material = h === 'on' ? MAT.railOn : h === 'off' ? MAT.railOff : own;
   }
 
   dispose(scene: Scene): void {

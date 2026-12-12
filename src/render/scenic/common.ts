@@ -1,5 +1,17 @@
 /* What the big moments of the worlds share: their context, the stone viaduct, falling water. */
-import { Color, DoubleSide, type Group, MeshBasicMaterial, Vector3 } from 'three';
+import {
+  type BufferGeometry,
+  Color,
+  DoubleSide,
+  type Group,
+  InstancedMesh,
+  Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  MeshPhongMaterial,
+  type Object3D,
+  Vector3,
+} from 'three';
 import { outward, SECOND_LAT, TRACK_GAP } from '../../core/doubleTrack';
 import type { Piece, Range } from '../../core/path';
 import type { Rng } from '../../core/rng';
@@ -11,7 +23,16 @@ import { contactY } from '../trackView';
 import { rectProfile, sweep } from '../sweep';
 import type { Tappable, TapRegistry } from '../tappables';
 import type { FilmCue, FilmScript } from '../film';
-import type { Mesh } from 'three';
+
+/**
+ * Keep the ground of a film camera's spot free (local arc length `s`,
+ * `lateral` metres to the right): trees and houses keep off it, so they
+ * never stand in front of the shot.
+ */
+export function keepCamera(ctx: MomentCtx, s: number, lateral: number, r = 6): void {
+  const p = at(ctx.piece, s, lateral, 0);
+  ctx.block(p.x, p.z, r, 'room');
+}
 
 /** Lateral middle of the double track. */
 export const MID = SECOND_LAT / 2;
@@ -44,6 +65,14 @@ export interface MomentView {
   update(dt: number, time: number, front: number | null): void;
   /** A cue of its film starts (snow sliding off a roof...). */
   cue?(c: FilmCue): void;
+  /** The rails of its piece shine wet (the rain). */
+  wetRails?: boolean;
+  /**
+   * A lift bridge (the harbour): where its span is (local arc length), whether
+   * the game lets it go up for a ship now (no train coming the other way will
+   * reach it meanwhile), and whether it is up or on its way.
+   */
+  lift?: { s: number; allowed: boolean; busy: boolean };
   dispose(): void;
 }
 
@@ -304,3 +333,66 @@ export function fallSheet(
 
 /** No pier stands nearer than this to the middle of a track below (metres). */
 export const TRACK_KEEP = TRACK_GAP / 2 + 2.6;
+
+/*
+ * The moments' own materials, shared by every piece (never disposed), so
+ * their shaders are compiled before the ride (see `momentSamples`) and a
+ * moment shown for the first time never stalls a frame.
+ */
+/** Spray, ripples and haloes: soft white, see-through. */
+export const SPRAY_MAT = new MeshBasicMaterial({
+  color: 0xffffff,
+  transparent: true,
+  opacity: 0.5,
+  depthWrite: false,
+});
+/** A curtain of water one sees through (the jungle): the waterfall's streaks, see-through. */
+export const CURTAIN_MAT = new MeshBasicMaterial({
+  vertexColors: true,
+  side: DoubleSide,
+  transparent: true,
+  opacity: 0.55,
+  depthWrite: false,
+});
+CURTAIN_MAT.onBeforeCompile = WATERFALL_MAT.onBeforeCompile;
+CURTAIN_MAT.customProgramCacheKey = () => 'curtain';
+/** The rainbow's bands (both sides) and its reflection in puddles. */
+export const BOW_MAT = new MeshBasicMaterial({
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.62,
+  depthWrite: false,
+  side: DoubleSide,
+});
+export const REFLECT_MAT = new MeshBasicMaterial({
+  vertexColors: true,
+  transparent: true,
+  opacity: 0.55,
+  depthWrite: false,
+});
+/** Puddles: shiny water. */
+export const PUDDLE_MAT = new MeshPhongMaterial({
+  color: 0x5f7487,
+  specular: 0xffffff,
+  shininess: 120,
+  transparent: true,
+  opacity: 0.9,
+});
+/** Snow sliding off a roof and a sandstorm's clouds (instanced puffs). */
+export const SNOW_MAT = new MeshLambertMaterial({ color: 0xffffff, emissive: 0xaab6c4 });
+export const SAND_MAT = new MeshLambertMaterial({
+  color: 0xd9b27a,
+  emissive: 0x6b4f2a,
+  transparent: true,
+  opacity: 0.62,
+  depthWrite: false,
+});
+
+/** Hidden samples of every material of the moments, for compiling their shaders before the ride. */
+export function momentSamples(tri: BufferGeometry): Object3D[] {
+  const out: Object3D[] = [SPRAY_MAT, CURTAIN_MAT, BOW_MAT, REFLECT_MAT, PUDDLE_MAT, WATERFALL_MAT].map(
+    (m) => new Mesh(tri, m),
+  );
+  for (const m of [SNOW_MAT, SAND_MAT]) out.push(new InstancedMesh(tri, m, 1));
+  return out;
+}
