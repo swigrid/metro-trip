@@ -105,7 +105,7 @@ const SK: ParentTexts = {
     ],
     scenic: [
       'Veľkolepé zábery',
-      'V každom svete raz za prejazd príde veľké miesto: na lúkach vysoký viadukt nad údolím s vodopádom, v horách slučka okolo štítu, po ktorej vlak prejde nad vlastnou traťou, a lavínová galéria. Kamera na pár sekúnd prestrihne na filmový záber s čiernymi pásmi a potom sa plynulo vráti. Vlak ide ďalej, ťukanie, trúbenie aj výhybky fungujú. Vypnuté: trať bez veľkých miest a bez filmových záberov.',
+      'V každom svete raz za prejazd príde veľké miesto: na lúkach vysoký viadukt nad údolím s vodopádom, v horách slučka okolo štítu nad vlastnou traťou a lavínová galéria, pri mori útes s majákom, v meste visutý most nad riekou, v púšti viadukt nad kaňonom s piesočnou búrkou, v džungli most pred vodopádom a vodná clona, v prístave zdvíhací most s loďou a v daždi dúha nad traťou. Kamera na pár sekúnd prestrihne na filmový záber s čiernymi pásmi a potom sa plynulo vráti. Vlak ide ďalej, ťukanie, trúbenie aj výhybky fungujú. Vypnuté: trať bez veľkých miest a bez filmových záberov.',
     ],
     unlockWorlds: [
       'Odomykanie svetov',
@@ -214,7 +214,7 @@ const CS: ParentTexts = {
     ],
     scenic: [
       'Velkolepé záběry',
-      'V každém světě jednou za průjezd přijde velké místo: na loukách vysoký viadukt nad údolím s vodopádem, v horách smyčka kolem štítu, po které vlak projede nad vlastní tratí, a lavinová galerie. Kamera na pár sekund přestřihne na filmový záběr s černými pruhy a potom se plynule vrátí. Vlak jede dál, ťukání, troubení i výhybky fungují. Vypnuto: trať bez velkých míst a bez filmových záběrů.',
+      'V každém světě jednou za průjezd přijde velké místo: na loukách vysoký viadukt nad údolím s vodopádem, v horách smyčka kolem štítu nad vlastní tratí a lavinová galerie, u moře útes s majákem, ve městě visutý most nad řekou, v poušti viadukt nad kaňonem s písečnou bouří, v džungli most před vodopádem a vodní clona, v přístavu zvedací most s lodí a v dešti duha nad tratí. Kamera na pár sekund přestřihne na filmový záběr s černými pruhy a potom se plynule vrátí. Vlak jede dál, ťukání, troubení i výhybky fungují. Vypnuto: trať bez velkých míst a bez filmových záběrů.',
     ],
     unlockWorlds: [
       'Odemykání světů',
@@ -323,7 +323,7 @@ const EN: ParentTexts = {
     ],
     scenic: [
       'Grand moments',
-      'Once on every ride through a world comes a grand place: a tall viaduct over a valley with a waterfall on the meadows, a loop round a peak in the mountains where the train passes over its own line, and an avalanche gallery. For a few seconds the camera cuts to a film shot with black bars and then glides back. The train keeps going, and tapping, the horn and the junctions all still work. Off: a line without grand places or film shots.',
+      'Once on every ride through a world comes a grand place: a tall viaduct over a valley with a waterfall on the meadows, a loop round a peak above its own line and an avalanche gallery in the mountains, a cliff with a lighthouse by the sea, a suspension bridge over a river in the city, a viaduct over a canyon with a sandstorm in the desert, a bridge in front of a waterfall and a curtain of water in the jungle, a lifting bridge with a ship in the harbour and a rainbow over the line in the rain. For a few seconds the camera cuts to a film shot with black bars and then glides back. The train keeps going, and tapping, the horn and the junctions all still work. Off: a line without grand places or film shots.',
     ],
     unlockWorlds: [
       'Unlocking worlds',
