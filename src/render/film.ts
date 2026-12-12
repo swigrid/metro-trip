@@ -18,21 +18,47 @@
 import { Vector3 } from 'three';
 import { smoothstep } from '../core/math';
 
-/** A camera spot in the train's frame: metres ahead of its front (negative: behind), to the right, up. */
-type Spot = readonly [number, number, number];
+/**
+ * A camera spot: in the train's frame metres ahead of its front (negative:
+ * behind), to the right and up; or, for the big moments of the worlds, in
+ * the frame of the moment's piece of track (`Shot.eyeIn`, `Shot.lookIn`).
+ */
+export type Spot = readonly [number, number, number];
 
-interface Shot {
+/**
+ * Where a spot is measured from: `train` from the front of the train,
+ * `mid` from its middle, `piece` along the piece of track the moment is on
+ * (its own arc length, to the right, up from its formation).
+ */
+export type SpotFrame = 'train' | 'mid' | 'piece';
+
+export interface Shot {
   /** When it starts (seconds into the film); it lasts until the next one. */
   t: number;
   eye: readonly [Spot, Spot];
   look: readonly [Spot, Spot];
+  /** Frames of the eye and the aim (default: the train's). */
+  eyeIn?: SpotFrame;
+  lookIn?: SpotFrame;
   fov: number;
   /** Something to do as it starts (the game plays it). */
   cue?: FilmCue;
 }
 
-/** What the game does as a shot starts: steam hisses, the sleigh comes, the music swells... */
-export type FilmCue = 'bell' | 'hiss' | 'cab' | 'coaches' | 'high';
+/**
+ * What the game does as a shot starts: steam hisses, the sleigh comes, the
+ * music swells... (the Christmas express); the word of a big moment, its
+ * waterfall roaring, snow sliding off a gallery's roof... (the worlds).
+ */
+export type FilmCue =
+  'bell' | 'hiss' | 'cab' | 'coaches' | 'high' | 'word' | 'roar' | 'avalanche' | 'storm' | 'foghorn';
+
+/** A whole film: its shots and when the last one ends (the glide back comes after). */
+export interface FilmScript {
+  kind: 'xmas' | 'scenic';
+  shots: readonly Shot[];
+  end: number;
+}
 
 const FULL: readonly Shot[] = [
   {
@@ -103,10 +129,13 @@ const FULL: readonly Shot[] = [
 ];
 const FULL_END = 12.9;
 
+/** The film along the Christmas express. */
+export const EXPRESS_FILM: FilmScript = { kind: 'xmas', shots: FULL, end: FULL_END };
+
 /** Seconds of the glide back to the child's view at the end. */
 export const FILM_BACK_S = 1.4;
 
-/** How long the film runs, the glide back included (seconds). */
+/** How long the film along the express runs, the glide back included (seconds). */
 export const FILM_S = FULL_END + FILM_BACK_S;
 
 /** Where the camera is in the film now (world space), and how far it has glided back to the game's own. */
@@ -118,14 +147,16 @@ export interface FilmPose {
   back: number;
 }
 
-/** A point on the track `ds` metres from the front, `right` metres to its right and `up` high. */
-export type TrackPoint = (ds: number, right: number, up: number, out: Vector3) => Vector3;
+/** A point in `frame` (see `SpotFrame`): `a` metres along, `right` metres to the right, `up` high. */
+export type TrackPoint = (a: number, right: number, up: number, out: Vector3, frame: SpotFrame) => Vector3;
 
 export class Film {
   /** Seconds into the film (-1: none). */
   t = -1;
   /** Cues of shots that have started since the game last asked. */
   readonly cues: FilmCue[] = [];
+  /** The film running (or the last one). */
+  script: FilmScript = EXPRESS_FILM;
   private shot = -1;
   private readonly eye = new Vector3();
   private readonly look = new Vector3();
@@ -138,12 +169,19 @@ export class Film {
 
   /** Seconds left until the camera is the game's own again. */
   get left(): number {
-    return this.active ? FILM_S - this.t : 0;
+    return this.active ? this.script.end + FILM_BACK_S - this.t : 0;
   }
 
-  start(): void {
+  /** The film of a big moment (not the Christmas express's) is running. */
+  get scenic(): boolean {
+    return this.active && this.script.kind === 'scenic';
+  }
+
+  start(script: FilmScript = EXPRESS_FILM): void {
+    this.script = script;
     this.t = 0;
     this.shot = -1;
+    this.cues.length = 0;
   }
 
   stop(): void {
@@ -154,8 +192,8 @@ export class Film {
   update(dt: number, at: TrackPoint): FilmPose | null {
     if (this.t < 0) return null;
     this.t += dt;
-    const shots = FULL;
-    const end = FULL_END;
+    const shots = this.script.shots;
+    const end = this.script.end;
     if (this.t >= end + FILM_BACK_S) {
       this.t = -1;
       return null;
@@ -171,14 +209,14 @@ export class Film {
     const s = shots[i]!;
     const until = i + 1 < shots.length ? shots[i + 1]!.t : end;
     const k = smoothstep(s.t, until, time);
-    const lerp = (p: readonly [Spot, Spot], out: Vector3) => {
+    const lerp = (p: readonly [Spot, Spot], frame: SpotFrame, out: Vector3) => {
       const [p0, p1] = p;
-      at(p0[0], p0[1], p0[2], this.a);
-      at(p1[0], p1[1], p1[2], this.b);
+      at(p0[0], p0[1], p0[2], this.a, frame);
+      at(p1[0], p1[1], p1[2], this.b, frame);
       return out.lerpVectors(this.a, this.b, k);
     };
-    lerp(s.eye, this.eye);
-    lerp(s.look, this.look);
+    lerp(s.eye, s.eyeIn ?? 'train', this.eye);
+    lerp(s.look, s.lookIn ?? 'train', this.look);
     return {
       eye: this.eye,
       look: this.look,

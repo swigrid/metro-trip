@@ -34,6 +34,8 @@ export function rideScenery(
   junctions: number,
   turnChance: number,
   inspect: (s: SceneState, junction: number) => void,
+  /** Lay the big moments of the worlds (scenic.ts), as the game does. */
+  scenic = false,
 ): void {
   const scene = new Scene();
   const taps = new TapRegistry();
@@ -60,6 +62,7 @@ export function rideScenery(
     worlds: ENABLED_WORLDS,
     isVisited: () => false,
     stations: true,
+    scenic: () => scenic,
     accept: (p, sib) => pieceFits(p, site, sib),
     listener: {
       added: (p) => pending.push(p),

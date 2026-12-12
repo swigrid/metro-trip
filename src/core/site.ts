@@ -22,7 +22,15 @@ export type SiteKind =
   /** Trees, animals, people and small things. */
   | 'prop'
   /** Room kept free: the camera's spot at a crossing or a station, the space under a viaduct. */
-  | 'room';
+  | 'room'
+  /**
+   * A valley, a gorge or a canyon below the ground (the big moments, see
+   * core/scenic.ts): nothing stands in it but what is built for it, and no
+   * track or road crosses it but on a bridge.
+   */
+  | 'valley'
+  /** A hill, a ridge or a peak of the land's relief: it rises where nothing else stands. */
+  | 'relief';
 
 export interface Disc {
   x: number;

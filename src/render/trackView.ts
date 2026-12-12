@@ -57,6 +57,25 @@ export const contactY = (piece: Piece, s: number): number => RAIL_TOP + wireHeig
 const isElevatedStructure = (piece: Piece, s: number, margin = 0): boolean =>
   inRange(piece.bridge, s, margin) || inRange(piece.viaduct, s, margin);
 
+/**
+ * The span of a lift bridge (the harbour's big moment, see core/scenic.ts):
+ * its rails, sleepers, ballast and wires go up and down with it, so the
+ * piece's own leave a gap there (local arc lengths).
+ */
+export function liftGap(piece: Piece): [number, number] | null {
+  return piece.scenic?.id === 'lift' && piece.viaduct ? [piece.viaduct.s0, piece.viaduct.s1] : null;
+}
+
+/** The stretches of a piece outside its lift span (all of it on any other piece). */
+function solid(piece: Piece, s0 = 0, s1 = piece.path.length): [number, number][] {
+  const g = liftGap(piece);
+  if (!g || g[1] <= s0 || g[0] >= s1) return [[s0, s1]];
+  const out: [number, number][] = [];
+  if (g[0] > s0) out.push([s0, g[0]]);
+  if (g[1] < s1) out.push([g[1], s1]);
+  return out;
+}
+
 /** Ranges of `s` where `pred` holds, sampled every `step` metres. */
 export function rangesWhere(length: number, pred: (s: number) => boolean, step = 1): [number, number][] {
   const out: [number, number][] = [];
@@ -85,13 +104,14 @@ export function buildBallast(piece: Piece, b: GeoBuilder, embankColor: number): 
     [lo - 1.7, 0.22],
     [lo - 2.3, -0.06],
   ];
-  b.triangles(sweep(path, ballast, { step: 1.5 }), 0x8f9196);
+  for (const [s0, s1] of solid(piece)) b.triangles(sweep(path, ballast, { s0, s1, step: 1.5 }), 0x8f9196);
 
-  // Embankment wherever the track is raised but not carried by a structure.
-  const raised = rangesWhere(
-    path.length,
-    (s) => path.heightAt(s) > 0.08 && !isElevatedStructure(piece, s, 1),
-  );
+  // Embankment wherever the track is raised but not carried by a structure (on the sea's
+  // headland its land is there already, see scenic/coast.ts).
+  const raised =
+    piece.scenic?.id === 'cliff'
+      ? []
+      : rangesWhere(path.length, (s) => path.heightAt(s) > 0.08 && !isElevatedStructure(piece, s, 1));
   for (const [s0, s1] of raised) {
     b.triangles(
       sweep(path, [], {
@@ -121,13 +141,23 @@ export function buildBallast(piece: Piece, b: GeoBuilder, embankColor: number): 
 export function buildRails(piece: Piece, b: GeoBuilder): TrackMeshes {
   const path = piece.path;
   const railPos: number[] = [];
-  for (const side of [-1, 1]) {
-    railPos.push(...sweep(path, rectProfile(0.13, 0.12, side * GAUGE_HALF, RAIL_TOP - 0.06), { step: 1 }));
-    b.triangles(
-      sweep(piece.path2, rectProfile(0.13, 0.12, side * GAUGE_HALF, RAIL_TOP - 0.06), { step: 1 }),
-      RAIL2_COLOR,
-    );
-  }
+  const gap = liftGap(piece);
+  for (const side of [-1, 1])
+    for (const [s0, s1] of solid(piece)) {
+      railPos.push(
+        ...sweep(path, rectProfile(0.13, 0.12, side * GAUGE_HALF, RAIL_TOP - 0.06), { s0, s1, step: 1 }),
+      );
+      // The second track's arc length is its own (see PiecePath.offset): map the gap onto it.
+      const k = piece.path2.length / path.length;
+      b.triangles(
+        sweep(piece.path2, rectProfile(0.13, 0.12, side * GAUGE_HALF, RAIL_TOP - 0.06), {
+          s0: s0 * k,
+          s1: s1 * k,
+          step: 1,
+        }),
+        RAIL2_COLOR,
+      );
+    }
   const railGeo = new BufferGeometry();
   railGeo.setAttribute('position', new Float32BufferAttribute(railPos, 3));
   railGeo.computeVertexNormals();
@@ -143,6 +173,9 @@ export function buildRails(piece: Piece, b: GeoBuilder): TrackMeshes {
     for (let j = 0; j < n; j++, i++) {
       const s = (j + 0.5) * (pp.length / n);
       pp.pointAt(s, p);
+      const ours = pp === path ? s : piece.path2.baseS(s);
+      // None on a lift span (it has its own); there the instance is put out of sight.
+      if (gap && ours > gap[0] - 0.3 && ours < gap[1] + 0.3) p.y = -1000;
       d.position.set(p.x, p.y + 0.29, p.z);
       d.rotation.set(0, -pp.headingAt(s), 0);
       d.updateMatrix();
@@ -181,15 +214,16 @@ export function buildWires(piece: Piece): Mesh | null {
   const [w0, w1] = span;
   const open = rangesWhere(L, (s) => !inRange(piece.tunnel, s, 1.5) && s >= w0 && s <= w1, 0.5);
   for (const c of TRACKS) {
-    pos.push(
-      ...sweep(path, wireProfile(0.035), {
-        s0: w0,
-        s1: w1,
-        step: 0.75,
-        offset: (s) => [c + staggerAt(L, s), contactY(piece, s)],
-      }),
-    );
-    for (const [s0, s1] of open) {
+    for (const [a, z] of solid(piece, w0, w1))
+      pos.push(
+        ...sweep(path, wireProfile(0.035), {
+          s0: a,
+          s1: z,
+          step: 0.75,
+          offset: (s) => [c + staggerAt(L, s), contactY(piece, s)],
+        }),
+      );
+    for (const [s0, s1] of open.flatMap(([a, z]) => solid(piece, a, z))) {
       pos.push(
         ...sweep(path, wireProfile(0.028), {
           s0,

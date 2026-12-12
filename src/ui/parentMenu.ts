@@ -76,6 +76,11 @@ const FEATURES: [keyof Features, string, string][] = [
     'Zo zasnežených hôr vedie výhybka na Severný pól (malá ikona pri horách): večer, sneženie a polárna žiara. Vlak sa pri vjazde kúzlom premení na sviatočný parný expres a pri odchode späť. Santove sane so sobmi lietajú nad vlakom a zhadzujú darčeky; po ťuknutí sa darček rozbalí a hračka ide do albumu. Snehuliaci tancujú a kýchajú, elfovia sa sánkujú o preteky s vlakom. Je v hre celý rok. Vypnuté: svet zmizne z výhybiek, radu svetov aj albumu.',
   ],
   [
+    'scenic',
+    'Veľkolepé zábery',
+    'V každom svete raz za prejazd príde veľké miesto: na lúkach vysoký viadukt nad údolím s vodopádom, v horách slučka okolo štítu, po ktorej vlak prejde nad vlastnou traťou, a lavínová galéria. Kamera na pár sekúnd prestrihne na filmový záber s čiernymi pásmi a potom sa plynulo vráti. Vlak ide ďalej, ťukanie, trúbenie aj výhybky fungujú. Vypnuté: trať bez veľkých miest a bez filmových záberov.',
+  ],
+  [
     'unlockWorlds',
     'Odomykanie svetov',
     'Nová hra začína s tromi svetmi (lúka, hory, more) a každé štyri stanice sa rozsvieti ďalší. Je to odmena za jazdenie, odomknuté svety ostanú. Vypnuté: všetky svety hneď.',
