@@ -8,6 +8,7 @@ import type { TapKind } from '../render/tappables';
 import type { WorldId } from '../core/types';
 import type { SeekKind, StickerId } from '../core/album';
 import type { PaintColor, StationItem } from '../core/workshop';
+import type { MomentId } from '../core/scenic';
 
 /** The train sets the child can pick (by train set id). */
 const TRAIN: Record<string, string> = {
@@ -143,6 +144,18 @@ const TAP: Record<Exclude<TapKind, 'train' | 'oncoming' | 'present'>, string> = 
   xmasTree: 'A Christmas tree',
   skater: 'Skating!',
   gingerbreadMan: 'A gingerbread man',
+  viaduct: 'Viaduct!',
+  falls: 'Waterfall!',
+  mountain: 'A mountain',
+};
+
+/**
+ * The big moments of the worlds (core/scenic.ts): the word said once while
+ * its film shot runs, the thing it is built round.
+ */
+const SCENIC: Record<MomentId, string> = {
+  valley: TAP.viaduct,
+  loop: 'Round and round!',
 };
 
 /** What jumps out of a present when the child unwraps it (the toys of the Christmas album page). */
@@ -310,6 +323,7 @@ export const PHRASEBOOK = {
   night: NIGHT,
   toy: TOY,
   santa: SANTA,
+  scenic: SCENIC,
 } as const;
 
 type Book = typeof PHRASEBOOK;

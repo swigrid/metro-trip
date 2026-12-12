@@ -38,6 +38,13 @@ Všetky 3D modely, ikony, piktogramy a zvuky v hre sú vlastné:
 - **Santovo „Ho ho ho!“** je nahraté tým istým modelom Kokoro-82M, hlasom `am_santa` (Apache-2.0, súčasť
   `voices-v1.0.bin`).
 
+- **Veľké miesta svetov a členitá krajina** (viadukt nad údolím s vodopádom, slučka okolo štítu s mostom nad vlastnou
+  traťou, lavínová galéria, kopce a štíty) sú vlastný dizajn postavený kódom z jednoduchých tvarov a výškových sietí
+  (`src/render/scenic`, `src/render/terrain.ts`, `src/render/relief.ts`). Nie sú kópiou konkrétneho mosta ani trate;
+  slučka nad vlastnou traťou a galérie proti lavínam sú bežné železničné stavby v horách. Dutý rachot mosta, piskot
+  kolies, hukot vodopádu a zosuv snehu sú syntetizované cez Web Audio, bez nahrávok. Slová „Viaduct!“, „Waterfall!“,
+  „A mountain“ a „Round and round!“ sú nahraté tým istým modelom Kokoro-82M, hlasom `bf_lily`.
+
 ## Knižnice
 
 | Knižnica                                             | Licencia | Použitie                       |

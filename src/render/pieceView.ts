@@ -1,6 +1,6 @@
 import { Box3, Group, InstancedMesh, Mesh, type Object3D, type Scene, Vector3 } from 'three';
 import { outward, SECOND_LAT, TRACK_GAP } from '../core/doubleTrack';
-import type { Piece, PiecePath } from '../core/path';
+import { inRange, type Piece, type PiecePath } from '../core/path';
 import { Rng } from '../core/rng';
 import { WORLDS } from '../core/worlds';
 import { decorate, riverDucks, type DecorCtx } from './decor';
@@ -43,6 +43,8 @@ import { StreetCars } from './streetCars';
 import { Fade } from './fade';
 import { MastLights, trackLamps } from './xmasDecor';
 import { wireSpan } from '../core/catenary';
+import { buildMoment, layMoment, momentCore, type MomentView } from './scenic';
+import { buildRelief, type HillRecord } from './relief';
 
 /** Scenery keeps at least this much nearer its own track than another world's (metres). */
 const LAND_MARGIN = 4;
@@ -122,12 +124,12 @@ const LAND_CLAIM = 90;
  */
 export function pieceFits(piece: Piece, site: SiteMap, siblings: readonly Piece[] = []): boolean {
   const solid = (d: Disc) => d.kind === 'prop' || d.kind === 'big' || d.kind === 'tunnel';
-  const shell = tunnelShell(piece);
+  const shell = shellOf(piece);
   if (!shell.every(([x, z, r]) => site.free(x, z, r, (d) => d.kind === 'room'))) return false;
   // The other branch of the junction, planned just before: neither's mountain on the other's track.
   for (const o of siblings) {
     if (shell.some(([x, z, r]) => nearTracks(o, x, z, r + 2))) return false;
-    const other = tunnelShell(o);
+    const other = shellOf(o);
     if (other.some(([x, z, r]) => nearTracks(piece, x, z, r + 2))) return false;
     if (shell.some(([x, z, r]) => other.some(([ox, oz, or]) => Math.hypot(ox - x, oz - z) < r + or)))
       return false;
@@ -193,6 +195,15 @@ export function pieceFits(piece: Piece, site: SiteMap, siblings: readonly Piece[
   return true;
 }
 
+/**
+ * The ground a piece takes as soon as it is planned: the mountain over its
+ * tunnel, and on the big moment of a world what that moment needs (its
+ * valley's head, its loop).
+ */
+export function shellOf(piece: Piece): [number, number, number][] {
+  return piece.scenic ? [...tunnelShell(piece), ...momentCore(piece)] : tunnelShell(piece);
+}
+
 /** Is (x, z) closer than `r` to the centre of either track of a piece? */
 export function nearTracks(p: Piece, x: number, z: number, r: number): boolean {
   // Far from the whole piece: no need to look closer.
@@ -221,6 +232,8 @@ export interface PieceViewDeps {
   travellerLook?: (piece: Piece, look: TravellerLook) => TravellerLook;
   /** What has grown in a world (only the favourite one grows, lure.ts). */
   grow?: (world: WorldId) => GrowThing[];
+  /** Raise hills beside the line (see relief.ts); flat land without (the e2e tests' old seeds). */
+  relief?: boolean;
 }
 
 type Highlight = 'none' | 'on' | 'off';
@@ -252,6 +265,10 @@ export class PieceView {
   readonly roads: RoadRecord[] = [];
   /** The river under the bridge and how its ends end, on a piece that has one (tests). */
   river: { ends: readonly string[]; line: readonly [number, number][] } | null = null;
+  /** The big moment of its world, on a scenic piece (see scenic/). */
+  moment: MomentView | null = null;
+  /** The hills raised beside it (see relief.ts). */
+  readonly hills: HillRecord[] = [];
   private readonly site: SiteMap;
   private crowd: Crowd | null = null;
   private readonly steps: Generator<void, void, void>;
@@ -292,6 +309,13 @@ export class PieceView {
   private lay(deps: PieceViewDeps): void {
     const owner = this.piece.spec.id;
     for (const [x, z, r] of tunnelShell(this.piece)) deps.site.add(owner, 'tunnel', x, z, r);
+    if (this.piece.scenic)
+      layMoment(
+        this.piece,
+        deps.site,
+        owner,
+        (x, z, r) => deps.site.free(x, z, r) && this.offOtherTracks(deps, x, z, r + 2),
+      );
   }
 
   /**
@@ -421,7 +445,7 @@ export class PieceView {
     const mastFree = (x: number, z: number) =>
       !deps.livePieces().some((p) => p !== piece && nearTracks(p, x, z, 2.6)) &&
       !this.crossing?.covers(x, z) &&
-      site.free(x, z, 0.6, (d) => d.owner === owner && d.kind === 'room');
+      site.free(x, z, 0.6, (d) => d.owner === owner && (d.kind === 'room' || d.kind === 'valley'));
     // In the Christmas world the masts wear garlands and lights, until the wire ends; lamps stand on.
     const festive = piece.spec.world === 'christmas';
     const mastLights = festive ? new MastLights(piece, b) : null;
@@ -474,7 +498,8 @@ export class PieceView {
       }
       yield;
     }
-    if (piece.tunnel) {
+    const scenic = piece.spec.kind === 'scenic';
+    if (piece.tunnel && !scenic) {
       buildTunnel(piece, b, glow, rng, style.tunnel, (x, z, r) => {
         if (!this.clearFor(piece, deps, x, z, r, true)) return false;
         take(x, z, r, 'tunnel');
@@ -483,7 +508,7 @@ export class PieceView {
       yield;
     }
     if (piece.viaduct) {
-      buildViaduct(piece, b, style.viaduct);
+      if (!scenic) buildViaduct(piece, b, style.viaduct);
       // Keep scenery out from under the arches (they carry both tracks).
       for (let s = piece.viaduct.s0; s <= piece.viaduct.s1; s += 6) {
         const p = piece.path.pointAt(s);
@@ -534,8 +559,52 @@ export class PieceView {
     }
     if (piece.depotS !== undefined) buildDepot(piece, b, glow);
     yield;
+    if (scenic) {
+      this.moment = yield* buildMoment({
+        piece,
+        b,
+        glow,
+        group: this.group,
+        rng: new Rng(piece.spec.seed ^ 0x5ce1c),
+        taps: deps.taps,
+        owned: this.owned,
+        materials: this.materials,
+        site,
+        owner,
+        block: (x, z, r, kind = 'prop') => take(x, z, r, kind),
+        offOtherTracks: (x, z, r) => this.offOtherTracks(deps, x, z, r),
+      });
+      // Nothing beside the line where it runs high on its embankment.
+      for (let s = 0; s <= piece.path.length; s += 6) {
+        const hgt = piece.path.heightAt(s);
+        if (hgt < 1.2 || inRange(piece.viaduct, s, 2) || inRange(piece.tunnel, s, 2)) continue;
+        const w = 2.4 + hgt * 1.6;
+        for (const lat of [0, SECOND_LAT]) {
+          const p = piece.path.pointAt(s);
+          const h = piece.path.headingAt(s);
+          const side = lat === 0 ? 1 : -1;
+          const off = lat + side * (w * 0.6);
+          blockers.push([p.x - Math.sin(h) * off, p.z + Math.cos(h) * off, w * 0.55]);
+        }
+      }
+      yield;
+    }
 
     for (const [x, z, r] of blockers) take(x, z, r, 'room');
+    // The land rises into hills beside the line (before the scenery, which keeps off them).
+    if (piece.spec.kind !== 'depot' && deps.relief !== false)
+      yield* buildRelief(
+        {
+          piece,
+          b,
+          rng: new Rng(piece.spec.seed ^ 0x2e11ef),
+          site,
+          owner,
+          tracks: deps.livePieces,
+          branchGap: (x, z) => distanceToFutureBranch(piece, x, z),
+        },
+        this.hills,
+      );
     yield* growDecor(ctx, true);
     yield* decorate(ctx);
     yield;
@@ -556,6 +625,7 @@ export class PieceView {
     yield;
     const gg = glow.build();
     if (gg) this.group.add(new Mesh(gg, MAT.glow));
+    for (const hole of this.moment?.holes ?? []) this.group.add(hole);
     yield;
     boundsOf(this.group, this.bounds);
   }
@@ -643,6 +713,7 @@ export class PieceView {
     if (this.fade?.update(dt)) this.fade = null;
     this.crowd?.update(dt, time);
     this.signal?.update(dt, time);
+    if (this.ready) this.moment?.update(dt, time, null);
   }
 
   setHighlight(h: Highlight): void {
@@ -663,6 +734,7 @@ export class PieceView {
     this.crossing?.dispose();
     this.signal?.dispose();
     this.streetCars?.dispose();
+    this.moment?.dispose();
     this.site.remove(this.piece.spec.id);
   }
 }

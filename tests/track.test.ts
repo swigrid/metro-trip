@@ -4,7 +4,7 @@ import { PROFILES, STEP, branchSign, planPiece } from '../src/core/trackPlan';
 import { makePiece } from '../src/core/path';
 import type { PieceKind } from '../src/core/types';
 
-const KINDS = Object.keys(PROFILES) as PieceKind[];
+const KINDS = Object.keys(PROFILES) as Exclude<PieceKind, 'scenic'>[];
 
 describe('Rng', () => {
   it('is deterministic per seed', () => {

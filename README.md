@@ -178,6 +178,31 @@ rodič v rodičovskom menu.
     Všetko sa hýbe samo a dá sa naň ťuknúť (hlas povie „A sledge“, „A snow blower“, „A kite“, „A rabbit“,
     „Surfing!“, „A whale“, „A big wheel“, „An airship“, „A waterfall“…). Pribúda len na novej trati, nič
     nezmizne pred očami.
+- **Členitá krajina:** krajina nie je rovina. Pri každom úseku trate sa na zemi jeho sveta dvíhajú kopce, hrebene
+  a štíty, v každom svete inak: na lúkach mierne zvlnené zelené kopce so stromami, v horách vysoké zasnežené štíty s
+  jedľami na úbočí. Trať ide dolinou: hneď pri koľajach je zem rovná, ďalej mierne stúpa vpravo (kde stojí bočná
+  kamera a kamera pri priecestí, aby ostali nad zemou) a strmšie vľavo za druhou koľajou. Kopce klesnú na rovinu okolo
+  ciest, riek, stožiarov a všetkého, čo tam už stojí, a na hranici sveta, takže zem dvoch svetov sa vždy stretne v
+  jednej výške a nijaká cesta nevedie do kopca. Ďaleké kopce majú hrubšiu sieť ako blízke. Doliny a údolia pod
+  úrovňou zeme (údolie pod viaduktom) vyrežú do roviny otvor (stencil), takže sa do nich dá pozrieť aj zhora.
+- **Veľkolepé zábery:** v každom svete príde raz za prejazd veľké miesto, „pastva pre oči“: ako rovný úsek hneď za
+  prvou stanicou sveta, ak dieťa na výhybke neodbočí (inak na ďalšej výhybke v tom svete). Keď k nemu vlak dôjde,
+  kamera prestrihne na filmový záber s čiernymi pásmi hore a dole (asi 7,6 s) a potom sa plynulo vráti na pohľad,
+  ktorý mal hráč. Vlak sa nikdy nezastaví: veľké tlačidlo vtedy zatrúbi, ťukanie na veci, trúbenie aj kamery fungujú
+  ako vždy, výhybka príde až po zábere. V režime Strojvodca záber prebehne počas jazdy medzi udalosťami (pri veľkom
+  mieste nestojí návestidlo a výhybka je až za ním). Hlas povie slovo len raz za miesto a ťuknutie na miesto ho už
+  nezopakuje.
+  - **Lúky – viadukt nad údolím:** trať ide rovno a cez hlboké zelené údolie (22 m) ju nesie vysoký kamenný viadukt
+    s dvoma radmi oblúkov. V závere údolia vpravo padá z bralá vodopád do jazierka a rieka z neho tečie pod viaduktom
+    údolím doľava až za obzor (alebo končí v jazere, keď jej niečo stojí v ceste); na dne sa pasú kravy. Záber: zdola
+    od rieky kamera otáča hlavu za vlakom vysoko na viadukte, potom zhora celé údolie s viaduktom, vlakom a vodopádom.
+    Slovo „Viaduct!“, ťuknutie na vodopád „Waterfall!“. Na viadukte je počuť dutý rachot a vodopád hučí.
+  - **Hory – slučka okolo štítu a lavínová galéria:** trať mierne stúpa (3 %) v slučke doľava okolo zasneženého štítu
+    a po oceľovej priehradovej mostovke na kamenných pilieroch prejde nad vlastnou traťou (popod ňu môže práve ísť
+    vlak oproti), potom klesá popod lavínovú galériu, ktorej oblúkové okná hľadia do doliny. Záber: nízko pri dolnej
+    trati, kamera hľadí hore na most, cez ktorý vlak prechádza; potom z doliny pri galérii, ako vlak vchádza dnu a zo
+    svahu sa cez strechu galérie zosype sneh (neškodne pred oknami). Slovo „Round and round!“, ťuknutie na štít
+    „A mountain“. V slučke pískajú kolesá, na moste duní, v galérii a tuneloch sa ozýva ozvena.
 - **Vianočná krajina** (Severný pól, vlastný dizajn v nálade zasneženého Štedrého večera): je v hre celý rok
   a vypína sa v rodičovskom menu. Vedie do nej len výhybka zo zasnežených hôr, a to často (najneskôr každá druhá
   výhybka v horách), aby dieťa, ktoré je v snehu najradšej, ťahala ďalej. Neodomyká sa staničkami, je otvorená,
@@ -255,6 +280,8 @@ nastavíš:
   čo jazdia, vystúpia), **Hľadačka** (vypnuté = nič nepríde a nálepku hľadačky dajú aj cestujúci) a
   **Odomykanie svetov** (vypnuté = všetky svety hneď; po zapnutí platia znova odomknuté svety) a **Dielňa**
   (vypnuté = vlaky aj stanice ako pôvodne, vyfarbenie ostane uložené na neskôr),
+- **veľkolepé zábery**: zapnuté alebo vypnuté (predvolene zapnuté). Vypnuté: trať bez veľkých miest a bez filmových
+  záberov (krajina ostane členitá),
 - **vianočná krajina**: zapnutá alebo vypnutá (predvolene zapnutá, aj ovládačom). Vypnutá zmizne z výhybiek,
   radu svetov, albumu, cieľov cestujúcich aj z depa (ak expres ešte nie je odomknutý); ak vlak práve ide
   vianočnou krajinou, najbližšia výhybka ho rovno vyvedie späť do hôr,
@@ -395,6 +422,9 @@ adresou) a hra sa nasadí. Potom sa náhľad buď zarovná s hrou (`git push -f 
 `preview` zmaže; ďalšie nasadenie náhľad z webu odstráni a jeho service worker sa sám odregistruje.
 
 Ladenie: `?seed=123` zopakuje rovnakú trať, `?world=desert` začne v inom svete, `?nosw` vypne service worker,
+`?e2e&scenic` zapne pri testoch veľké miesta a členitú krajinu (bez `scenic` ostávajú e2e testy na rovine, pre ktorú
+majú napísané svoje seedy), `__metro.toMoment(30)` presunie vlak 30 m pred filmový záber najbližšieho veľkého miesta
+na trati (stav je v `__metro.state.scenic`),
 `?e2e` zníži kvalitu pre testy. Stav hry je v `window.__metro.state`, pomocníci sú `__metro.warp(m)`,
 `__metro.choose('turn')`, `__metro.camera('side')`, `__metro.endDay()`, `__metro.framing()` (záber kamery),
 `__metro.trainOnScreen()` (kde je vlak na obrazovke), `__metro.shotOnScreen()` (kde sú body, ktoré musí mať
@@ -429,6 +459,10 @@ E2E testy bežia na porte 4173; ak ho už používa iný checkout, zvoľ iný ce
   kamarát, ťah k medzerám v albume, čo kde rastie), svety a prechody (`worlds`, `env`, `transition`: obloha a počasie podľa
   polohy vlaku; `groundField`: ktorému svetu patrí ktoré miesto zeme), časovač (`session`) a ukladanie
   (`save`). Všetko je pokryté testami v `tests/`.
+- Veľké miesta svetov: kde a aký úsek trate (`core/scenic`: výšky, presné zatáčky, kedy začne film; trasa ich kladie
+  v `route`), ich stavba a filmový záber (`render/scenic/`: `valley` lúky, `loop` hory, spoločné `common`: kamenný
+  viadukt, priehradová mostovka, padajúca voda), filmy (`render/film`: zábery v rámci vlaku alebo úseku), doliny pod
+  zemou a kopce nad ňou (`render/terrain`) a kopce pri každom úseku (`render/relief`).
 - `src/render`: Three.js grafika. Vianočná krajina: modely (`xmasProps`), scenéria, svetielka na stožiaroch a
   stromček na stanici (`xmasDecor`), sane, darčeky, elfovia a vír pri premene (`xmasShow`), filmový záber (`film`),
   expres je `EXPRESS` v `trainSets` a jeho lokomotíva v `steamTrain`. Kamaráti z obľúbeného sveta s batôžkom sú v `friends`, čo v obľúbenom svete

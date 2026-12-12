@@ -201,6 +201,12 @@
       "speed": 0.9,
       "heard": "A monkey."
     },
+    "a-mountain": {
+      "text": "A mountain",
+      "say": "A mountain,",
+      "speed": 0.9,
+      "heard": "A mountain."
+    },
     "a-palm-tree": {
       "text": "A palm tree",
       "say": "A palm tree",
@@ -742,6 +748,12 @@
       "speed": 0.9,
       "heard": "Right."
     },
+    "round-and-round": {
+      "text": "Round and round!",
+      "say": "Round and round,",
+      "speed": 0.95,
+      "heard": "round and round."
+    },
     "santa-claus": {
       "text": "Santa Claus!",
       "say": "Santa Claus.",
@@ -867,6 +879,18 @@
       "say": "Tunnel,",
       "speed": 0.9,
       "heard": "tunnel."
+    },
+    "viaduct": {
+      "text": "Viaduct!",
+      "say": "Viaduct.",
+      "speed": 0.95,
+      "heard": "Viaduct."
+    },
+    "waterfall": {
+      "text": "Waterfall!",
+      "say": "Waterfall.",
+      "speed": 0.95,
+      "heard": "Waterfall"
     },
     "white": {
       "text": "White",

@@ -156,7 +156,10 @@ import { PLATFORM_BACK_M } from '../render/structures';
 import { EXPRESS } from '../render/trainSets';
 import { xmasSamples, XMAS_TRAIN_S } from '../render/xmasDecor';
 import { ElfRace, Present, Sleigh, Swirl, Trail, type Frame } from '../render/xmasShow';
-import { Film, FILM_S } from '../render/film';
+import { Film, FILM_S, type FilmCue } from '../render/film';
+import { HOLE_MAT, cutGround } from '../render/terrain';
+import { WATERFALL_MAT } from '../render/scenic/common';
+import type { MomentId } from '../core/scenic';
 
 export interface GameOptions {
   /** Low-cost rendering for automated tests. */
@@ -166,6 +169,8 @@ export interface GameOptions {
   world?: WorldId;
   /** Start right away in this mode, without the start screen (tests, debugging). */
   mode?: RideMode;
+  /** Flat land and no big moments (the e2e tests' seeds were written for that line). */
+  flat?: boolean;
 }
 
 const GROUND_TILE = 30;
@@ -434,6 +439,19 @@ interface DebugState {
   tapped: number;
   /** Frames drawn so far (tests wait for the game to have seen an input). */
   frames: number;
+  /**
+   * The big moments of the worlds (core/scenic.ts): the one whose film runs
+   * now, how many films so far, the moments on the route ahead and words said.
+   */
+  scenic: {
+    film: MomentId | null;
+    films: number;
+    passed: number;
+    ahead: { id: MomentId; world: string; s: number; filmS: number }[];
+    words: number;
+    rumble: number;
+    squeal: number;
+  };
   /** The Christmas world: the express, the change into it, Santa's sleigh, presents, the elves, carols. */
   xmas: {
     express: boolean;
@@ -682,8 +700,22 @@ export class Game {
    * whistle or ring the bell.
    */
   private readonly film = new Film();
+  /** The film ran last frame (its cut back to the game's camera is no jump either). */
+  private filmWas = false;
   private films = 0;
   private filmTaps = 0;
+  /**
+   * The big moments of the worlds: the piece whose film runs now, the pieces
+   * that already had theirs, the words said once per moment and the film count.
+   */
+  private momentView: PieceView | null = null;
+  private readonly momentFilmed = new Set<number>();
+  private readonly momentSaid = new Set<string>();
+  private momentFilms = 0;
+  private momentWords = 0;
+  /** How hollow the rumble of the train on a big viaduct is, and the squeal of its wheels in the loop (0..1). */
+  private rumble = 0;
+  private squeal = 0;
   private readonly letterbox: HTMLDivElement;
   private readonly filmQ = new Quaternion();
   private readonly rigQ = new Quaternion();
@@ -713,7 +745,12 @@ export class Game {
     this.audio.setVolume(this.save.data.settings.volume);
     this.applyVoice();
 
-    this.renderer = new WebGLRenderer({ antialias: !opts.e2e, powerPreference: 'high-performance' });
+    // The stencil buffer cuts valleys out of the ground plane (see terrain.ts).
+    this.renderer = new WebGLRenderer({
+      antialias: !opts.e2e,
+      powerPreference: 'high-performance',
+      stencil: true,
+    });
     const dpr = window.devicePixelRatio || 1;
     this.maxPixelRatio = this.qualityCap(this.save.data.settings.quality, dpr);
     this.pixelRatio = this.maxPixelRatio;
@@ -737,6 +774,7 @@ export class Game {
     }
     // The land of each world has a border in space: the ground field colours it per vertex.
     this.groundField.apply(MAT.ground);
+    cutGround(MAT.ground);
     this.ground = new Mesh(
       new PlaneGeometry(GROUND_SIZE, GROUND_SIZE, GROUND_CELLS, GROUND_CELLS),
       MAT.ground,
@@ -1006,7 +1044,8 @@ export class Game {
     const beamBack = lighthouseBeamMaterial();
     beamBack.side = BackSide;
     const samples = new Group();
-    for (const m of [MAT.water, beam, beamBack, MAT.sceneryDouble]) samples.add(new Mesh(tri, m));
+    for (const m of [MAT.water, beam, beamBack, MAT.sceneryDouble, WATERFALL_MAT, HOLE_MAT])
+      samples.add(new Mesh(tri, m));
     // New pieces come out of the haze with dithered twins of the shared materials (see fade.ts).
     for (const { base, fade } of fadeTemplates())
       samples.add(base === MAT.sleeper ? new InstancedMesh(tri, fade, 1) : new Mesh(tri, fade));
@@ -1227,6 +1266,7 @@ export class Game {
       stations: true,
       accept: (p, sib) => pieceFits(p, this.site, sib),
       wanted: () => [...this.passengers.destinations, ...this.freshWorlds],
+      scenic: () => !this.opts.flat && this.save.data.settings.features.scenic,
       listener: {
         added: (p) => (ready ? this.addView(p) : pending.push(p)),
         removed: (p, why) => this.removeView(p, why),
@@ -1272,6 +1312,7 @@ export class Game {
         return { roof: st.roof, items: st.items, color: PAINT[st.color] };
       },
       travellerLook: (p, look) => this.waitingLook(p, look),
+      relief: !this.opts.flat,
       grow: (world) =>
         this.save.data.settings.features.grow
           ? grownThings(world, growth(world, this.save.data.worldStations))
@@ -1380,7 +1421,12 @@ export class Game {
 
   private onStop(): void {
     this.unlockAudio();
-    // Nothing stops the train during the film shot: the big button rings the bell instead.
+    // Nothing stops the train during the film shot: the big button rings the bell instead
+    // (in the film of a world's big moment it sounds the horn).
+    if (this.film.scenic) {
+      this.honk();
+      return;
+    }
     if (this.film.active) return this.filmTap();
     // The driver mode: the train waits for a start, and the big round button is the go too.
     if (this.sim.gate?.kind === 'start') return this.go();
@@ -1486,8 +1532,9 @@ export class Game {
 
   private onPointer(e: PointerEvent): void {
     this.unlockAudio();
-    // During the film shot a tap whistles or rings the bell; the shot goes on.
-    if (this.film.active) return this.filmTap();
+    // During the film shot along the express a tap whistles or rings the bell; the shot goes on.
+    // In the film of a world's big moment, taps work as ever.
+    if (this.film.active && !this.film.scenic) return this.filmTap();
     const tp = this.taps.pick(
       e.clientX,
       e.clientY,
@@ -1535,6 +1582,15 @@ export class Game {
       this.elves.hooray();
       this.audio.cheer();
       this.say('tap', 'elf', { delay: 0.3 });
+    } else if (tp.kind === 'viaduct' || tp.kind === 'falls' || tp.kind === 'mountain') {
+      // A big moment's landmark: its sound, and its word only the first time (once per moment).
+      const len = this.audio.tap(tp.kind);
+      const key = `${this.momentOf(tp)}:${tp.kind}`;
+      if (!this.momentSaid.has(key)) {
+        this.momentSaid.add(key);
+        this.momentWords++;
+        this.say('tap', tp.kind, { delay: len });
+      }
     } else if (tp.obj.userData.sneeze) {
       // A Christmas snowman sneezes its carrot nose off: "a... a... CHOO!", then its word.
       const len = this.audio.sneeze();
@@ -1622,7 +1678,14 @@ export class Game {
     }
     if (this.session.state === 'asleep') return;
     // During the film shot the controller's buttons whistle or ring the bell (cameras still change).
-    if (this.film.active && a !== 'camPrev' && a !== 'camNext' && a !== 'album' && a !== 'depot')
+    if (
+      this.film.active &&
+      !this.film.scenic &&
+      a !== 'camPrev' &&
+      a !== 'camNext' &&
+      a !== 'album' &&
+      a !== 'depot'
+    )
       return this.filmTap();
     switch (a) {
       case 'confirm':
@@ -2074,7 +2137,87 @@ export class Game {
 
   private endFilm(): void {
     this.film.stop();
+    this.momentView = null;
     this.letterbox.classList.remove('on');
+  }
+
+  /**
+   * The big moment of a world (core/scenic.ts): once the front of the train
+   * reaches the spot on its piece, the camera cuts to its film shot, and
+   * glides back to the child's view after it. Once per moment, only while
+   * riding on (never where the train waits), and the train never stops for it.
+   */
+  private checkMoment(sFront: number): void {
+    if (this.film.active || this.change) return;
+    if (!this.save.data.settings.features.scenic) return;
+    const { piece, local } = this.route.locate(sFront);
+    const m = piece.scenic;
+    if (!m || this.momentFilmed.has(piece.spec.id)) return;
+    if (local < m.filmS) return;
+    // The train stood still there (the stop button) or came another way: no film for this one.
+    this.momentFilmed.add(piece.spec.id);
+    const view = this.views.get(piece.spec.id);
+    if (!view?.moment || local > m.filmS + 12) return;
+    if (this.session.state !== 'playing' || this.sim.dwelling || this.sim.held || this.sim.speed < 3) return;
+    if (this.sim.gate || this.lookBack || this.inspect) return;
+    this.momentFilms++;
+    this.momentView = view;
+    this.film.start(view.moment.film);
+    this.letterbox.classList.add('on');
+    this.hud.showJunction(null);
+    this.setThingFocus(null);
+  }
+
+  /** A cue of a moment's film: its word (once per moment), roaring water, snow sliding off a roof. */
+  private momentCue(cue: FilmCue): void {
+    const v = this.momentView;
+    const m = v?.piece.scenic;
+    if (!v || !m) return;
+    v.moment?.cue?.(cue);
+    if (cue === 'word') {
+      const key = `${v.piece.spec.id}:word`;
+      if (this.momentSaid.has(key)) return;
+      this.momentSaid.add(key);
+      // The landmark's own word counts too: tapping it later stays quiet.
+      if (m.id === 'valley') this.momentSaid.add(`${v.piece.spec.id}:viaduct`);
+      this.momentWords++;
+      this.narrator.stop();
+      this.say('scenic', m.id, { delay: 0.9 });
+    } else if (cue === 'roar') this.audio.waterRoar(2.5);
+    else if (cue === 'avalanche') this.audio.avalanche();
+  }
+
+  /** The piece of the big moment a landmark belongs to. */
+  private momentOf(tp: Tappable): number {
+    for (const v of [...this.views.values(), ...this.leftViews])
+      if (v.moment && v.group.getObjectById(tp.obj.id)) return v.piece.spec.id;
+    return -1;
+  }
+
+  /**
+   * The train on a big moment is heard: a hollow rumble on its tall viaduct,
+   * its wheels squealing in the tight loop, and the waterfall roaring nearer
+   * the camera.
+   */
+  private momentSound(dt: number, sFront: number): void {
+    const { piece, local } = this.route.locate(sFront - 4);
+    const scenic = !!piece.scenic;
+    const onDeck = scenic && inRange(piece.viaduct, local, 1);
+    const speed = Math.min(1, this.sim.speed / 10);
+    this.rumble += ((onDeck ? speed : 0) - this.rumble) * Math.min(1, dt * 3);
+    // How sharply the line bends under the train (radians per metre).
+    const bend = scenic
+      ? Math.abs(this.route.headingAt(sFront + 3) - this.route.headingAt(sFront - 3)) / 6
+      : 0;
+    const want = bend > 0.015 && this.sim.speed > 4 ? Math.min(1, (bend - 0.015) * 120) * speed : 0;
+    this.squeal += (want - this.squeal) * Math.min(1, dt * 2);
+    let roar = 0;
+    for (const v of this.views.values()) {
+      const at = v.moment?.roar;
+      if (!at) continue;
+      roar = Math.max(roar, Math.min(1, 40 / Math.max(10, this.camera.position.distanceTo(at))));
+    }
+    this.audio.scenic(this.rumble, this.squeal, roar);
   }
 
   /** A tap or a button during the film: the whistle, then the bell, in turn (the shot goes on). */
@@ -2091,15 +2234,31 @@ export class Game {
    * the music swelling.
    */
   private applyFilm(dt: number, sFront: number): void {
-    const pose = this.film.update(dt, (ds, right, up, out) => {
-      this.route.pointAt(sFront + ds, out);
-      const h = this.route.headingAt(sFront + ds);
+    const moment = this.momentView;
+    const pose = this.film.update(dt, (a, right, up, out, frame) => {
+      if (frame === 'piece' && moment) {
+        // On the moment's own piece: its arc length, to the right, up from its formation.
+        const path = moment.piece.path;
+        path.pointAt(a, out);
+        const h = path.headingAt(a);
+        out.x += -Math.sin(h) * right;
+        out.z += Math.cos(h) * right;
+        out.y += up;
+        return out;
+      }
+      const s = frame === 'mid' ? sFront - this.train.length / 2 + a : sFront + a;
+      this.route.pointAt(s, out);
+      const h = this.route.headingAt(s);
       out.x += -Math.sin(h) * right;
       out.z += Math.cos(h) * right;
       out.y += up;
       return out;
     });
     for (const cue of this.film.cues.splice(0)) {
+      if (this.film.script.kind === 'scenic') {
+        this.momentCue(cue);
+        continue;
+      }
       if (cue === 'bell') this.audio.locoBell(3);
       if (cue === 'hiss' && this.train instanceof SteamTrain) {
         this.audio.steamHiss();
@@ -2452,6 +2611,8 @@ export class Game {
       if (crossings.some((c) => Math.abs(s - c) < SEEK_CROSSING_M)) continue;
       const { piece, local } = this.route.locate(s);
       if (!ahead.includes(piece) || !this.views.get(piece.spec.id)?.ready) continue;
+      // Not on a world's big moment: its film has the camera there.
+      if (piece.scenic) continue;
       if (
         inRange(piece.tunnel, local, 20) ||
         inRange(piece.bridge, local, 10) ||
@@ -3133,7 +3294,9 @@ export class Game {
       extra: this.extraInShot(sFront),
       crossing: this.crossingFocus(sFront),
     });
+    this.checkMoment(sFront);
     if (this.film.active) this.applyFilm(dt, sFront);
+    this.momentSound(dt, sFront);
     if (this.lookBack) this.aimBack(sFront);
     if (this.inspect) this.aimAt(this.inspect, sFront);
     this.trackCamera(front, dt);
@@ -3393,7 +3556,10 @@ export class Game {
    */
   private trackCamera(front: Vector3, dt: number): void {
     const rel = tmpV.copy(this.camera.position).sub(front);
-    if (dt > 0 && this.time > 1)
+    // A film shot cuts to its own camera on purpose (and glides back): that is no jump.
+    const film = this.film.active || this.filmWas;
+    this.filmWas = this.film.active;
+    if (dt > 0 && this.time > 1 && !film)
       this.camRate = Math.max(this.camRate, rel.distanceTo(this.camRel) / Math.max(dt, 1 / 60));
     this.camRel.copy(rel);
   }
@@ -3742,6 +3908,17 @@ export class Game {
         const stop = this.route.nextStop(this.sim.s - this.train.length / 2);
         return stop?.kind === 'station' ? stop.s + this.train.length / 2 - this.sim.s : null;
       })(),
+      scenic: {
+        film: this.film.scenic ? (this.momentView?.piece.scenic?.id ?? null) : null,
+        films: this.momentFilms,
+        passed: this.route.scenicPassed,
+        ahead: [...this.route.chain, this.route.chosenCandidate()]
+          .filter((p): p is Piece => !!p?.scenic)
+          .map((p) => ({ id: p.scenic!.id, world: p.spec.world, s: p.s0, filmS: p.s0 + p.scenic!.filmS })),
+        words: this.momentWords,
+        rumble: this.rumble,
+        squeal: this.squeal,
+      },
       xmas: {
         express: this.train === this.expressModel,
         change: this.change?.to ?? null,
@@ -3970,6 +4147,23 @@ export class Game {
           this.sim.s += 5;
           this.route.update(this.sim.s);
         }
+      },
+      /**
+       * Bring the train to `before` metres short of where the film of the next
+       * big moment on the route starts (null when none is laid ahead yet).
+       */
+      toMoment: (before = 25) => {
+        const p = [...this.route.chain, this.route.chosenCandidate()].find(
+          (q) => q?.scenic && !this.momentFilmed.has(q.spec.id),
+        );
+        if (!p?.scenic) return null;
+        const to = p.s0 + p.scenic.filmS - before;
+        while (this.sim.s < to - 5) {
+          this.sim.s += 5;
+          this.route.update(this.sim.s);
+        }
+        this.sim.s = Math.max(this.sim.s, to);
+        return p.scenic.id;
       },
     };
   }

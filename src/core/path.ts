@@ -1,5 +1,6 @@
 import { CatmullRomCurve3, Vector3 } from 'three';
 import { SECOND_LAT } from './doubleTrack';
+import { SCENIC, type MomentId } from './scenic';
 import type { Vec3 } from './math';
 import type { IndexRange, PieceSpec } from './trackPlan';
 
@@ -260,6 +261,8 @@ export interface Piece {
   crossingS?: number;
   /** Local arc length of a light signal beside our track (see `signalIndex`). */
   signalS?: number;
+  /** The big moment of its world on a `scenic` piece (scenic.ts): what, where, and where its film starts. */
+  scenic?: { id: MomentId; span: Range; filmS: number };
 }
 
 /**
@@ -296,6 +299,8 @@ export function makePiece(spec: PieceSpec, s0: number): Piece {
   if (f.crossing !== undefined) piece.crossingS = path.indexToS(f.crossing);
   const sig = signalIndex(spec);
   if (sig !== undefined) piece.signalS = path.indexToS(sig);
+  const big = spec.kind === 'scenic' ? SCENIC[spec.world] : undefined;
+  if (big) piece.scenic = { id: big.id, span: path.range(big.span), filmS: path.indexToS(big.filmAt) };
   return piece;
 }
 
