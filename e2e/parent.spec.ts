@@ -129,7 +129,11 @@ test('a save from the live game (0.17.1) comes back as it was', async ({ page })
   expect(now.stickers).toEqual(live.stickers);
   expect(now.trains).toEqual(live.trains);
   expect(now.worldStations).toEqual(live.worldStations);
-  expect(now.settings).toEqual(live.settings);
+  // The parent's settings stay; a switch newer than 0.17.1 is added at its default.
+  expect(now.settings).toMatchObject({
+    ...live.settings,
+    features: expect.objectContaining(live.settings.features),
+  });
   // The parent menu counts it too.
   await openParent(page);
   await expect(page.locator('.parent-card')).toContainText(`${live.stickers.length} of`);
