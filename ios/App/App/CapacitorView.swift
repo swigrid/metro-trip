@@ -59,6 +59,7 @@ final class MetroStorePlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     private func receive(_ url: URL) {
+        CAPLog.print("⚡️  MetroStore: opened with \(url.scheme ?? "")://\(url.host ?? "")")
         guard url.scheme == "metrotrip", url.host == "import",
             let save = URLComponents(url: url, resolvingAgainstBaseURL: false)?
                 .queryItems?.first(where: { $0.name == "save" })?.value,

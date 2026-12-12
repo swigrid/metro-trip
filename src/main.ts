@@ -28,7 +28,10 @@ function hasWebGL(): boolean {
 }
 
 async function boot(): Promise<void> {
-  if (!hasWebGL()) return fallback();
+  if (!hasWebGL()) {
+    document.getElementById('boot')?.remove();
+    return fallback();
+  }
   // The app first puts together the progress kept in the web view, natively and in iCloud.
   let storage: KeyValueStore | null | undefined;
   if (__STORE__) storage = await (await import('./native/saveMirror')).prepareSave();
@@ -50,6 +53,14 @@ async function boot(): Promise<void> {
   });
   game.start();
   if (PREVIEW) showPreviewBadge(app);
+  // The first frames are drawn: the loading icon fades away.
+  requestAnimationFrame(() =>
+    requestAnimationFrame(() => {
+      const boot = document.getElementById('boot');
+      boot?.classList.add('gone');
+      setTimeout(() => boot?.remove(), 500);
+    }),
+  );
   // The app's one line for its developers (shown in Xcode's console of a debug build only):
   // is the sound on without a tap, and what progress did the save bring.
   if (__STORE__)
