@@ -1,0 +1,2 @@
+/* Shown when a parent first records a station announcement. */
+"NSMicrophoneUsageDescription" = "A parent can record a short station announcement for each world. The recordings stay on this device.";

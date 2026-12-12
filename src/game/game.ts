@@ -41,7 +41,7 @@ import {
 } from '../core/oncoming';
 import { inRange, type Piece } from '../core/path';
 import { JUNCTION_SHOW, Route, type Branch, type RemoveReason } from '../core/route';
-import { SaveStore, type Features, type Quality, type RideMode } from '../core/save';
+import { SaveStore, type Features, type KeyValueStore, type Quality, type RideMode } from '../core/save';
 import {
   ALL_STICKERS,
   isStickerId,
@@ -171,6 +171,12 @@ export interface GameOptions {
   mode?: RideMode;
   /** Flat land and no big moments (the e2e tests' seeds were written for that line). */
   flat?: boolean;
+  /** Where the progress is saved (default: local storage; the app mirrors it natively). */
+  storage?: KeyValueStore | null;
+  /** Turn the sound on at once, without waiting for the first tap (the app may; a browser does not let it). */
+  sound?: boolean;
+  /** Render at the screen's full resolution (App Store screenshots). */
+  sharp?: boolean;
 }
 
 const GROUND_TILE = 30;
@@ -275,6 +281,8 @@ interface DebugState {
   held: boolean;
   phase: string;
   fps: number;
+  /** The AudioContext's state ('running' once the sound is on). */
+  sound: string;
   pixelRatio: number;
   drawCalls: number;
   triangles: number;
@@ -729,7 +737,11 @@ export class Game {
     opts: GameOptions = {},
   ) {
     this.opts = opts;
-    this.save = new SaveStore(localStorageOrNull(), START_WORLD, TRAIN_IDS);
+    this.save = new SaveStore(
+      opts.storage === undefined ? localStorageOrNull() : opts.storage,
+      START_WORLD,
+      TRAIN_IDS,
+    );
     this.session = new PlaySession(this.save.data.settings.playMinutes);
     this.mode = opts.mode ?? this.save.data.settings.mode;
     const rewardSeed = (opts.seed ?? Math.floor(Math.random() * 1e9)) ^ 0x51ce7a;
@@ -940,6 +952,10 @@ export class Game {
         this.album.refresh();
       },
       newDay: () => this.newDay(),
+      exportSave: () => {
+        this.save.persist();
+        return JSON.stringify(this.save.data);
+      },
       saveRecording: (w, blob) => this.recordings.put(w, blob),
       playRecording: async (w) => {
         this.unlockAudio();
@@ -1026,6 +1042,7 @@ export class Game {
       document.addEventListener(ev, (e) => e.preventDefault(), { passive: false });
     this.resize();
     this.exposeDebug();
+    if (opts.sound) this.unlockAudio();
   }
 
   /**
@@ -1245,6 +1262,7 @@ export class Game {
 
   private qualityCap(q: Quality, dpr: number): number {
     if (this.opts.e2e) return 0.5;
+    if (this.opts.sharp) return dpr;
     if (q === 'low') return 1;
     if (q === 'high') return Math.min(dpr, 2);
     return Math.min(dpr, 1.5);
@@ -1419,6 +1437,14 @@ export class Game {
     this.audio.unlock();
     this.voice.preload();
     if (this.audio.ready) this.hud.soundReady();
+    // Started without a tap (the app), the sound gets going a moment later.
+    else
+      void this.audio.context
+        ?.resume()
+        .then(() => {
+          if (this.audio.ready) this.hud.soundReady();
+        })
+        .catch(() => undefined);
   }
 
   private onStop(): void {
@@ -3731,7 +3757,7 @@ export class Game {
     this.fps = this.fpsFrames / this.fpsAcc;
     this.fpsAcc = 0;
     this.fpsFrames = 0;
-    if (this.opts.e2e || this.save.data.settings.quality !== 'auto') return;
+    if (this.opts.e2e || this.opts.sharp || this.save.data.settings.quality !== 'auto') return;
     // Adaptive resolution: step down when slow for a few seconds, up again when there is headroom.
     if (this.fps < 50) this.slowFor++;
     else this.slowFor = Math.max(0, this.slowFor - 1);
@@ -3788,6 +3814,7 @@ export class Game {
       held: this.sim.held,
       phase: this.sim.phase,
       fps: Math.round(this.fps),
+      sound: this.audio.context?.state ?? 'none',
       pixelRatio: this.pixelRatio,
       drawCalls: this.renderer.info.render.calls,
       triangles: this.renderer.info.render.triangles,

@@ -2198,6 +2198,59 @@ body {
   font-size: 14px;
 }
 
+/* The parental gate: a two-digit number in words, typed on a keypad (see parentGate.ts). */
+.parent-card.gate {
+  width: min(420px, calc(100vw - 32px));
+  text-align: center;
+}
+
+.parent-card .gate-ask {
+  margin: 12px 0 4px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.parent-card .gate-typed {
+  margin: 4px 0;
+  font-size: 30px;
+  letter-spacing: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.parent-card .gate-keys {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 10px auto 0;
+  max-width: 300px;
+}
+
+.parent-card .gate-keys button {
+  font-size: 24px;
+  min-height: 56px;
+}
+
+/* The zero sits under the eight, as on a phone's keypad. */
+.parent-card .gate-keys button:last-child {
+  grid-column: 2;
+}
+
+.parent-card .gate-keys button[data-v='erase'] {
+  grid-column: 1;
+  grid-row: 4;
+}
+
+.parent-card .licenses ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  font-size: 14px;
+  color: #3a4350;
+}
+
+.parent-card .licenses .mit {
+  font-size: 12px;
+}
+
 /* ---------- end of the day ---------- */
 
 .sleep {

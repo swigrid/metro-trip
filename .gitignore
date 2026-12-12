@@ -12,3 +12,5 @@ dist-dev/
 dist-subdir/
 __pycache__/
 site/
+dist-store/
+ios/build/

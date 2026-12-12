@@ -288,8 +288,11 @@ rodič v rodičovskom menu.
 
 ## Pre rodiča
 
-**Rodičovské menu** sa otvorí, keď **podržíš pravý horný roh obrazovky 3 sekundy** (objaví sa krúžok). V menu
-nastavíš:
+**Rodičovské menu** sa otvorí, keď **podržíš pravý horný roh obrazovky 3 sekundy** (objaví sa krúžok). Je v jazyku
+zariadenia: po slovensky, po česky, inak po anglicky (hra sama zostáva bez písmen). Pred nahrávaním hlásení, teda
+skôr, než sa zariadenie spýta na mikrofón, príde **úloha pre dospelého**: číslo napísané slovami (napríklad
+„štyridsaťsedem“) treba naťukať na klávesnici s číslicami. Dieťa, ktoré nevie čítať, ju náhodou takmer nevyrieši;
+platí, kým sa menu nezavrie. V menu nastavíš:
 
 - **koniec dňa: čas hrania** (10, 15, 20 alebo 30 minút, prípadne vypnuté; predvolene 15 minút). Keď čas uplynie,
   na trati sa počas cesty domov postupne zotmie (aj na snehu či v púšti, svetlá vlaku a okná sa rozsvietia), vlak
@@ -315,6 +318,7 @@ nastavíš:
   **Obľúbený svet rastie**, každé zvlášť zapnuté alebo vypnuté (aj ovládačom),
 - **vymazanie postupu**: album, odomknuté súpravy, odomknuté a objavené svety, farby vlakov, vlastná stanica a
   počty staníc v svetoch, podľa ktorých sa ráta obľúbený svet (nastavenia ostanú).
+- **súkromie a licencie**: čo hra ukladá (nič neposiela na internet) a licencie diel, ktoré hra používa.
 
 Hra si pamätá album, odomknuté súpravy, objavené svety, vybranú súpravu a nastavenia (localStorage v
 zariadení). Postup prežije reštart aj aktualizáciu hry a funguje bez internetu. Nepoužíva sieť, analytiku ani
@@ -345,6 +349,11 @@ kosoštvorci tlačidiel. Výhybky ukazujú smerový kríž, kamery bočné tlač
 nápovedy zmiznú. Vibrácia pri trúbení a iskre funguje tam, kde ju prehliadač podporuje (Safari na iPade zatiaľ
 nie).
 
+**Klávesnica** (Mac, iPad s klávesnicou, neskôr diaľkový ovládač Android TV) robí to isté ako ovládač, len bez
+nakreslených tlačidiel: šípky ako smerový kríž, Enter a medzerník ako spodné tlačidlo, Esc, Backspace a H ako pravé
+(trúbenie, späť), S zastaviť a pustiť, A album, D depo, Q a E (alebo Page Up a Page Down) kamery. Klávesnica platí od
+prvého stlačenia, kým sa niekto nedotkne obrazovky.
+
 **Spárovanie s iPadom:** Nastavenia → Bluetooth. Xbox: podrž párovacie tlačidlo navrchu ovládača, kým logo
 rýchlo bliká. DualSense/DualShock: podrž PS a Create (Share), kým svetelný pruh bliká. Potom ťukni na ovládač v
 zozname. Safari ukáže ovládač hre až po prvom stlačení jeho tlačidla (aj v hre spustenej z plochy). Zvuk a
@@ -370,6 +379,34 @@ hlas sa zapnú až po prvom dotyku obrazovky, stlačenie ovládača Safari za ge
 
 V možnostiach Riadeného prístupu môžeš vypnúť otáčanie obrazovky (hra ide na šírku aj na výšku) a nastaviť aj
 časový limit zariadenia.
+
+## Aplikácia pre iPhone a iPad (App Store)
+
+Tá istá hra zabalená celá do aplikácie cez [Capacitor](https://capacitorjs.com) 9 (projekt Xcode v `ios/`, bundle
+ID `com.swigrid.metrotrip`). Nič sa nesťahuje z webu: hra sa zostaví s `STORE=1` do `dist-store/` a Capacitor ju
+skopíruje do aplikácie. Oproti webu:
+
+- bez service workera a bez aktualizácií z webu (aktualizuje sa len cez App Store);
+- zvuk ide hneď od štartu, bez prvého ťuknutia (aplikácia to smie);
+- postup sa okrem úložiska web view ukladá aj natívne do UserDefaults a do iCloudu rodiča (iCloud Key-Value Store),
+  aby ho systém nikdy nezmazal a bol rovnaký na všetkých zariadeniach rodiny. Pri štarte sa kópie zlúčia, nič
+  získané sa nestratí (`src/core/saveMerge.ts`, `src/native/saveMirror.ts`, natívna časť
+  `ios/App/App/CapacitorView.swift`);
+- celá obrazovka bez stavového riadku, domovský indikátor sa skryje a ťah od okraja najprv len ukáže indikátor;
+- ikona 1024 px bez priehľadnosti a úvodná obrazovka v tmavomodrej s ikonou (`npm run icons`), manifest súkromia
+  `PrivacyInfo.xcprivacy`, popis mikrofónu v angličtine, slovenčine a češtine.
+
+```sh
+npm run build:store  # hra pre aplikáciu do dist-store/
+npm run ios:sync     # build:store a skopírovanie do ios/
+npm run ios:build    # zostavenie pre iOS simulátor bez podpisu (Xcode 26+)
+npm run test:store   # Playwright nad dist-store: nič z webu, žiadny service worker, rodičovské menu
+node scripts/store-shots.mjs  # zábery do App Store (store/screenshots/, po build:store)
+```
+
+Podpisovanie, TestFlight a odoslanie do App Store idú cez účet firmy v Apple Developer Programe (Xcode → Signing &
+Capabilities, tím firmy; schopnosť iCloud podľa `ios/App/App/App.entitlements`). Texty obchodu, odpovede do App Store
+Connect, poznámky pre kontrolu a zásady ochrany súkromia sú v `store/`.
 
 ## Vývoj
 
