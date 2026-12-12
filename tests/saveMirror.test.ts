@@ -33,3 +33,14 @@ describe('the app puts the saves of the web view, the device and iCloud together
     expect(out.stations).toBe(20);
   });
 });
+
+describe('announcements travel to the app’s files as base64', () => {
+  it('comes back byte for byte, with its type', async () => {
+    const { toBase64, fromBase64 } = await import('../src/native/recordings');
+    const bytes = new Uint8Array(70_000).map((_, i) => (i * 37) % 256);
+    const b64 = await toBase64(new Blob([bytes], { type: 'audio/mp4' }));
+    const back = fromBase64(b64, 'audio/mp4');
+    expect(back.type).toBe('audio/mp4');
+    expect(new Uint8Array(await back.arrayBuffer())).toEqual(bytes);
+  });
+});

@@ -391,7 +391,8 @@ skopíruje do aplikácie. Oproti webu:
 - postup sa okrem úložiska web view ukladá aj natívne do UserDefaults a do iCloudu rodiča (iCloud Key-Value Store),
   aby ho systém nikdy nezmazal a bol rovnaký na všetkých zariadeniach rodiny. Pri štarte sa kópie zlúčia, nič
   získané sa nestratí (`src/core/saveMerge.ts`, `src/native/saveMirror.ts`, natívna časť
-  `ios/App/App/CapacitorView.swift`);
+  `ios/App/App/CapacitorView.swift`); nahrávky hlásení staníc sú súbory aplikácie (Application Support, v zálohe
+  zariadenia), nie len v IndexedDB web view (`src/native/recordings.ts`);
 - celá obrazovka bez stavového riadku, domovský indikátor sa skryje a ťah od okraja najprv len ukáže indikátor;
 - ikona 1024 px bez priehľadnosti a úvodná obrazovka v tmavomodrej s ikonou (`npm run icons`), manifest súkromia
   `PrivacyInfo.xcprivacy`, popis mikrofónu v angličtine, slovenčine a češtine.

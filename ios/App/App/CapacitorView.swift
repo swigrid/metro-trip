@@ -36,6 +36,10 @@ final class MetroStorePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "read", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "write", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "takeImport", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "putRecording", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "getRecording", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "deleteRecording", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "listRecordings", returnType: CAPPluginReturnPromise),
     ]
 
     private static let key = "metro-na-vylete:v1"
@@ -67,6 +71,71 @@ final class MetroStorePlugin: CAPPlugin, CAPBridgedPlugin {
         else { return }
         pendingImport = save
         notifyListeners("import", data: ["value": save])
+    }
+
+    // MARK: the parent's station announcements, as files of the app (see src/native/recordings.ts)
+
+    /// Application Support/recordings: kept with the app and in the device's backups.
+    private func recordingsDir() throws -> URL {
+        let base = try FileManager.default.url(
+            for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+        let dir = base.appendingPathComponent("recordings", isDirectory: true)
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// Only world names (letters) make file names, nothing that could leave the folder.
+    private func worldName(_ call: CAPPluginCall) -> String? {
+        guard let w = call.getString("world"), !w.isEmpty, w.allSatisfy({ $0.isLetter }) else { return nil }
+        return w
+    }
+
+    @objc func putRecording(_ call: CAPPluginCall) {
+        guard let w = worldName(call), let b64 = call.getString("data"), let data = Data(base64Encoded: b64),
+            data.count < 8 * 1024 * 1024
+        else {
+            call.reject("bad recording")
+            return
+        }
+        do {
+            let dir = try recordingsDir()
+            try data.write(to: dir.appendingPathComponent("\(w).audio"), options: .atomic)
+            try (call.getString("type") ?? "audio/mp4").write(
+                to: dir.appendingPathComponent("\(w).type"), atomically: true, encoding: .utf8)
+            call.resolve()
+        } catch {
+            call.reject("could not save the recording")
+        }
+    }
+
+    @objc func getRecording(_ call: CAPPluginCall) {
+        guard let w = worldName(call), let dir = try? recordingsDir() else {
+            call.resolve([:])
+            return
+        }
+        let file = dir.appendingPathComponent("\(w).audio")
+        guard let data = try? Data(contentsOf: file) else {
+            call.resolve([:])
+            return
+        }
+        let type = (try? String(contentsOf: dir.appendingPathComponent("\(w).type"), encoding: .utf8)) ?? "audio/mp4"
+        let created = (try? FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date)?
+            .map { $0.timeIntervalSince1970 * 1000 } ?? 0
+        call.resolve(["data": data.base64EncodedString(), "type": type, "created": created])
+    }
+
+    @objc func deleteRecording(_ call: CAPPluginCall) {
+        if let w = worldName(call), let dir = try? recordingsDir() {
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent("\(w).audio"))
+            try? FileManager.default.removeItem(at: dir.appendingPathComponent("\(w).type"))
+        }
+        call.resolve()
+    }
+
+    @objc func listRecordings(_ call: CAPPluginCall) {
+        let files = (try? recordingsDir()).flatMap { try? FileManager.default.contentsOfDirectory(atPath: $0.path) } ?? []
+        let worlds = files.filter { $0.hasSuffix(".audio") }.map { String($0.dropLast(".audio".count)) }
+        call.resolve(["worlds": worlds.sorted()])
     }
 
     @objc func takeImport(_ call: CAPPluginCall) {

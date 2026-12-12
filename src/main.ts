@@ -3,6 +3,7 @@ import { Game } from './game/game';
 import { isWorldId } from './core/types';
 import { PREVIEW } from './core/edition';
 import type { KeyValueStore } from './core/save';
+import type { Recordings } from './audio/recordings';
 import { showPreviewBadge } from './ui/previewBadge';
 import { lang } from './ui/i18n';
 import { PARENT_TEXTS } from './ui/parentTexts';
@@ -34,7 +35,13 @@ async function boot(): Promise<void> {
   }
   // The app first puts together the progress kept in the web view, natively and in iCloud.
   let storage: KeyValueStore | null | undefined;
-  if (__STORE__) storage = await (await import('./native/saveMirror')).prepareSave();
+  let recordings: Recordings | undefined;
+  if (__STORE__) {
+    const { nativeSave, prepareSave } = await import('./native/saveMirror');
+    storage = await prepareSave();
+    // The parent's announcements as files of the app (with the native side only).
+    if (nativeSave()) recordings = await (await import('./native/recordings')).prepareRecordings();
+  }
   const seed = params.get('seed');
   const world = params.get('world');
   const mode = params.get('mode');
@@ -48,6 +55,7 @@ async function boot(): Promise<void> {
     ...(isWorldId(world) ? { world } : {}),
     ...(mode === 'trip' || mode === 'driver' ? { mode } : {}),
     ...(storage !== undefined ? { storage } : {}),
+    ...(recordings ? { recordings } : {}),
     // In the app the sound may start at once (the web view needs no first tap there).
     sound: __STORE__,
   });
@@ -64,13 +72,14 @@ async function boot(): Promise<void> {
   // The app's one line for its developers (shown in Xcode's console of a debug build only):
   // is the sound on without a tap, and what progress did the save bring.
   if (__STORE__)
-    setTimeout(() => {
+    setTimeout(async () => {
       const m = (window as unknown as { __metro?: { state: Record<string, unknown> } }).__metro;
+      const recorded = recordings ? (await recordings.list()).length : -1;
       const save = storage?.getItem('metro-na-vylete:v1');
       const d = save ? (JSON.parse(save) as { stickers?: unknown[]; trains?: unknown[] }) : null;
       console.warn(
         `[metro] sound=${String(m?.state.sound)} stickers=${d?.stickers?.length ?? 0} trains=${d?.trains?.length ?? 0}` +
-          ` screen=${innerWidth}x${innerHeight}@${devicePixelRatio} fps=${String(m?.state.fps)}`,
+          ` recordings=${recorded} screen=${innerWidth}x${innerHeight}@${devicePixelRatio} fps=${String(m?.state.fps)}`,
       );
     }, 8000);
 }

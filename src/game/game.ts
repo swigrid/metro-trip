@@ -134,7 +134,7 @@ import { iconFor, TrainPicker } from '../ui/trainPicker';
 import { Album } from '../ui/album';
 import { RewardsUi } from '../ui/rewards';
 import { STICKER_ART } from '../ui/stickers';
-import { RecordingStore } from '../audio/recordings';
+import { RecordingStore, type Recordings } from '../audio/recordings';
 import { MUSIC_BOX } from '../audio/carols';
 import { hasWire, supportPositions } from '../core/catenary';
 import {
@@ -177,6 +177,8 @@ export interface GameOptions {
   sound?: boolean;
   /** Render at the screen's full resolution (App Store screenshots). */
   sharp?: boolean;
+  /** Where the parent's announcements are kept (default: IndexedDB; the app keeps them in files). */
+  recordings?: Recordings;
 }
 
 const GROUND_TILE = 30;
@@ -659,7 +661,7 @@ export class Game {
   private tapped = 0;
   private frames = 0;
   private readonly sleepOverlay: SleepOverlay;
-  private readonly recordings = new RecordingStore();
+  private readonly recordings: Recordings;
   private readonly clips = new Map<number, AudioBuffer>();
   private paused = false;
   /** Until then the horn is still sounding and more presses are ignored (performance.now, ms). */
@@ -737,6 +739,7 @@ export class Game {
     opts: GameOptions = {},
   ) {
     this.opts = opts;
+    this.recordings = opts.recordings ?? new RecordingStore();
     this.save = new SaveStore(
       opts.storage === undefined ? localStorageOrNull() : opts.storage,
       START_WORLD,
