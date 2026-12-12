@@ -32,7 +32,7 @@ const ARM_RIM = 30;
 const ARM_FLOOR = 9;
 const STEP = 8;
 /** The film's low camera stands on the valley floor this far down the valley (to the left), at first and at last. */
-const FILM_LOW = [-58, -51] as const;
+const FILM_LOW = [-88, -80] as const;
 
 interface ValleyPlan {
   valley: Valley;
@@ -100,7 +100,7 @@ export function layValley(
   let z = centre.z - right[1] * 16;
   let open = true;
   for (let along = 16; along < HORIZON; along += STEP) {
-    if (along > 60 && Math.cos(a) > 0.02)
+    if (along > 110 && Math.cos(a) > 0.02)
       a += Math.sign(across - a) * Math.min(Math.abs(across - a), STEP / 140);
     x += Math.cos(a) * STEP;
     z += Math.sin(a) * STEP;
