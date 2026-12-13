@@ -55,6 +55,8 @@ export interface Features {
   grow: boolean;
   /** The Christmas world off the snowy mountains (see worlds.ts): there all year round unless switched off. */
   christmas: boolean;
+  /** The big moment of every world and its film shot (see scenic.ts): a viaduct over a valley, a loop round a peak... */
+  scenic: boolean;
 }
 
 export const DEFAULT_FEATURES: Features = {
@@ -67,6 +69,7 @@ export const DEFAULT_FEATURES: Features = {
   pull: true,
   grow: true,
   christmas: true,
+  scenic: true,
 };
 
 /** The worlds a new game starts with, and the order the others open in. */
@@ -201,6 +204,7 @@ export function parseSave(raw: string | null, startWorld: WorldId, trainIds: rea
     pull: flag('pull'),
     grow: flag('grow'),
     christmas: flag('christmas'),
+    scenic: flag('scenic'),
   };
   const worldStations: WorldCounts = {};
   const rawCounts = d.worldStations && typeof d.worldStations === 'object' ? d.worldStations : {};

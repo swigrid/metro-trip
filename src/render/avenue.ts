@@ -164,6 +164,9 @@ export function* buildAvenue(ctx: AvenueCtx): Generator<void, AvenueBuild, void>
   type Kind = 'continues' | 'corner' | 'joins';
   const gaps: { s0: number; s1: number; kind: Kind }[] = [];
   if (tunnel) gaps.push({ s0: tunnel.s0 - TUNNEL_ROOM, s1: tunnel.s1 + TUNNEL_ROOM, kind: 'corner' });
+  // The river's valley (the city's big moment): the avenue turns off before it and comes back after.
+  const river = piece.scenic?.id === 'river' ? piece.viaduct : undefined;
+  if (river) gaps.push({ s0: river.s0 - TUNNEL_ROOM, s1: river.s1 + TUNNEL_ROOM, kind: 'corner' });
   if (piece.crossingS !== undefined)
     gaps.push({ s0: piece.crossingS - crossingHalf, s1: piece.crossingS + crossingHalf, kind: 'joins' });
   let taken = -1;

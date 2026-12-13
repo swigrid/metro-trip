@@ -1,6 +1,7 @@
 import type { Rng } from './rng';
 import { pickRoad, type RoadKind } from './crossing';
 import { wrapAngle, type Pose, type Vec3 } from './math';
+import { SCENIC } from './scenic';
 import type { PieceKind, WorldId } from './types';
 
 /** Distance between control points of a piece, in metres. */
@@ -46,13 +47,15 @@ export interface PieceSpec {
 interface KindProfile {
   steps: number;
   heights: readonly number[];
+  /** Exact heading change before each step (`null`: a gentle random bend); see scenic.ts. */
+  turns?: readonly (number | null)[];
   /** Indices (i0, i1]: segments in this range keep their heading. */
   straight?: IndexRange;
   curvature: number;
   features: PieceFeatures;
 }
 
-export const PROFILES: Record<PieceKind, KindProfile> = {
+export const PROFILES: Record<Exclude<PieceKind, 'scenic'>, KindProfile> = {
   plain: { steps: 9, heights: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0], curvature: 0.45, features: {} },
   hills: {
     steps: 9,
@@ -105,6 +108,20 @@ export const PROFILES: Record<PieceKind, KindProfile> = {
   },
 };
 
+/** The shape of a piece: its kind's, or for the big moment of a world that world's (scenic.ts). */
+export function profileOf(kind: PieceKind, world: WorldId): KindProfile {
+  if (kind !== 'scenic') return PROFILES[kind];
+  const def = SCENIC[world];
+  if (!def) throw new Error(`No big moment in ${world}`);
+  return {
+    steps: def.heights.length - 1,
+    heights: def.heights,
+    turns: def.turns,
+    curvature: 0.3,
+    features: def.features,
+  };
+}
+
 /** Gentle pull of the heading back to +X so the endless track never spirals into itself. */
 const RESTORE = 0.06;
 
@@ -120,14 +137,16 @@ export interface PlanInput {
 }
 
 export function planPiece({ id, world, kind, start, bias, side = 1, rng, after }: PlanInput): PieceSpec {
-  const prof = PROFILES[kind];
+  const prof = profileOf(kind, world);
   const points: Vec3[] = [{ x: start.x, y: prof.heights[0] ?? 0, z: start.z }];
   let a = start.ang;
   let x = start.x;
   let z = start.z;
   for (let i = 1; i <= prof.steps; i++) {
     const keep = prof.straight && i > prof.straight[0] && i <= prof.straight[1];
-    if (i === 2 && bias !== 0) a += bias;
+    const exact = prof.turns?.[i];
+    if (typeof exact === 'number') a += exact;
+    else if (i === 2 && bias !== 0) a += bias;
     else if (i === 2 && bias === 0) a += rng.range(-0.5, 0.5) * prof.curvature;
     else if (i > 2 && !keep) {
       // Keep the last segment gentle so the next junction starts calmly.

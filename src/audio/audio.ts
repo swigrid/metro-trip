@@ -82,6 +82,18 @@ export class AudioEngine {
   private hiss: Loop | null = null;
   private ambient: Loop | null = null;
   private rain: Loop | null = null;
+  /**
+   * The big moments of the worlds: the hollow rumble of the deck of a tall
+   * viaduct (our train's), the squeal of its wheels in a tight bend (ours
+   * too) and the roar of a waterfall near the camera.
+   */
+  private deck: Loop | null = null;
+  private water: Loop | null = null;
+  private whine: { osc: OscillatorNode; gain: GainNode } | null = null;
+  /** How hollow the deck is now (0..1): rail joints there sound a deep "dum" too. */
+  private deckNow = 0;
+  /** The waterfall roars louder for a while (its shot in a film). */
+  private roarBoost = 0;
   private volume = 0.8;
   private nextBird = 2;
   private clackAcc = 0;
@@ -138,6 +150,23 @@ export class AudioEngine {
         this.hiss = this.loop('bandpass', 4200, 2.5);
         this.ambient = this.loop('lowpass', 800, 0.5);
         this.rain = this.loop('highpass', 2400, 0.3);
+        this.water = this.loop('bandpass', 700, 0.4);
+        this.deck = this.loop('lowpass', 110, 3);
+        // The deck's rumble and the wheels' squeal are our train's: they go with it (see trainIn).
+        this.deck.gain.disconnect();
+        this.deck.gain.connect(this.trainIn!);
+        const osc = this.ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.value = 2900;
+        const wg = this.ctx.createGain();
+        wg.gain.value = 0;
+        const bp = this.ctx.createBiquadFilter();
+        bp.type = 'bandpass';
+        bp.frequency.value = 3100;
+        bp.Q.value = 4;
+        osc.connect(bp).connect(wg).connect(this.trainIn!);
+        osc.start();
+        this.whine = { osc, gain: wg };
       }
       if (this.ctx.state !== 'running') void this.ctx.resume();
       // A silent blip fully unlocks output on older iOS.
@@ -552,6 +581,20 @@ export class AudioEngine {
       case 'lighthouse':
         t(523, 0, 1.0, 'sine', 0.1, 1046);
         break;
+      case 'viaduct':
+        // A deep stone boom and its echo down the valley.
+        t(98, 0, 0.9, 'sine', 0.14, 70);
+        t(98, 0.35, 0.8, 'sine', 0.06, 70);
+        break;
+      case 'falls':
+        this.burst(1.1, 0.16, 900, 'bandpass', 0, 0.5);
+        this.burst(0.5, 0.1, 2600, 'highpass', 0.1);
+        break;
+      case 'mountain':
+        // A call that echoes back from the peak.
+        [523, 659, 784].forEach((f, i) => t(f, i * 0.16, 0.22, 'triangle', 0.07));
+        [523, 659, 784].forEach((f, i) => t(f, 0.7 + i * 0.16, 0.22, 'triangle', 0.025));
+        break;
       case 'house':
         [784, 988, 1175].forEach((f, i) => t(f, i * 0.1, 0.2, 'triangle', 0.07));
         break;
@@ -907,6 +950,57 @@ export class AudioEngine {
     [784, 988, 1175, 1568, 1976, 2349].forEach((f, i) => this.bell(f, i * 0.07, 0.7, 0.045));
   }
 
+  /**
+   * The continuous sounds of a world's big moment: `rumble` (0..1) the hollow
+   * deck of a tall viaduct under our train, `squeal` its wheels in a tight
+   * bend, `roar` a waterfall near the camera.
+   */
+  scenic(rumble: number, squeal: number, roar: number): void {
+    if (!this.ready || !this.ctx) return;
+    const now = this.ctx.currentTime;
+    this.deckNow = rumble;
+    this.deck!.gain.gain.setTargetAtTime(rumble * 0.34, now, 0.2);
+    // The squeal wavers a little, like real wheels on a curve.
+    const w = this.whine!;
+    w.gain.gain.setTargetAtTime(squeal * 0.05, now, 0.25);
+    w.osc.frequency.setTargetAtTime(2800 + Math.sin(now * 2.3) * 160 + Math.sin(now * 7.1) * 60, now, 0.05);
+    this.roarBoost = Math.max(0, this.roarBoost - 1 / 60);
+    const loud = Math.min(1, roar * (1 + Math.min(1, this.roarBoost) * 0.8));
+    this.water!.gain.gain.setTargetAtTime(loud * 0.16, now, 0.4);
+    this.water!.filter.frequency.setTargetAtTime(500 + loud * 500, now, 0.4);
+  }
+
+  /** The waterfall roars louder for `seconds` (its shot in a film). */
+  waterRoar(seconds: number): void {
+    this.roarBoost = seconds;
+  }
+
+  /** Snow slides off a mountainside over a gallery's roof: a soft rumble and a long hiss. */
+  avalanche(): void {
+    this.burst(2.6, 0.22, 260, 'lowpass', 0, 0.8);
+    this.burst(2.2, 0.08, 1400, 'bandpass', 0.3, 0.6);
+    this.burst(1.4, 0.05, 3600, 'highpass', 0.9);
+  }
+
+  /** A sandstorm rolls past: wind rising and falling, sand hissing. */
+  sandstorm(): void {
+    this.burst(4.5, 0.16, 420, 'bandpass', 0, 0.5);
+    this.burst(3.8, 0.07, 2400, 'highpass', 0.6);
+    this.burst(2.5, 0.09, 900, 'bandpass', 1.4, 0.8);
+  }
+
+  /** A lighthouse's foghorn: one deep, long note far over the water. */
+  foghorn(): void {
+    this.tone(98, 0, 2.2, 'sawtooth', 0.05);
+    this.tone(147, 0, 2.2, 'triangle', 0.04);
+  }
+
+  /** A lift bridge's warning bell as its span comes down, and its motors humming. */
+  liftBell(): void {
+    for (let i = 0; i < 6; i++) this.bell(1175, i * 0.5, 0.35, 0.05);
+    this.tone(55, 0, 3.2, 'sawtooth', 0.025);
+  }
+
   /** Soft lullaby when the metro goes to sleep in the depot. */
   lullaby(): void {
     const notes = [784, 659, 587, 523, 587, 523, 440, 392];
@@ -934,6 +1028,16 @@ export class AudioEngine {
       this.onTrain(() => {
         this.tone(95, 0, 0.05, 'triangle', 0.07 * v);
         this.tone(95, 0.11, 0.05, 'triangle', 0.06 * v);
+        // On a tall viaduct every joint booms in its hollow deck too.
+        if (this.deckNow > 0.2) {
+          this.tone(58, 0, 0.45, 'sine', 0.12 * this.deckNow, 46);
+          this.tone(58, 0.11, 0.4, 'sine', 0.1 * this.deckNow, 46);
+        }
+        // In a tunnel or a gallery the joints come back as an echo.
+        if (inTunnel) {
+          this.tone(95, 0.2, 0.06, 'triangle', 0.035 * v);
+          this.tone(95, 0.31, 0.06, 'triangle', 0.03 * v);
+        }
       });
     }
     if (world === 'jungle' || world === 'meadow') {

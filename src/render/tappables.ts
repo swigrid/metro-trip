@@ -69,7 +69,14 @@ export type TapKind =
   | 'xmasTree'
   /** ...and what grows there when it is the favourite world. */
   | 'skater'
-  | 'gingerbreadMan';
+  | 'gingerbreadMan'
+  /** The big moments of the worlds (core/scenic.ts): what they are built round. */
+  | 'viaduct'
+  | 'falls'
+  | 'mountain'
+  | 'skyscraper'
+  | 'puddle'
+  | 'liftBridge';
 
 export type Motion = 'jump' | 'spin' | 'wiggle' | 'pulse' | 'none';
 

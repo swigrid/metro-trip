@@ -11,7 +11,7 @@ export interface WorldDef {
    */
   kinds: Partial<Record<PieceKind, number>>;
   /** Kind of the first piece of the world, the one visible from the junction. */
-  signature: PieceKind;
+  signature: Exclude<PieceKind, 'scenic'>;
   /** Water lies along one side of the line; branches always turn inland. */
   water?: boolean;
   /**
@@ -42,7 +42,7 @@ export const SIDE_WORLD_CHANCE = 0.5;
 
 const W = (
   id: WorldId,
-  signature: PieceKind,
+  signature: Exclude<PieceKind, 'scenic'>,
   kinds: WorldDef['kinds'],
   env: EnvParams,
   water = false,

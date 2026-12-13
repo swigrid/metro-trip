@@ -29,6 +29,9 @@ else {
   const mode = params.get('mode');
   const game = new Game(app, {
     e2e: params.has('e2e'),
+    // The e2e tests keep the flat land and the line their seeds were written for, unless they ask
+    // for the big moments and the land's relief (`&scenic`).
+    flat: params.has('e2e') && !params.has('scenic'),
     ...(seed ? { seed: Number(seed) } : {}),
     ...(isWorldId(world) ? { world } : {}),
     ...(mode === 'trip' || mode === 'driver' ? { mode } : {}),

@@ -27,6 +27,7 @@ import { sweep } from './sweep';
 import type { TapKind, TapOptions, TapRegistry, Tappable } from './tappables';
 import type { StationInfo } from './structures';
 import { christmas } from './xmasDecor';
+import { CLIFF_SEA, liftOpening } from './scenic';
 
 export interface DecorCtx {
   piece: Piece;
@@ -213,7 +214,7 @@ export const QUAY_Y = 0.35;
 function waterSide(
   ctx: DecorCtx,
   near: number,
-  shore: { color: number; width: number; y: number } | null,
+  shore: { color: number; width: number; y: number; gap?: [number, number] } | null,
 ): void {
   const { piece, side, b } = ctx;
   // The first piece of a run along the water starts at a junction: its shore comes in at an
@@ -270,11 +271,26 @@ function waterSide(
     owner: ctx.owner,
     edge,
   });
-  if (shore)
-    b.triangles(
-      sweep(piece.path, [], { step: 4, flat: true, profileAt: strip(3.2, near + shore.width, shore.y) }),
-      shore.color,
-    );
+  if (shore) {
+    const g = shore.gap;
+    const parts: [number, number][] = g
+      ? [
+          [0, g[0]],
+          [g[1], L],
+        ]
+      : [[0, L]];
+    for (const [s0, s1] of parts)
+      b.triangles(
+        sweep(piece.path, [], {
+          s0,
+          s1,
+          step: 4,
+          flat: true,
+          profileAt: strip(3.2, near + shore.width, shore.y),
+        }),
+        shore.color,
+      );
+  }
 }
 
 /** Where the water begins at a junction, the shore reaches the line this far along (metres). */
@@ -501,20 +517,22 @@ function* mountains(ctx: DecorCtx): Steps {
 function* sea(ctx: DecorCtx): Steps {
   const { rng, piece, side } = ctx;
   const L = piece.path.length;
+  // On the cliff (the sea's big moment) the water comes to the foot of the rock, no beach.
+  const cliff = piece.scenic?.id === 'cliff';
   yield;
-  waterSide(ctx, 15, { color: 0xf0dcaa, width: 2, y: 0.04 });
+  waterSide(ctx, cliff ? CLIFF_SEA : 15, cliff ? null : { color: 0xf0dcaa, width: 2, y: 0.04 });
   yield;
   for (let i = 0; i < 14; i++) {
     const s = findSpot(ctx, 6, 30, 2.4, -side as 1 | -1);
     if (s) put(ctx, { x: s.x, z: s.z, ry: rng.next() * 6, s: rng.range(0.9, 1.25) }, (bb) => P.palm(bb, rng));
   }
   yield;
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < (cliff ? 0 : 4); i++) {
     const s = findSpot(ctx, 6, 12, 1.5, side);
     if (s) put(ctx, { x: s.x, z: s.z, ry: rng.next() * 6 }, (bb) => P.beachUmbrella(bb, rng));
   }
   yield;
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < (cliff ? 0 : 2); i++) {
     const s = findSpot(ctx, 7, 12, 1, side);
     if (s)
       addTap(
@@ -552,7 +570,7 @@ function* sea(ctx: DecorCtx): Steps {
   yield;
   const lhSpot = spotAt(piece, L * 0.78, side * 16.5);
   yield;
-  if (ctx.clear(lhSpot.x, lhSpot.z, 4)) {
+  if (!cliff && ctx.clear(lhSpot.x, lhSpot.z, 4)) {
     const lh = P.makeObject((bb, gl) => P.lighthouseBody(bb, gl));
     const beam = new Mesh(lighthouseBeamGeo(), lighthouseBeamMat(ctx));
     beam.position.y = 11;
@@ -776,7 +794,9 @@ function* harbor(ctx: DecorCtx): Steps {
   const { rng, piece, side } = ctx;
   const L = piece.path.length;
   yield;
-  waterSide(ctx, 14, { color: 0x9aa1a8, width: 1, y: QUAY_Y });
+  // Over the canal of a lift bridge (the harbour's big moment) the quay leaves an opening.
+  const opening = liftOpening(piece);
+  waterSide(ctx, 14, { color: 0x9aa1a8, width: 1, y: QUAY_Y, ...(opening ? { gap: opening } : {}) });
   yield;
   // The gantry crane's place on the quay first, then bollards along the rest of its edge.
   const cs = spotAt(piece, L * 0.45, side * 10.5);
@@ -784,6 +804,7 @@ function* harbor(ctx: DecorCtx): Steps {
   if (crane) ctx.block(cs.x, cs.z, 3.4, 'big');
   // Quay edge with bollards.
   for (let s = 6; s < L - 4; s += 12) {
+    if (opening && s > opening[0] - 2 && s < opening[1] + 2) continue;
     const sp = spotAt(piece, s, side * 13.6);
     put(ctx, { x: sp.x, z: sp.z, y: 0.35 }, (bb) => P.bollard(bb));
   }
@@ -978,7 +999,7 @@ function waterMesh(positions: number[], world: WorldId): Mesh {
 }
 
 let beamGeo: BufferGeometry | null = null;
-function lighthouseBeamGeo(): BufferGeometry {
+export function lighthouseBeamGeo(): BufferGeometry {
   if (!beamGeo) {
     beamGeo = new ConeGeometry(2.6, 30, 10, 4, true);
     beamGeo.rotateZ(Math.PI / 2);

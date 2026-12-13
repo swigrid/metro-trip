@@ -57,6 +57,12 @@
       "speed": 0.85,
       "heard": "A camel."
     },
+    "a-canyon": {
+      "text": "A canyon",
+      "say": "A canyon",
+      "speed": 0.85,
+      "heard": "A canyons"
+    },
     "a-car": {
       "text": "A car",
       "say": "A car.",
@@ -201,6 +207,12 @@
       "speed": 0.9,
       "heard": "A monkey."
     },
+    "a-mountain": {
+      "text": "A mountain",
+      "say": "A mountain,",
+      "speed": 0.9,
+      "heard": "A mountain."
+    },
     "a-palm-tree": {
       "text": "A palm tree",
       "say": "A palm tree",
@@ -218,6 +230,12 @@
       "say": "A polar bear!",
       "speed": 0.95,
       "heard": "A polar bear."
+    },
+    "a-puddle": {
+      "text": "A puddle",
+      "say": "A puddle.",
+      "speed": 0.85,
+      "heard": "A Puddle"
     },
     "a-pyramid": {
       "text": "A pyramid",
@@ -266,6 +284,12 @@
       "say": "A ship.",
       "speed": 0.95,
       "heard": "A ship."
+    },
+    "a-skyscraper": {
+      "text": "A skyscraper",
+      "say": "A skyscraper.",
+      "speed": 0.9,
+      "heard": "A skyscraper."
     },
     "a-sledge": {
       "text": "A sledge",
@@ -634,6 +658,12 @@
       "speed": 0.95,
       "heard": "Level Crossing"
     },
+    "lighthouse": {
+      "text": "Lighthouse!",
+      "say": "Lighthouse.",
+      "speed": 0.95,
+      "heard": "Lighthouse"
+    },
     "lots-of-presents": {
       "text": "Lots of presents!",
       "say": "Lots of presents,",
@@ -741,6 +771,12 @@
       "say": "Right.",
       "speed": 0.9,
       "heard": "Right."
+    },
+    "round-and-round": {
+      "text": "Round and round!",
+      "say": "Round and round,",
+      "speed": 0.95,
+      "heard": "round and round."
     },
     "santa-claus": {
       "text": "Santa Claus!",
@@ -867,6 +903,18 @@
       "say": "Tunnel,",
       "speed": 0.9,
       "heard": "tunnel."
+    },
+    "viaduct": {
+      "text": "Viaduct!",
+      "say": "Viaduct.",
+      "speed": 0.95,
+      "heard": "Viaduct."
+    },
+    "waterfall": {
+      "text": "Waterfall!",
+      "say": "Waterfall.",
+      "speed": 0.95,
+      "heard": "Waterfall"
     },
     "white": {
       "text": "White",

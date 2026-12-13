@@ -124,6 +124,29 @@ export class GeoBuilder {
     return this.add(g, color, tmpM);
   }
 
+  /**
+   * Raw triangles (non-indexed positions) with a colour of their own per
+   * vertex (sRGB hex, one per vertex): terrain that changes from grass to
+   * rock and snow.
+   */
+  painted(positions: number[], colors: readonly number[]): this {
+    if (!positions.length) return this;
+    const g = new BufferGeometry();
+    g.setAttribute('position', new Float32BufferAttribute(positions, 3));
+    g.computeVertexNormals();
+    if (this.base) g.applyMatrix4(this.base);
+    const cols = new Float32Array((positions.length / 3) * 3);
+    for (let i = 0; i < colors.length; i++) {
+      tmpColor.setHex(colors[i]!);
+      cols[i * 3] = tmpColor.r;
+      cols[i * 3 + 1] = tmpColor.g;
+      cols[i * 3 + 2] = tmpColor.b;
+    }
+    g.setAttribute('color', new BufferAttribute(cols, 3));
+    this.parts.push(g);
+    return this;
+  }
+
   /** Raw triangles (non-indexed positions) with one colour. */
   triangles(positions: number[], color: number): this {
     if (!positions.length) return this;

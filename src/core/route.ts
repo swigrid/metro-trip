@@ -4,6 +4,7 @@ import { Rng } from './rng';
 import { BRANCH_BIAS, branchSign, planPiece } from './trackPlan';
 import type { PieceKind, WorldId } from './types';
 import { reachable, SIDE_WORLD_CHANCE, WORLDS } from './worlds';
+import { SCENIC } from './scenic';
 
 export type Branch = 'straight' | 'turn';
 
@@ -51,6 +52,11 @@ export interface RouteOptions {
    * the junction after one that did not.
    */
   wanted?: () => readonly WorldId[];
+  /**
+   * Lay the big moment of each world (scenic.ts): once per ride through a
+   * world, as the straight on of the first junction after its first station.
+   */
+  scenic?: () => boolean;
 }
 
 export interface StopPoint {
@@ -77,11 +83,20 @@ export class Route {
   junctionsPassed = 0;
 
   private readonly rng: Rng;
-  private readonly opts: Required<Omit<RouteOptions, 'listener' | 'accept' | 'wanted'>> & {
+  private readonly opts: Required<Omit<RouteOptions, 'listener' | 'accept' | 'wanted' | 'scenic'>> & {
     listener: RouteListener;
     accept?: (piece: Piece, siblings?: readonly Piece[]) => boolean;
     wanted?: () => readonly WorldId[];
+    scenic?: () => boolean;
   };
+  /**
+   * The ride through the current world: its big moment is still to come
+   * (`scenicDue`), once the train has passed a station in it (`runStation`).
+   */
+  private scenicDue = true;
+  private runStation = false;
+  /** Big moments the train has ridden through (tests, debugging). */
+  scenicPassed = 0;
   /** The last junction planned did not lead where a traveller wanted to go. */
   private missedWanted = false;
   /** The last junction planned in a world with a side world (see `WorldDef.from`) did not lead into it. */
@@ -106,6 +121,7 @@ export class Route {
       0,
     );
     this.sinceStation.set(first.spec.id, this.opts.stations ? STATION_EVERY : 0);
+    this.runStation = !this.opts.stations;
     this.chain.push(first);
     this.opts.listener.added?.(first, 'chain');
     this.buildCandidates();
@@ -197,6 +213,16 @@ export class Route {
     if (drop) this.removePiece(drop, 'dropped');
     this.chain.push(take);
     this.junctionsPassed++;
+    // Into another world: a new ride through it, with its big moment still to come.
+    if (take.spec.world !== fromWorld) {
+      this.scenicDue = true;
+      this.runStation = !this.opts.stations;
+    }
+    if (take.spec.kind === 'station') this.runStation = true;
+    if (take.spec.kind === 'scenic') {
+      this.scenicDue = false;
+      this.scenicPassed++;
+    }
     while (this.chain.length > this.opts.keep) this.removePiece(this.chain.shift()!, 'passed');
     this.candidates = null;
     this.choice = 'straight';
@@ -321,8 +347,15 @@ export class Route {
 
     // Along the sea or the harbour the branch always leaves inland, in the city away from the avenue.
     const away = WORLDS[world].water || WORLDS[world].avenue;
-    const sign = away ? (-last.spec.side as 1 | -1) : branchSign(last.spec.end.ang, this.rng);
-    const straightKind = this.kindFor(world, since);
+    let sign = away ? (-last.spec.side as 1 | -1) : branchSign(last.spec.end.ang, this.rng);
+    const drawn = this.kindFor(world, since);
+    // The world's big moment, once a station of this ride through it is behind: its branch
+    // turns off the side away from what the moment needs room for.
+    const big = SCENIC[world];
+    const scenic =
+      !!big && drawn !== 'station' && this.scenicDue && this.runStation && !!this.opts.scenic?.();
+    if (scenic && !away) sign = big.branch;
+    const straightKind = scenic ? 'scenic' : drawn;
     let straight = this.plan(world, straightKind, 0, s0, last.spec.side);
     // One that does not fit among what stands there (a tunnel whose mountain, or a track that
     // would run through the scenery of a branch left behind): plain track, bending another way.
@@ -364,7 +397,7 @@ export class Route {
     // Nothing fits as it is: plain track into the first world tried (no mountain, no river), and
     // the straight on without its mountain either, so neither buries the other's track.
     if (!turn) {
-      if (straight.tunnel) {
+      if (straight.tunnel || straight.scenic) {
         const id = this.nextId;
         this.nextId = straight.spec.id;
         straight = this.plan(world, 'plain', 0, s0, last.spec.side);
