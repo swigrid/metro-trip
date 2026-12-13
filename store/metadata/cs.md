@@ -53,3 +53,11 @@ https://swigrid.github.io/metro/support/
 ## URL zásad ochrany soukromí
 
 https://swigrid.github.io/metro/privacy/#cs
+
+## Prodejce a kontakt
+
+DBest, s. r. o., Úžiny 7468/3, 831 06 Bratislava, Slovenská republika, IČO 47 665 327, dbest@autolog.pro
+
+## Copyright (společný pro všechny jazyky)
+
+2026 DBest, s. r. o.

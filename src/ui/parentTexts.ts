@@ -398,9 +398,9 @@ export const PARENT_TEXTS: Record<Lang, ParentTexts> = { sk: SK, cs: CS, en: EN 
  * (Key-Value Store), so it is the same on all their devices.
  */
 export const APP_PRIVACY: Record<Lang, string> = {
-  sk: 'Hra nezbiera žiadne osobné údaje a nič neposiela nám ani nikomu inému: nemá reklamy, analytiku, účty ani nákupy. Postup a nastavenia sa ukladajú v tomto zariadení a postup aj vo vašom iCloude, aby bol rovnaký na všetkých vašich zariadeniach (k iCloudu nemáme prístup). Nahrávky hlásení ostávajú v zariadení.',
-  cs: 'Hra nesbírá žádné osobní údaje a nic neposílá nám ani nikomu jinému: nemá reklamy, analytiku, účty ani nákupy. Postup a nastavení se ukládají v tomto zařízení a postup i ve vašem iCloudu, aby byl stejný na všech vašich zařízeních (k iCloudu nemáme přístup). Nahrávky hlášení zůstávají v zařízení.',
-  en: 'The game collects no personal data and sends nothing to us or anyone else: no ads, no analytics, no accounts and no purchases. Progress and settings are saved on this device, and progress also in your iCloud so it is the same on all your devices (we have no access to your iCloud). Recorded announcements stay on the device.',
+  sk: 'Hra nezbiera žiadne osobné údaje a nič neposiela nám ani nikomu inému: nemá reklamy, analytiku, účty ani nákupy. Postup a nastavenia sa ukladajú v tomto zariadení a postup aj vo vašom iCloude, aby bol rovnaký na všetkých vašich zariadeniach (k iCloudu nemáme prístup). Nahrávky hlásení ostávajú v zariadení. Aplikáciu vydáva DBest, s. r. o., Úžiny 7468/3, 831 06 Bratislava, IČO 47 665 327, kontakt dbest@autolog.pro.',
+  cs: 'Hra nesbírá žádné osobní údaje a nic neposílá nám ani nikomu jinému: nemá reklamy, analytiku, účty ani nákupy. Postup a nastavení se ukládají v tomto zařízení a postup i ve vašem iCloudu, aby byl stejný na všech vašich zařízeních (k iCloudu nemáme přístup). Nahrávky hlášení zůstávají v zařízení. Aplikaci vydává DBest, s. r. o., Úžiny 7468/3, 831 06 Bratislava, IČO 47 665 327, kontakt dbest@autolog.pro.',
+  en: 'The game collects no personal data and sends nothing to us or anyone else: no ads, no analytics, no accounts and no purchases. Progress and settings are saved on this device, and progress also in your iCloud so it is the same on all your devices (we have no access to your iCloud). Recorded announcements stay on the device. The app is published by DBest, s. r. o., Úžiny 7468/3, 831 06 Bratislava, Slovakia, company ID 47 665 327, contact dbest@autolog.pro.',
 };
 
 /** The works the game is built with (their licences ask for the notice to come along). */

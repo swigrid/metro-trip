@@ -27,3 +27,5 @@ device.
 Game controllers (MFi, Xbox, PlayStation) are supported: the whole game can be played with a controller alone.
 
 No account or login is needed.
+
+The app is published by DBest, s. r. o. (Bratislava, Slovakia). Contact: dbest@autolog.pro.

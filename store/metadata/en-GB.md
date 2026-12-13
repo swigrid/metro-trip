@@ -56,4 +56,8 @@ https://swigrid.github.io/metro/privacy/
 
 ## Copyright
 
-2027 [COMPANY NAME]
+2026 DBest, s. r. o.
+
+## Seller and contact
+
+DBest, s. r. o., Úžiny 7468/3, 831 06 Bratislava, Slovakia, company ID (IČO) 47 665 327, dbest@autolog.pro

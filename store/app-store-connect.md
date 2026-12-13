@@ -1,6 +1,7 @@
 # Odpovede do App Store Connect
 
-Návrh odpovedí pre Romana (účet firmy). Overené podľa kódu verzie s Capacitorom (krok 1).
+Návrh odpovedí pre Romana. Predajca je **DBest, s. r. o.** (rozhodnutie 13. 12. 2026). Overené podľa kódu verzie s
+Capacitorom (krok 1).
 
 ## Aplikácia
 
@@ -17,7 +18,18 @@ Návrh odpovedí pre Romana (účet firmy). Overené podľa kódu verzie s Capac
 | Rodinné zdieľanie          | platené aplikácie sa zdieľajú automaticky                                                         |
 | URL podpory                | <https://swigrid.github.io/metro/support/>                                                        |
 | URL zásad ochrany súkromia | <https://swigrid.github.io/metro/privacy/>                                                        |
-| Copyright                  | 2027 [NÁZOV FIRMY]                                                                                |
+| Copyright                  | 2026 DBest, s. r. o.                                                                              |
+
+## Predajca a kontakt
+
+- **Predajca** (zobrazí sa v App Store; Apple ho berie z D-U-N-S firmy): DBest, s. r. o.
+- **Sídlo:** Úžiny 7468/3, 831 06 Bratislava, Slovenská republika. **IČO:** 47 665 327.
+- **Kontaktný e-mail** (podpora, zásady, DSA): dbest@autolog.pro.
+- **Telefón:** Roman ho nechce zverejniť, preto ho nikde v textoch, na webe ani v aplikácii nie je. Apple však pri
+  vyhlásení obchodníka podľa DSA vyžaduje od organizácie telefón, overí ho a v EÚ ho zverejní na stránke aplikácie
+  ([Apple](https://developer.apple.com/help/app-store-connect/manage-compliance-information/manage-european-union-digital-services-act-trader-requirements)).
+  O tom, aké číslo tam bude, rozhodne a vyplní ho Roman.
+- **Kontakt pre App Review** (meno, e-mail a telefón) vidí len Apple, nezverejňuje sa; vyplní ho Roman.
 
 ## App Privacy (údaje o ochrane súkromia)
 
