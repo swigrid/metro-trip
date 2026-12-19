@@ -468,7 +468,7 @@ function terrainShader(shader: WebGLProgramParametersWithUniforms, u: TerrainUni
           vec3 grFar = textureGrad(uLandC, vec3(uvF, ${L('meadow')}.0), fdx, fdy).rgb;
           vec3 gc = mix(gr.c, grFar, 0.3 + 0.45 * farK);
           // Green alpine meadow, turning golden in patches (late summer).
-          vec3 green = gc * vec3(0.62, 0.95, 0.42) * 1.05;
+          vec3 green = gc * vec3(0.66, 1.0, 0.44) * 1.22;
           vec3 gold = lum(gc) * vec3(1.3, 1.1, 0.6);
           gc = mix(green, gold, smoothstep(0.45, 0.75, macro) * 0.65);
           Tap fo = topTap(${L('forest')}.0, uvS, sdx, sdy, n);
@@ -482,7 +482,7 @@ function terrainShader(shader: WebGLProgramParametersWithUniforms, u: TerrainUni
           cn = normalize(mix(cn, rk.n, rock));
           // Snow up high on the gentler slopes.
           float line = 92.0 + macro * 55.0 - micro * 10.0;
-          float snow = uSnow * smoothstep(line, line + 14.0, p.y) * (1.0 - smoothstep(0.42, 0.62, slope));
+          float snow = uSnow * smoothstep(line, line + 14.0, p.y) * (1.0 - smoothstep(0.5, 0.72, slope - smoothstep(110.0, 160.0, p.y) * 0.2));
           Tap sn = topTap(${L('snow')}.0, uvS * 0.8, sdx * 0.8, sdy * 0.8, n);
           c = mix(c, sn.c * 1.08, snow);
           cn = normalize(mix(cn, sn.n, snow));

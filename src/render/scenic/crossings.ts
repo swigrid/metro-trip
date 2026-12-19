@@ -40,6 +40,10 @@ import {
   type MomentView,
 } from './common';
 import { valleyPlan, valleyWater, type ValleyPlan } from './valley';
+import { isReal } from '../real/flags';
+import { LAND } from '../real';
+import { buildSteelTrestle } from '../real/structures';
+import { liftFilm } from './loop';
 
 /** The deck of a bridge over both tracks: a girder with railings, from `s0` to `s1`. */
 function deck(piece: Piece, b: GeoBuilder, s0: number, s1: number, girder: number, rail: number): void {
@@ -140,9 +144,12 @@ export function* buildCanyon(ctx: MomentCtx): Generator<void, MomentView | null,
   const plan = valleyPlan(piece);
   if (!plan || !piece.viaduct) return null;
   const { valley } = plan;
-  const holes = [valley.build(b, canyonPaint, 10)];
+  // The landscape preview: the realistic land is the canyon (see real/field.ts), the trestle reaches it.
+  const real = isReal(piece.spec.world);
+  const holes = real ? [] : [valley.build(b, canyonPaint, 10)];
   yield;
-  trestle(piece, b, plan);
+  if (real) buildSteelTrestle(piece, b);
+  else trestle(piece, b, plan);
   yield;
   // Boulders and cacti on the canyon floor.
   const line = valley.spec.line;
@@ -156,7 +163,7 @@ export function* buildCanyon(ctx: MomentCtx): Generator<void, MomentView | null,
     const x = ax + (bx - ax) * t - ((bz - az) / l) * u;
     const z = az + (bz - az) * t + ((bx - ax) / l) * u;
     if (piece.path.distanceXZ(x, z, 2) < 9 || piece.path2.distanceXZ(x, z, 2) < 9) continue;
-    const y = valley.heightAt(x, z);
+    const y = real ? LAND.heightAt(x, z) : valley.heightAt(x, z);
     if (y > -plan.shape.depth + 1) continue;
     if (rng.chance(0.5)) P.placed(b, { x, z, y }, (bb) => P.cactus(bb, rng));
     else b.dodeca(rng.range(0.8, 2.2), rng.pick(RED), { x, y: y + 0.4, z, sy: 0.7 });
@@ -181,7 +188,9 @@ export function* buildCanyon(ctx: MomentCtx): Generator<void, MomentView | null,
   const span = piece.viaduct.s1 - piece.viaduct.s0;
   const m4 = new Matrix4();
   const p = new Vector3();
-  const film: FilmScript = {
+  const film: FilmScript = real
+    ? canyonFilm(piece, plan, sMid, span)
+    : {
     kind: 'scenic',
     end: 7.6,
     shots: [
@@ -219,6 +228,7 @@ export function* buildCanyon(ctx: MomentCtx): Generator<void, MomentView | null,
       },
     ],
   };
+  if (real) liftFilm(piece, film);
   return {
     film,
     holes,
@@ -665,5 +675,51 @@ export function* buildFalls(ctx: MomentCtx): Generator<void, MomentView | null, 
       curtain?.geometry.dispose();
       river?.geometry.dispose();
     },
+  };
+}
+
+/**
+ * The landscape preview's film of the canyon: from down on its floor, the train
+ * high above on the trestle against the sky; then from up on the rim at the
+ * canyon's head, the whole trestle over the depth with the sandstorm behind it.
+ */
+function canyonFilm(_piece: Piece, plan: ValleyPlan, sMid: number, span: number): FilmScript {
+  const hs = plan.hs;
+  const floorY = -plan.shape.depth - 2;
+  return {
+    kind: 'scenic',
+    end: 7.6,
+    shots: [
+      {
+        t: 0,
+        eyeIn: 'piece',
+        lookIn: 'piece',
+        eye: [
+          [sMid - span * 0.38, hs * -46, floorY + 3],
+          [sMid - span * 0.3, hs * -42, floorY + 3.5],
+        ],
+        look: [
+          [sMid - 6, 0, 2],
+          [sMid + 2, 0, 2.5],
+        ],
+        fov: 58,
+        cue: 'word',
+      },
+      {
+        t: 3.8,
+        eyeIn: 'piece',
+        lookIn: 'piece',
+        eye: [
+          [sMid + span * 0.9, hs * 48, 16],
+          [sMid + span * 0.8, hs * 44, 15],
+        ],
+        look: [
+          [sMid - 6, hs * -12, -8],
+          [sMid - 10, hs * -16, -7],
+        ],
+        fov: 54,
+        cue: 'storm',
+      },
+    ],
   };
 }

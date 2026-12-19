@@ -415,8 +415,10 @@ export function freeLand(relief: number, bias: number, dTrack: number, look: Lan
 }
 
 interface Geom {
-  /** Distance to the segment (metres). */
+  /** Distance to the segment (metres), and the way from its nearest point to the place. */
   d: number;
+  vx: number;
+  vz: number;
   /** Signed distance across its line (right positive), and how far past its ends. */
   v: number;
   over: number;
@@ -435,6 +437,8 @@ export function segGeom(s: Seg, x: number, z: number): Geom {
   const pz = s.az + abz * t;
   return {
     d: Math.hypot(x - px, z - pz),
+    vx: x - px,
+    vz: z - pz,
     v: (abx * (z - s.az) - abz * (x - s.ax)) / len,
     over: Math.max(-tr, tr - 1, 0) * len,
     t,
@@ -506,8 +510,11 @@ export function segShape(s: Seg, g: Geom): Shape {
       return { lSoft: -FAR, u: y - BED + up, lHard: -FAR, shelf: 0 };
     }
     case Kind.Peak: {
-      const k = Math.max(0, 1 - d / s.p0);
-      return { lSoft: y + s.p1 * Math.pow(k, 1.25), u: FAR, lHard: -FAR, shelf: 0 };
+      // Ridges run down from the top (a mountain, not a cone).
+      const ang = Math.atan2(g.vz, g.vx);
+      const lobes = 1 + 0.24 * Math.sin(3 * ang + s.p2) + 0.1 * Math.sin(7 * ang + 2 * s.p2);
+      const k = Math.max(0, 1 - d / (s.p0 * lobes));
+      return { lSoft: y + s.p1 * Math.pow(k, 1.4), u: FAR, lHard: -FAR, shelf: 0 };
     }
   }
 }

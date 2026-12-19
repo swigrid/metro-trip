@@ -24,6 +24,9 @@ import { rectProfile, sweep, type ProfilePoint } from '../sweep';
 import { buildHill, hash2, mixHex } from '../terrain';
 import { TUNNEL_CEILING } from '../structures';
 import { archViaduct, at, keepCamera, SNOW_MAT, TRACK_KEEP, type MomentCtx, type MomentView } from './common';
+import { isReal } from '../real/flags';
+import { LAND } from '../real';
+import { M } from '../real/scenery';
 
 interface LoopPlan {
   /** Middle of the loop and the radius of the peak's foot inside it. */
@@ -72,6 +75,15 @@ export function loopCore(piece: Piece): [number, number, number][] {
   return [[centre.x, centre.z, foot + Math.abs(SECOND_LAT) + FOOT_IN + 8]];
 }
 
+/**
+ * The realistic land's peak inside the loop (landscape preview): far higher and
+ * broader than the line, which runs round it on a ledge cut into its flanks.
+ */
+export function loopPeak(piece: Piece): { x: number; z: number; radius: number; height: number } {
+  const { centre, foot } = planLoop(piece);
+  return { x: centre.x, z: centre.z, radius: foot + 100, height: 135 };
+}
+
 /** Lay the peak inside the loop on the ground plan (nothing else stands there). */
 export function layLoop(piece: Piece, site: SiteMap, owner: number): void {
   const { centre, foot, above } = planLoop(piece);
@@ -100,8 +112,10 @@ export function* buildLoop(ctx: MomentCtx): Generator<void, MomentView | null, v
   const plan = planLoop(piece);
   const { centre, foot, below, above } = plan;
   const path = piece.path;
+  const real = isReal(piece.spec.world);
   // The peak in the loop: ridges running down from it, rough with snow.
   const phase = rng.next() * 6;
+  if (!real)
   buildHill(
     b,
     {
@@ -125,7 +139,7 @@ export function* buildLoop(ctx: MomentCtx): Generator<void, MomentView | null, v
   );
   yield;
   // Firs round the peak's foot, inside the loop.
-  for (let i = 0; i < 26; i++) {
+  for (let i = 0; i < (real ? 0 : 26); i++) {
     const a = rng.next() * Math.PI * 2;
     const d = foot * rng.range(0.82, 1.05);
     const x = centre.x + Math.cos(a) * d;
@@ -144,6 +158,7 @@ export function* buildLoop(ctx: MomentCtx): Generator<void, MomentView | null, v
     }
     return false;
   };
+  if (real) b.mat = M.masonry;
   if (piece.viaduct)
     archViaduct(
       piece,
@@ -154,6 +169,7 @@ export function* buildLoop(ctx: MomentCtx): Generator<void, MomentView | null, v
       keepOff,
       9,
     );
+  b.mat = 0;
   yield;
   // The avalanche gallery.
   const gal = piece.tunnel;
@@ -238,7 +254,7 @@ export function* buildLoop(ctx: MomentCtx): Generator<void, MomentView | null, v
       const c = y > 12 && n0 > 0.3 ? mixHex(SNOW, SNOW_SHADE, n0) : mixHex(ROCK, ROCK_DARK, n0);
       cols.push(c, c, c);
     }
-    b.painted(ridgePos, cols);
+    if (!real) b.painted(ridgePos, cols);
     for (let i = 0; i < chunks.count; i++)
       slide.push({
         s: rng.range(gal.s0 - 4, gal.s0 + 30),
@@ -251,7 +267,7 @@ export function* buildLoop(ctx: MomentCtx): Generator<void, MomentView | null, v
   yield;
   // Tap the peak: its word.
   const marker = new Mesh(new SphereGeometry(foot * 0.6, 8, 6), new MeshBasicMaterial({ visible: false }));
-  marker.position.set(centre.x, PEAK * 0.35, centre.z);
+  marker.position.set(centre.x, real ? LAND.heightAt(centre.x, centre.z) * 0.4 : PEAK * 0.35, centre.z);
   marker.userData.moment = true;
   ctx.materials.push(marker.geometry, marker.material as MeshBasicMaterial);
   ctx.group.add(marker);
@@ -261,7 +277,9 @@ export function* buildLoop(ctx: MomentCtx): Generator<void, MomentView | null, v
   const g0 = gal ? gal.s0 : above + 40;
   keepCamera(ctx, below - 30, 17, 6);
   keepCamera(ctx, g0 + 14, 20, 6);
-  const film: FilmScript = {
+  const film: FilmScript = real
+    ? aerialLoopFilm(piece, plan, g0)
+    : {
     kind: 'scenic',
     end: 7.6,
     shots: [
@@ -299,6 +317,7 @@ export function* buildLoop(ctx: MomentCtx): Generator<void, MomentView | null, v
       },
     ],
   };
+  if (real) liftFilm(piece, film);
   const m4 = new Matrix4();
   const tmp = new Vector3();
   return {
@@ -351,6 +370,74 @@ export function* buildLoop(ctx: MomentCtx): Generator<void, MomentView | null, v
       chunks.dispose();
     },
   };
+}
+
+/** A world spot as the piece's own (arc length, to the right, up from its formation). */
+function pieceSpot(piece: Piece, x: number, y: number, z: number): [number, number, number] {
+  const q = piece.path.nearest(x, z);
+  return [q.s, q.lateral, y - piece.path.heightAt(q.s)];
+}
+
+/**
+ * The landscape preview's film of the loop: first from high above, the whole
+ * spiral round the peak with the train crossing its own track on the viaduct;
+ * then from the valley as it ducks into the gallery under the sliding snow.
+ */
+function aerialLoopFilm(piece: Piece, plan: LoopPlan, g0: number): FilmScript {
+  const { centre, below } = plan;
+  const bp = piece.path.pointAt(below);
+  const dx = bp.x - centre.x;
+  const dz = bp.z - centre.z;
+  const r = Math.hypot(dx, dz) || 1;
+  const out = (k: number, turn: number, y: number) => {
+    const a = Math.atan2(dz, dx) + turn;
+    return pieceSpot(piece, centre.x + Math.cos(a) * r * k, y, centre.z + Math.sin(a) * r * k);
+  };
+  const aim = pieceSpot(piece, centre.x + dx * 0.45, 6, centre.z + dz * 0.45);
+  const h = (s: number) => piece.path.heightAt(s);
+  return {
+    kind: 'scenic',
+    end: 7.6,
+    shots: [
+      {
+        t: 0,
+        eyeIn: 'piece',
+        lookIn: 'piece',
+        eye: [out(2.6, -0.5, 115), out(2.5, -0.32, 105)],
+        look: [aim, [aim[0] + 6, aim[1], aim[2]]],
+        fov: 50,
+        cue: 'word',
+      },
+      {
+        t: 4.2,
+        eyeIn: 'piece',
+        lookIn: 'piece',
+        eye: [
+          [g0 + 18, 24, 4.4 - h(g0 + 18)],
+          [g0 + 13, 22, 4.8 - h(g0 + 13)],
+        ],
+        look: [
+          [g0 - 10, 0, 3],
+          [g0 + 6, 0, 3.5],
+        ],
+        fov: 56,
+        cue: 'avalanche',
+      },
+    ],
+  };
+}
+
+/** Every film spot of a moment kept above the realistic land (a camera never in the rock). */
+export function liftFilm(piece: Piece, film: FilmScript): void {
+  const p = new Vector3();
+  for (const shot of film.shots) {
+    if (shot.eyeIn !== 'piece') continue;
+    for (const e of shot.eye as unknown as [number, number, number][]) {
+      at(piece, e[0], e[1], e[2], p);
+      const ground = LAND.heightAt(p.x, p.z);
+      if (p.y < ground + 2.5) e[2] += ground + 2.5 - p.y;
+    }
+  }
 }
 
 /** Is (x, z) within `r` of either track of `piece`? */

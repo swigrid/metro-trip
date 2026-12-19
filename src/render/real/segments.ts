@@ -183,7 +183,9 @@ export function roadSegments(points: readonly { x: number; z: number; y?: number
 
 /** A peak (a point) rising `height` metres within `radius`. */
 export function peakSeg(x: number, z: number, radius: number, height: number, owner: number, y = 0): Seg {
-  return { ax: x, az: z, bx: x, bz: z, ya: y, yb: y, kind: Kind.Peak, p0: radius, p1: height, p2: 0, p3: 0, p4: 0, owner };
+  // Its ridges turn by a phase of its own.
+  const phase = hash2(Math.round(x), Math.round(z), 77) * 6.28;
+  return { ax: x, az: z, bx: x, bz: z, ya: y, yb: y, kind: Kind.Peak, p0: radius, p1: height, p2: phase, p3: 0, p4: 0, owner };
 }
 
 /** A valley from its middle line and widths (the big moments' valleys, see terrain.ts's Valley). */

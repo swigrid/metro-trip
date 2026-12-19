@@ -167,8 +167,11 @@ void main() {
       float up = right ? (e <= 0.0 ? 0.0 : e < 30.0 ? e * 0.16 : 4.8 + (e - 30.0) * 0.6) : max(0.0, e) * 1.2;
       su = y - 0.32 + up;
     } else if (kind == 7) {
-      float kk = max(0.0, 1.0 - d / s1.w);
-      sl = y + s2.x * pow(kk, 1.25);
+      vec2 dv = q - (A + ab * t);
+      float ang = atan(dv.y, dv.x);
+      float lobes = 1.0 + 0.24 * sin(3.0 * ang + s2.y) + 0.1 * sin(7.0 * ang + 2.0 * s2.y);
+      float kk = max(0.0, 1.0 - d / (s1.w * lobes));
+      sl = y + s2.x * pow(kk, 1.4);
     }
     lSoft = smax(lSoft, sl, 2.0);
     u = smin(u, su, 3.0);

@@ -47,7 +47,9 @@ import { buildMoment, layMoment, momentCore, type MomentView } from './scenic';
 import { buildRelief, type HillRecord } from './relief';
 import { isReal } from './real/flags';
 import { LAND } from './real';
-import { gorgeSegments, lineSegments, roadSegments } from './real/segments';
+import { gorgeSegments, lineSegments, peakSeg, roadSegments, valleySegments } from './real/segments';
+import { valleyPlan } from './scenic/valley';
+import { loopPeak } from './scenic/loop';
 import { buildRealBallast, buildRealRails, RAIL_MAT } from './real/track';
 import { buildRealTunnel, buildSteelTrestle, buildStoneViaduct } from './real/structures';
 import { REAL_MAT } from './real/scenery';
@@ -328,6 +330,17 @@ export class PieceView {
         owner,
         (x, z, r) => deps.site.free(x, z, r) && this.offOtherTracks(deps, x, z, r + 2),
       );
+    // The realistic land of the big moments: the canyon cut into it, the peak inside the loop.
+    if (this.piece.scenic && isReal(this.piece.spec.world)) {
+      const id = this.piece.scenic.id;
+      if (id === 'canyon') {
+        const v = valleyPlan(this.piece)?.valley.spec;
+        if (v) LAND.add(owner, valleySegments(v.line, v.rim, v.floor, v.depth + 4, v.closed, owner));
+      } else if (id === 'loop') {
+        const pk = loopPeak(this.piece);
+        LAND.add(owner, [peakSeg(pk.x, pk.z, pk.radius, pk.height, owner)]);
+      }
+    }
   }
 
   /**

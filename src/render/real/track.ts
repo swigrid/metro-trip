@@ -83,7 +83,7 @@ export function buildRealBallast(piece: Piece, b: GeoBuilder): void {
   const gap = liftGap(piece);
   const spans = gap ? rangesWhere(path.length, (s) => s < gap[0] || s > gap[1], 0.5) : [[0, path.length]];
   b.mat = M.ballast;
-  for (const [s0, s1] of spans) b.triangles(sweep(path, bed, { s0, s1, step: 1.5 }), 0xc9c4bb);
+  for (const [s0, s1] of spans) b.triangles(sweep(path, bed, { s0, s1, step: 1.5 }), 0xa29d94);
   b.mat = 0;
 }
 
