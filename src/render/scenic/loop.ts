@@ -116,27 +116,27 @@ export function* buildLoop(ctx: MomentCtx): Generator<void, MomentView | null, v
   // The peak in the loop: ridges running down from it, rough with snow.
   const phase = rng.next() * 6;
   if (!real)
-  buildHill(
-    b,
-    {
-      x: centre.x,
-      z: centre.z,
-      radius: foot,
-      rings: 10,
-      sectors: 22,
-      height: (x, z) => {
-        const dx = x - centre.x;
-        const dz = z - centre.z;
-        const d = Math.hypot(dx, dz) / foot;
-        if (d >= 1) return 0;
-        const ang = Math.atan2(dz, dx);
-        const ridge = 1 + 0.18 * Math.sin(ang * 3 + phase) + 0.08 * Math.sin(ang * 7 + phase * 2);
-        const rough = (hash2(Math.round(x / 3), Math.round(z / 3), 11) - 0.5) * 2.4;
-        return PEAK * Math.pow(1 - d, 1.35) * ridge + rough * (1 - d);
+    buildHill(
+      b,
+      {
+        x: centre.x,
+        z: centre.z,
+        radius: foot,
+        rings: 10,
+        sectors: 22,
+        height: (x, z) => {
+          const dx = x - centre.x;
+          const dz = z - centre.z;
+          const d = Math.hypot(dx, dz) / foot;
+          if (d >= 1) return 0;
+          const ang = Math.atan2(dz, dx);
+          const ridge = 1 + 0.18 * Math.sin(ang * 3 + phase) + 0.08 * Math.sin(ang * 7 + phase * 2);
+          const rough = (hash2(Math.round(x / 3), Math.round(z / 3), 11) - 0.5) * 2.4;
+          return PEAK * Math.pow(1 - d, 1.35) * ridge + rough * (1 - d);
+        },
       },
-    },
-    paintRock,
-  );
+      paintRock,
+    );
   yield;
   // Firs round the peak's foot, inside the loop.
   for (let i = 0; i < (real ? 0 : 26); i++) {
@@ -280,43 +280,43 @@ export function* buildLoop(ctx: MomentCtx): Generator<void, MomentView | null, v
   const film: FilmScript = real
     ? aerialLoopFilm(piece, plan, g0)
     : {
-    kind: 'scenic',
-    end: 7.6,
-    shots: [
-      {
-        // Low beside the track below, looking up at the viaduct as the train crosses over it.
-        t: 0,
-        eyeIn: 'piece',
-        lookIn: 'piece',
-        eye: [
-          [below - 34, 18, 2.2],
-          [below - 27, 16, 3],
+        kind: 'scenic',
+        end: 7.6,
+        shots: [
+          {
+            // Low beside the track below, looking up at the viaduct as the train crosses over it.
+            t: 0,
+            eyeIn: 'piece',
+            lookIn: 'piece',
+            eye: [
+              [below - 34, 18, 2.2],
+              [below - 27, 16, 3],
+            ],
+            look: [
+              [below + 2, -2, 7.5],
+              [below + 4, -2, 8.5],
+            ],
+            fov: 58,
+            cue: 'word',
+          },
+          {
+            // Out in the valley by the gallery: the train ducks in as snow slides over its roof.
+            t: 4.2,
+            eyeIn: 'piece',
+            lookIn: 'piece',
+            eye: [
+              [g0 + 16, 21, 3.4 - h(g0 + 16)],
+              [g0 + 12, 19, 3.8 - h(g0 + 12)],
+            ],
+            look: [
+              [g0 - 10, 0, 3],
+              [g0 + 6, 0, 3.5],
+            ],
+            fov: 56,
+            cue: 'avalanche',
+          },
         ],
-        look: [
-          [below + 2, -2, 7.5],
-          [below + 4, -2, 8.5],
-        ],
-        fov: 58,
-        cue: 'word',
-      },
-      {
-        // Out in the valley by the gallery: the train ducks in as snow slides over its roof.
-        t: 4.2,
-        eyeIn: 'piece',
-        lookIn: 'piece',
-        eye: [
-          [g0 + 16, 21, 3.4 - h(g0 + 16)],
-          [g0 + 12, 19, 3.8 - h(g0 + 12)],
-        ],
-        look: [
-          [g0 - 10, 0, 3],
-          [g0 + 6, 0, 3.5],
-        ],
-        fov: 56,
-        cue: 'avalanche',
-      },
-    ],
-  };
+      };
   if (real) liftFilm(piece, film);
   const m4 = new Matrix4();
   const tmp = new Vector3();

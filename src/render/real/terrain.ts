@@ -13,10 +13,10 @@
  * scree and snow in the mountains, sand, red soil and banded sandstone in the
  * desert, rock wherever it is steep or cut, gravel by the line.
  */
+import type { DataArrayTexture } from 'three';
 import {
   BufferAttribute,
   BufferGeometry,
-  DataArrayTexture,
   DataTexture,
   FloatType,
   GLSL3,
@@ -40,7 +40,8 @@ import {
   type WebGLRenderer,
   type WebGLProgramParametersWithUniforms,
 } from 'three';
-import { LandField, MAX_SEGS } from './field';
+import type { LandField } from './field';
+import { MAX_SEGS } from './field';
 import { HEIGHT_FRAG, HEIGHT_VERT } from './glsl';
 import { LAND_LAYERS, layer } from './textures';
 import { FOREST_GLSL } from './forest';
@@ -214,7 +215,12 @@ export class RealTerrain {
     const gf = this.field.points;
     const sig = `${gf.length}:${gf.length ? `${gf[0]!.x},${gf[0]!.penalty.toFixed(0)},${gf[gf.length - 1]!.x}` : ''}`;
     let all = false;
-    if (ox !== this.origin.x || oz !== this.origin.y || this.version !== this.field.version || sig !== this.gfSig) {
+    if (
+      ox !== this.origin.x ||
+      oz !== this.origin.y ||
+      this.version !== this.field.version ||
+      sig !== this.gfSig
+    ) {
       this.origin.set(ox, oz);
       this.version = this.field.version;
       this.gfSig = sig;
@@ -292,8 +298,7 @@ const tmpDir = new Vector3();
 /** A square grid of n x n cells; x and z are the vertex's column and row. */
 function gridGeometry(n: number): BufferGeometry {
   const pos = new Float32Array((n + 1) * (n + 1) * 3);
-  for (let j = 0; j <= n; j++)
-    for (let i = 0; i <= n; i++) pos.set([i, 0, j], (j * (n + 1) + i) * 3);
+  for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) pos.set([i, 0, j], (j * (n + 1) + i) * 3);
   const idx = new Uint32Array(n * n * 6);
   let k = 0;
   for (let j = 0; j < n; j++)
@@ -318,7 +323,11 @@ const L = (n: string) => layer(LAND_LAYERS, n);
 /** The terrain's own parts of MeshStandardMaterial (or of the shadow's depth material). */
 const DEBUG = typeof location !== 'undefined' ? new URLSearchParams(location.search).get('dbg') : null;
 
-function terrainShader(shader: WebGLProgramParametersWithUniforms, u: TerrainUniforms, depthOnly: boolean): void {
+function terrainShader(
+  shader: WebGLProgramParametersWithUniforms,
+  u: TerrainUniforms,
+  depthOnly: boolean,
+): void {
   Object.assign(shader.uniforms, u);
   if (DEBUG !== null) shader.fragmentShader = `#define REAL_DEBUG ${+DEBUG}\n` + shader.fragmentShader;
   shader.vertexShader = shader.vertexShader
@@ -535,4 +544,3 @@ function terrainShader(shader: WebGLProgramParametersWithUniforms, u: TerrainUni
     )
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = landRough;');
 }
-

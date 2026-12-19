@@ -66,10 +66,17 @@ export function buildStoneViaduct(piece: Piece, b: GeoBuilder): void {
   const path = piece.path;
   b.mat = M.masonry;
   const stone = 0xd6d0c6;
-  b.triangles(sweep(path, rectProfile(DECK_W, 1.1, MID, -0.55), { s0: r.s0 - 3, s1: r.s1 + 3, step: 1.5 }), stone);
+  b.triangles(
+    sweep(path, rectProfile(DECK_W, 1.1, MID, -0.55), { s0: r.s0 - 3, s1: r.s1 + 3, step: 1.5 }),
+    stone,
+  );
   for (const side of [-1, 1])
     b.triangles(
-      sweep(path, rectProfile(0.45, 0.85, outward(side * 2.9), 0.25), { s0: r.s0 - 3, s1: r.s1 + 3, step: 1.5 }),
+      sweep(path, rectProfile(0.45, 0.85, outward(side * 2.9), 0.25), {
+        s0: r.s0 - 3,
+        s1: r.s1 + 3,
+        step: 1.5,
+      }),
       0xe2ddd4,
     );
   // A cornice along both faces under the parapets.
@@ -164,12 +171,19 @@ export function buildSteelTrestle(piece: Piece, b: GeoBuilder): void {
       steel,
     );
     b.triangles(
-      sweep(path, rectProfile(0.08, 1.0, MID + side * (DECK_W / 2), 0.5), { s0: r.s0 - 2, s1: r.s1 + 2, step: 2 }),
+      sweep(path, rectProfile(0.08, 1.0, MID + side * (DECK_W / 2), 0.5), {
+        s0: r.s0 - 2,
+        s1: r.s1 + 2,
+        step: 2,
+      }),
       0x6b3a28,
     );
   }
   b.mat = M.planks;
-  b.triangles(sweep(path, rectProfile(DECK_W, 0.22, MID, -0.05), { s0: r.s0 - 2, s1: r.s1 + 2, step: 2 }), 0x9a8a78);
+  b.triangles(
+    sweep(path, rectProfile(DECK_W, 0.22, MID, -0.05), { s0: r.s0 - 2, s1: r.s1 + 2, step: 2 }),
+    0x9a8a78,
+  );
   b.mat = M.paint;
   let n = Math.max(3, Math.round((r.s1 - r.s0) / 12));
   if (n % 2 === 0) n++;
@@ -183,7 +197,13 @@ export function buildSteelTrestle(piece: Piece, b: GeoBuilder): void {
     const h = top - base;
     if (h < 1.5) continue;
     const foot = (lat: number, ds: number) =>
-      at(piece, s + ds * (1 + h * 0.02), lat + Math.sign(lat - MID) * h * 0.08, base - path.heightAt(s), new Vector3());
+      at(
+        piece,
+        s + ds * (1 + h * 0.02),
+        lat + Math.sign(lat - MID) * h * 0.08,
+        base - path.heightAt(s),
+        new Vector3(),
+      );
     const head = (lat: number, ds: number) => at(piece, s + ds, lat, top - path.heightAt(s), new Vector3());
     const corners: [number, number][] = [
       [legs[0]!, -1.8],
@@ -200,7 +220,8 @@ export function buildSteelTrestle(piece: Piece, b: GeoBuilder): void {
     }
     b.mat = M.paint;
     const panels = Math.max(1, Math.round(h / 6.5));
-    const lerp = (lat: number, ds: number, k: number, out: Vector3) => out.lerpVectors(foot(lat, ds), head(lat, ds), k);
+    const lerp = (lat: number, ds: number, k: number, out: Vector3) =>
+      out.lerpVectors(foot(lat, ds), head(lat, ds), k);
     for (let k = 0; k < panels; k++) {
       const k0 = k / panels;
       const k1 = (k + 1) / panels;
@@ -216,71 +237,134 @@ export function buildSteelTrestle(piece: Piece, b: GeoBuilder): void {
   b.mat = 0;
 }
 
-/** The lining inside a tunnel, its portals: stone headwalls with wing walls, and lamps. */
+/** The arch of a tunnel's mouth: half its width, where its sides end and its top (metres). */
+const MOUTH = { hw: TRACK_GAP / 2 + 3.45, spring: 3.0, top: TUNNEL_CEILING + 0.6 };
+/** The circle of that arch: its radius and the height of its centre. */
+const ARCH_R = (MOUTH.hw ** 2 + (MOUTH.top - MOUTH.spring) ** 2) / (2 * (MOUTH.top - MOUTH.spring));
+const ARCH_C = MOUTH.top - ARCH_R;
+const ARCH_A = Math.atan2(MOUTH.spring - ARCH_C, MOUTH.hw);
+
+/** The mouth's outline grown by `grow` metres, as a path (counter-clockwise from the bottom right). */
+function mouthPath(target: Path, grow: number, bottom: number): void {
+  const hw = MOUTH.hw + grow;
+  target.moveTo(hw, bottom);
+  target.lineTo(hw, MOUTH.spring);
+  target.absarc(0, ARCH_C, ARCH_R + grow, ARCH_A, Math.PI - ARCH_A, false);
+  target.lineTo(-hw, bottom);
+  target.closePath();
+}
+
+/**
+ * A tunnel that reads as a tunnel: a dressed-stone portal (a ring of
+ * voussoirs round an arched mouth, a big keystone, pilasters and a cornice)
+ * set into a high rock face, the mountain rising over it; inside, the lining
+ * darkens quickly, so the mouth is a deep black arch; lamps along the walls.
+ */
 export function buildRealTunnel(piece: Piece, b: GeoBuilder, glow: GeoBuilder): void {
   const r = piece.tunnel;
   if (!r) return;
   const path = piece.path;
-  const half = TRACK_GAP / 2 + 3.4;
+  // The lining follows the mouth's arch (its faces look inwards: listed clockwise).
+  const arc: ProfilePoint[] = [];
+  const n = 12;
+  for (let i = 0; i <= n; i++) {
+    const a = ARCH_A + ((Math.PI - 2 * ARCH_A) * i) / n;
+    arc.push([MID + Math.cos(a) * ARCH_R, ARCH_C + Math.sin(a) * ARCH_R]);
+  }
   const lining: ProfilePoint[] = [
-    [MID + half, -0.1],
-    [MID + half, 2.7],
-    [MID + half - 0.8, 4.9],
-    [MID + 1.2 + TRACK_GAP / 2 - 2, TUNNEL_CEILING + 0.1],
-    [MID - 1.2 - TRACK_GAP / 2 + 2, TUNNEL_CEILING + 0.1],
-    [MID - half + 0.8, 4.9],
-    [MID - half, 2.7],
-    [MID - half, -0.1],
-  ];
+    [MID + MOUTH.hw, -0.1] as const,
+    ...arc,
+    [MID - MOUTH.hw, -0.1] as const,
+  ].reverse();
   b.mat = M.concrete;
-  b.triangles(sweep(path, [...lining].reverse(), { s0: r.s0, s1: r.s1, step: 1.5 }), 0xa8a49c);
-  b.mat = M.masonry;
+  const L = r.s1 - r.s0;
+  // Light only near the mouths, black deep inside.
+  const bands: [number, number, number][] = [
+    [0, 3, 0x8c877e],
+    [3, 8, 0x5c5852],
+    [8, 14, 0x3a3835],
+  ];
+  for (const [a0, a1, c] of bands) {
+    b.triangles(sweep(path, lining, { s0: r.s0 + a0, s1: r.s0 + Math.min(a1, L / 2), step: 1 }), c);
+    b.triangles(sweep(path, lining, { s0: r.s1 - Math.min(a1, L / 2), s1: r.s1 - a0, step: 1 }), c);
+  }
+  if (L > 28) b.triangles(sweep(path, lining, { s0: r.s0 + 14, s1: r.s1 - 14, step: 2 }), 0x262523);
   for (const [s, dir] of [
     [r.s0, -1],
     [r.s1, 1],
   ] as const) {
     const ry = -path.headingAt(s);
-    const W = half * 2 + 9;
-    const H = TUNNEL_CEILING + 5.6;
-    // Its outline follows the rock over the tunnel: high in the middle, lower at its ends.
-    const shape = new Shape();
-    shape.moveTo(-W / 2, -1.5);
-    shape.lineTo(W / 2, -1.5);
-    shape.lineTo(W / 2, H - 4.2);
-    shape.lineTo(W / 2 - 3.6, H);
-    shape.lineTo(-W / 2 + 3.6, H);
-    shape.lineTo(-W / 2, H - 4.2);
-    shape.closePath();
-    // The opening: straight sides, an arched top over both tracks.
-    const hw = half + 0.05;
-    const spring = 2.9;
+    const W = MOUTH.hw * 2 + 12;
+    const H = MOUTH.top + 6.5;
+    // Extruded along the line, its face out of the tunnel (see the transforms below).
+    const place = (g: ExtrudeGeometry, depth: number, out: number, colour: number) => {
+      g.rotateY(Math.PI / 2);
+      g.translate(dir > 0 ? out : -depth - out, 0, 0);
+      const p = at(piece, s + dir * 0.4, MID, 0);
+      b.addAt(g, colour, { x: p.x, y: p.y, z: p.z, ry });
+    };
+    b.mat = M.masonry;
+    // The headwall: high in the middle, its top following the rock down to both sides.
+    const wall = new Shape();
+    wall.moveTo(-W / 2, -1.5);
+    wall.lineTo(W / 2, -1.5);
+    wall.lineTo(W / 2, H - 4.5);
+    wall.lineTo(W / 2 - 4, H);
+    wall.lineTo(-W / 2 + 4, H);
+    wall.lineTo(-W / 2, H - 4.5);
+    wall.closePath();
     const hole = new Path();
-    hole.moveTo(hw, -1.5);
-    hole.lineTo(hw, spring);
-    hole.quadraticCurveTo(hw, TUNNEL_CEILING + 0.6, 0, TUNNEL_CEILING + 0.6);
-    hole.quadraticCurveTo(-hw, TUNNEL_CEILING + 0.6, -hw, spring);
-    hole.lineTo(-hw, -1.5);
-    hole.closePath();
-    shape.holes.push(hole);
-    const depth = 1.6;
-    const g = new ExtrudeGeometry(shape, { depth, bevelEnabled: false, curveSegments: 10 });
-    // Its face looks out of the tunnel: shape's x across the line, extruded along it.
-    g.rotateY(Math.PI / 2);
-    g.translate(dir > 0 ? 0 : -depth, 0, 0);
-    const p = at(piece, s + dir * 0.4, MID, 0);
-    b.addAt(g, 0xd2ccc2, { x: p.x, y: p.y, z: p.z, ry });
-    // A cornice on top and the keystone.
-    const c = at(piece, s + dir * 1.0, MID, H + 0.3);
-    b.box(2.4, 0.6, W - 6.4, 0xe0dbd2, { x: c.x, y: c.y, z: c.z, ry });
-    const k = at(piece, s + dir * 1.2, MID, TUNNEL_CEILING + 0.9);
-    b.box(0.6, 1.4, 1.3, 0xebe6de, { x: k.x, y: k.y, z: k.z, ry });
-    // Wing walls running back into the cut, lower towards their ends.
+    mouthPath(hole, 0, -1.5);
+    wall.holes.push(hole);
+    place(
+      new ExtrudeGeometry(wall, { depth: 1.8, bevelEnabled: false, curveSegments: 16 }),
+      1.8,
+      0,
+      0xb9b2a6,
+    );
+    // The ring of voussoirs and the jambs, in lighter dressed stone, standing proud of the wall.
+    const ring = new Shape();
+    mouthPath(ring, 1.1, -0.4);
+    const inner = new Path();
+    mouthPath(inner, 0, -0.4);
+    ring.holes.push(inner);
+    b.mat = M.stone;
+    place(
+      new ExtrudeGeometry(ring, { depth: 0.45, bevelEnabled: false, curveSegments: 16 }),
+      0.45,
+      1.8,
+      0xf1ebe0,
+    );
+    // The joints between the voussoirs: thin dark cuts round the ring.
+    for (let k = 1; k < 12; k++) {
+      const a = ARCH_A + ((Math.PI - 2 * ARCH_A) * k) / 12;
+      const cx = Math.cos(a) * (ARCH_R + 0.55);
+      const cy = ARCH_C + Math.sin(a) * (ARCH_R + 0.55);
+      const p = at(piece, s + dir * (0.4 + 1.8 + 0.47), MID + cx, cy);
+      b.box(0.04, 1.15, 0.08, 0x6d665c, { x: p.x, y: p.y, z: p.z, ry, rx: a - Math.PI / 2 });
+    }
+    // The keystone, standing out at the top.
+    const k = at(piece, s + dir * (0.4 + 1.8 + 0.3), MID, MOUTH.top + 0.5);
+    b.box(0.8, 1.7, 1.5, 0xf6f1e8, { x: k.x, y: k.y, z: k.z, ry });
+    // Pilasters at both ends of the wall and a cornice over it all.
+    b.mat = M.masonry;
+    for (const side of [-1, 1]) {
+      const q = at(piece, s + dir * (0.4 + 1.8 + 0.25), MID + side * (W / 2 - 0.9), (H - 4.5) / 2 - 1.5);
+      b.box(0.5, H - 4.5 + 3, 1.6, 0xd9d2c6, { x: q.x, y: q.y, z: q.z, ry });
+    }
+    const c = at(piece, s + dir * (0.4 + 1.8 + 0.2), MID, H + 0.25);
+    b.box(0.9, 0.6, W - 7.5, 0xe4ded3, { x: c.x, y: c.y, z: c.z, ry });
+    const c2 = at(piece, s + dir * (0.4 + 1.8 + 0.2), MID, MOUTH.top + 2.3);
+    b.box(0.7, 0.45, MOUTH.hw * 2 + 4, 0xe4ded3, { x: c2.x, y: c2.y, z: c2.z, ry });
+    // Wing walls running back into the cutting, stepping down.
     for (const side of [-1, 1]) {
       for (let kk = 0; kk < 3; kk++) {
-        const off = dir * (2.5 + kk * 2.6);
-        const hgt = (H - 4.2) * (0.95 - kk * 0.26);
-        const q = at(piece, s + off, MID + side * (W / 2 - 0.6), hgt / 2 - 1.5);
-        b.box(2.8, hgt, 1.2, 0xcfc8bd, { x: q.x, y: q.y, z: q.z, ry });
+        const off = dir * (2.6 + kk * 2.7);
+        const hgt = (H - 4.5) * (0.95 - kk * 0.27);
+        const q = at(piece, s + off, MID + side * (W / 2 - 0.7), hgt / 2 - 1.5);
+        b.box(2.9, hgt, 1.3, 0xc9c1b4, { x: q.x, y: q.y, z: q.z, ry });
+        const cap = at(piece, s + off, MID + side * (W / 2 - 0.7), hgt - 1.5 + 0.18);
+        b.box(3.0, 0.36, 1.5, 0xe0d9cd, { x: cap.x, y: cap.y, z: cap.z, ry });
       }
     }
   }

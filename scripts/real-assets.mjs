@@ -72,7 +72,15 @@ for (const [name, id, colourSize, normalSize] of TEXTURES) {
     await download(file, raw);
     const size = k === 'c' ? colourSize : normalSize;
     const out = join(OUT, `${name}_${k}.jpg`);
-    execFileSync('magick', [raw, '-resize', `${size}x${size}!`, '-strip', '-quality', k === 'c' ? '84' : '90', out]);
+    execFileSync('magick', [
+      raw,
+      '-resize',
+      `${size}x${size}!`,
+      '-strip',
+      '-quality',
+      k === 'c' ? '84' : '90',
+      out,
+    ]);
   }
   sources.push({
     name,
@@ -86,6 +94,6 @@ for (const [name, id, colourSize, normalSize] of TEXTURES) {
     files: Object.values(maps).map((f) => ({ url: f.url, md5: f.md5 })),
     sizes: { colour: colourSize, normal: normalSize },
   });
-  console.log(`${name.padEnd(9)} ${id}`);
+  console.warn(`${name.padEnd(9)} ${id}`);
 }
 writeFileSync(join(OUT, 'SOURCES.json'), JSON.stringify(sources, null, 2) + '\n');

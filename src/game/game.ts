@@ -784,7 +784,14 @@ export class Game {
     this.sun.shadow.normalBias = 0.04;
     if (REAL_ON) {
       this.sun.shadow.mapSize.set(2048, 2048);
-      Object.assign(this.sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 });
+      Object.assign(this.sun.shadow.camera, {
+        left: -70,
+        right: 70,
+        top: 70,
+        bottom: -70,
+        near: 1,
+        far: 400,
+      });
       this.sun.shadow.bias = -0.0004;
       this.sun.shadow.radius = 3;
     }

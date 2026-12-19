@@ -313,8 +313,10 @@ export class LandField {
     }
     const m = LAND.mountains;
     const dz = LAND.desert;
-    const freeM = own.desert < 1 ? freeLand(this.reliefAt(x + m.offX, z + m.offZ), biasM / wsum, dTrack, m) : 0;
-    const freeD = own.desert > 0 ? freeLand(this.reliefAt(x + dz.offX, z + dz.offZ), biasD / wsum, dTrack, dz) : 0;
+    const freeM =
+      own.desert < 1 ? freeLand(this.reliefAt(x + m.offX, z + m.offZ), biasM / wsum, dTrack, m) : 0;
+    const freeD =
+      own.desert > 0 ? freeLand(this.reliefAt(x + dz.offX, z + dz.offZ), biasD / wsum, dTrack, dz) : 0;
     const free = freeM + (freeD - freeM) * own.desert;
     const h1 = smax(free, lSoft, 2);
     const h2 = smin(h1, u, 3);
@@ -478,7 +480,12 @@ export function segShape(s: Seg, g: Geom): Shape {
     }
     case Kind.Tunnel:
       // The mountain over a tunnel: at least this much rock over it, a sheer face at its portals.
-      return { lSoft: -FAR, u: FAR, lHard: g.over < 0.01 ? cover(y, Math.abs(g.v)) : -FAR, shelf: 0 };
+      return {
+        lSoft: -FAR,
+        u: FAR,
+        lHard: g.over < 0.01 ? cover(y + s.p3 + (s.p4 - s.p3) * g.t, Math.abs(g.v)) : -FAR,
+        shelf: 0,
+      };
     case Kind.Struct: {
       const e = d - 7;
       return {

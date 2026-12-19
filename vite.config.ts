@@ -69,7 +69,7 @@ export default defineConfig({
       },
       workbox: {
         // The landscape preview also keeps its textures and models offline.
-        globPatterns: [`**/*.{js,css,html,svg,png,webmanifest,ico,mp3${real ? ',jpg,glb' : ''}}`],
+        globPatterns: [`**/*.{js,css,html,svg,png,webmanifest,ico,mp3${real ? ',jpg,glb,r16' : ''}}`],
         ...(real ? { maximumFileSizeToCacheInBytes: 6 * 1024 * 1024 } : {}),
         cleanupOutdatedCaches: true,
         clientsClaim: true,

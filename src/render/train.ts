@@ -698,7 +698,11 @@ export class TrainModel extends TrainBase {
               z: z * (CAR_WIDTH / 2 + 0.006),
             });
           else
-            w.box(x1 - x0, 0.78, 0.04, 0xffffff, { x: (x0 + x1) / 2, y: 2.0, z: z * (CAR_WIDTH / 2 + 0.012) });
+            w.box(x1 - x0, 0.78, 0.04, 0xffffff, {
+              x: (x0 + x1) / 2,
+              y: 2.0,
+              z: z * (CAR_WIDTH / 2 + 0.012),
+            });
         }
       }
       g.add(new Mesh(w.build()!, this.windowMat));

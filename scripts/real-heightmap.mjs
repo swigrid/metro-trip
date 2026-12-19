@@ -23,7 +23,7 @@ const OUT = new URL('../src/render/real/data/relief.r16', import.meta.url).pathn
 
 // ---- periodic gradient noise ----
 let seed = 1234567;
-const rnd = () => ((seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296);
+const rnd = () => (seed = (Math.imul(seed, 1103515245) + 12345) >>> 0) / 4294967296;
 const GRAD = Array.from({ length: 4096 }, () => {
   const a = rnd() * Math.PI * 2;
   return [Math.cos(a), Math.sin(a)];
@@ -209,4 +209,4 @@ if (process.argv[2]) {
     }
   writeFileSync(process.argv[2], Buffer.concat([Buffer.from(`P5 ${N} ${N} 255\n`), img]));
 }
-console.log(`relief ${N}x${N} written to ${OUT}`);
+console.warn(`relief ${N}x${N} written to ${OUT}`);

@@ -147,7 +147,7 @@ void main() {
       sh = covered ? cover(y, abs(v)) : d < flt - 0.5 ? y - 0.32 : -FAR;
       ss = 1.0 - smoothstep(flt, flt + 2.5, d);
     } else if (kind == 2) {
-      sh = over < 0.01 ? cover(y, abs(v)) : -FAR;
+      sh = over < 0.01 ? cover(y + mix(s2.z, s2.w, t), abs(v)) : -FAR;
     } else if (kind == 4) {
       float e = d - 7.0;
       su = e <= 0.0 ? y - 3.0 : y - 3.0 + e * (right ? 0.5 : 1.2);

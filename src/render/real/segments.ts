@@ -93,7 +93,15 @@ export function lineSegments(piece: Piece): Seg[] {
     const A = samples[a]!;
     const B = samples[b]!;
     const kind = A.kind;
-    const flat = depot && kind === Kind.Station ? DEPOT_FLAT : kind === Kind.Station ? STATION_FLAT : OPEN_FLAT;
+    // Over a tunnel the mountain rises higher the further from its mouths.
+    const overTunnel = (k: number) => {
+      const t = piece.tunnel;
+      if (kind !== Kind.Tunnel || !t) return 0;
+      const s = (L * k) / n;
+      return Math.min(s - t.s0, t.s1 - s, 40) * 0.85;
+    };
+    const flat =
+      depot && kind === Kind.Station ? DEPOT_FLAT : kind === Kind.Station ? STATION_FLAT : OPEN_FLAT;
     segs.push({
       ax: A.x,
       az: A.z,
@@ -105,8 +113,8 @@ export function lineSegments(piece: Piece): Seg[] {
       p0: wallSteep((A.x + B.x) / 2, (A.z + B.z) / 2),
       p1: flat[0],
       p2: flat[1],
-      p3: 0,
-      p4: 0,
+      p3: Math.max(0, overTunnel(a)),
+      p4: Math.max(0, overTunnel(b)),
       owner,
       desert: piece.spec.world === 'desert',
     });
@@ -156,7 +164,11 @@ export function gorgeSegments(piece: Piece, depth: number): Seg[] {
 }
 
 /** A road (its middle line) as level segments. */
-export function roadSegments(points: readonly { x: number; z: number; y?: number }[], halfWidth: number, owner: number): Seg[] {
+export function roadSegments(
+  points: readonly { x: number; z: number; y?: number }[],
+  halfWidth: number,
+  owner: number,
+): Seg[] {
   const segs: Seg[] = [];
   for (let i = 0; i + 1 < points.length; i++) {
     const a = points[i]!;
@@ -185,7 +197,21 @@ export function roadSegments(points: readonly { x: number; z: number; y?: number
 export function peakSeg(x: number, z: number, radius: number, height: number, owner: number, y = 0): Seg {
   // Its ridges turn by a phase of its own.
   const phase = hash2(Math.round(x), Math.round(z), 77) * 6.28;
-  return { ax: x, az: z, bx: x, bz: z, ya: y, yb: y, kind: Kind.Peak, p0: radius, p1: height, p2: phase, p3: 0, p4: 0, owner };
+  return {
+    ax: x,
+    az: z,
+    bx: x,
+    bz: z,
+    ya: y,
+    yb: y,
+    kind: Kind.Peak,
+    p0: radius,
+    p1: height,
+    p2: phase,
+    p3: 0,
+    p4: 0,
+    owner,
+  };
 }
 
 /** A valley from its middle line and widths (the big moments' valleys, see terrain.ts's Valley). */

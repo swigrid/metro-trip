@@ -5,13 +5,7 @@
  * the sky's reflections, dark glass, steel bogies and roof gear, ceramic
  * insulators, a pantograph of thin steel tubes.
  */
-import {
-  CylinderGeometry,
-  ExtrudeGeometry,
-  MeshStandardMaterial,
-  Shape,
-  type BufferGeometry,
-} from 'three';
+import { CylinderGeometry, ExtrudeGeometry, MeshStandardMaterial, Shape, type BufferGeometry } from 'three';
 import { REAL_ON } from './flags';
 
 /** Shared by every realistic train (never disposed). */

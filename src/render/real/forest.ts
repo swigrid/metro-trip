@@ -174,7 +174,11 @@ function spruceGeometry(): BufferGeometry {
     for (const i of [0, 1, 2, 0, 2, 3]) {
       const v = p[i]!;
       pos.push(v.x, v.y, v.z);
-      const n = new Vector3(v.x, 0, v.z).normalize().multiplyScalar(0.9).add(new Vector3(0, up, 0)).normalize();
+      const n = new Vector3(v.x, 0, v.z)
+        .normalize()
+        .multiplyScalar(0.9)
+        .add(new Vector3(0, up, 0))
+        .normalize();
       nor.push(n.x, n.y, n.z);
       uv.push(...uvs[i]!);
       col.push(shade[i]!, shade[i]!, shade[i]!);
@@ -191,7 +195,17 @@ function spruceGeometry(): BufferGeometry {
       new Vector3(0, 0.95, 0),
       new Vector3(0, 0.95, 0),
     ];
-    quad(p, [[0.0, 0.5], [0.02, 0.5], [0.02, 0.5], [0.0, 0.5]], [0.35, 0.35, 0.5, 0.5], 0);
+    quad(
+      p,
+      [
+        [0.0, 0.5],
+        [0.02, 0.5],
+        [0.02, 0.5],
+        [0.0, 0.5],
+      ],
+      [0.35, 0.35, 0.5, 0.5],
+      0,
+    );
   }
   const WHORLS = 12;
   for (let w = 0; w < WHORLS; w++) {
@@ -205,7 +219,10 @@ function spruceGeometry(): BufferGeometry {
       const droop = r * (0.3 + rnd() * 0.15);
       const width = r * 0.95;
       // Tilted 40 degrees about the branch: seen both from the side and from above.
-      const tilt = new Vector3().copy(side).multiplyScalar(Math.cos(0.7)).add(new Vector3(0, Math.sin(0.7), 0));
+      const tilt = new Vector3()
+        .copy(side)
+        .multiplyScalar(Math.cos(0.7))
+        .add(new Vector3(0, Math.sin(0.7), 0));
       const base = new Vector3(0, h + 0.01, 0).addScaledVector(dir, 0.01);
       const tip = new Vector3(0, h - droop, 0).addScaledVector(dir, r);
       const p = [
@@ -215,7 +232,16 @@ function spruceGeometry(): BufferGeometry {
         base.clone().addScaledVector(tilt, width * 0.25),
       ];
       const inner = 0.45 + 0.4 * h;
-      quad(p, [[0, 0], [1, 0], [1, 1], [0, 1]], [inner, 1, 1, inner]);
+      quad(
+        p,
+        [
+          [0, 0],
+          [1, 0],
+          [1, 1],
+          [0, 1],
+        ],
+        [inner, 1, 1, inner],
+      );
     }
   }
   // The leader at the top: two crossed upright cards.
@@ -227,7 +253,17 @@ function spruceGeometry(): BufferGeometry {
       new Vector3(0, 1.0, 0).add(d),
       new Vector3(0, 0.86, 0).add(d),
     ];
-    quad(p, [[0, 0], [1, 0], [1, 1], [0, 1]], [0.8, 1, 1, 0.8], 0.8);
+    quad(
+      p,
+      [
+        [0, 0],
+        [1, 0],
+        [1, 1],
+        [0, 1],
+      ],
+      [0.8, 1, 1, 0.8],
+      0.8,
+    );
   }
   const g = new BufferGeometry();
   g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3));
@@ -435,7 +471,15 @@ export class Forest {
         const kind = desert ? 2 : hash2(hx, hz, 405) < 0.18 ? 1 : 0;
         const s = desert ? 3 + hash2(hx, hz, 406) * 3.5 : 11 + hash2(hx, hz, 406) * 13;
         if (!this.free(x, z, desert ? 2 : 2.5)) continue;
-        trees.push({ x, y: y - 0.25, z, s, ry: hash2(hx, hz, 407) * Math.PI * 2, kind, tint: hash2(hx, hz, 408) });
+        trees.push({
+          x,
+          y: y - 0.25,
+          z,
+          s,
+          ry: hash2(hx, hz, 407) * Math.PI * 2,
+          kind,
+          tint: hash2(hx, hz, 408),
+        });
       }
     return trees;
   }

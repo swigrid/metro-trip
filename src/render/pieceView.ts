@@ -45,7 +45,7 @@ import { MastLights, trackLamps } from './xmasDecor';
 import { wireSpan } from '../core/catenary';
 import { buildMoment, layMoment, momentCore, type MomentView } from './scenic';
 import { buildRelief, type HillRecord } from './relief';
-import { isReal } from './real/flags';
+import { isReal, REAL_ON } from './real/flags';
 import { LAND } from './real';
 import { gorgeSegments, lineSegments, peakSeg, roadSegments, valleySegments } from './real/segments';
 import { valleyPlan } from './scenic/valley';
@@ -316,11 +316,14 @@ export class PieceView {
    */
   private lay(deps: PieceViewDeps): void {
     const owner = this.piece.spec.id;
-    // The realistic land takes its shape from the line (see real/field.ts).
-    if (isReal(this.piece.spec.world))
+    // The realistic land takes its shape from the line (see real/field.ts): from every track, so
+    // it never buries another world's (a junction's branch into the next world runs through it).
+    if (REAL_ON)
       LAND.add(owner, [
         ...lineSegments(this.piece),
-        ...gorgeSegments(this.piece, this.piece.spec.world === 'desert' ? 26 : 34),
+        ...(isReal(this.piece.spec.world)
+          ? gorgeSegments(this.piece, this.piece.spec.world === 'desert' ? 26 : 34)
+          : []),
       ]);
     for (const [x, z, r] of tunnelShell(this.piece)) deps.site.add(owner, 'tunnel', x, z, r);
     if (this.piece.scenic)
@@ -448,7 +451,10 @@ export class PieceView {
       const view = built.view;
       this.crossing = view;
       if (isReal(piece.spec.world))
-        LAND.add(owner, built.roads.flatMap((r) => roadSegments(r.points, r.halfWidth, owner)));
+        LAND.add(
+          owner,
+          built.roads.flatMap((r) => roadSegments(r.points, r.halfWidth, owner)),
+        );
       for (const [x, z, r, kind] of built.blockers) take(x, z, r, kind);
       this.roads.push(...built.roads);
       this.group.add(view.group);

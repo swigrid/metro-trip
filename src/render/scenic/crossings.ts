@@ -191,43 +191,43 @@ export function* buildCanyon(ctx: MomentCtx): Generator<void, MomentView | null,
   const film: FilmScript = real
     ? canyonFilm(piece, plan, sMid, span)
     : {
-    kind: 'scenic',
-    end: 7.6,
-    shots: [
-      {
-        // Over the canyon, level with its rim: the train on the trestle, the depth below it.
-        t: 0,
-        eyeIn: 'piece',
-        lookIn: 'mid',
-        eye: [
-          [sMid - 26, plan.hs * -62, 4],
-          [sMid - 18, plan.hs * -56, 5],
+        kind: 'scenic',
+        end: 7.6,
+        shots: [
+          {
+            // Over the canyon, level with its rim: the train on the trestle, the depth below it.
+            t: 0,
+            eyeIn: 'piece',
+            lookIn: 'mid',
+            eye: [
+              [sMid - 26, plan.hs * -62, 4],
+              [sMid - 18, plan.hs * -56, 5],
+            ],
+            look: [
+              [0, 0, -7],
+              [0, 0, -6],
+            ],
+            fov: 56,
+            cue: 'word',
+          },
+          {
+            // From the rim by the canyon's head: the train on the trestle, the sandstorm rolling by behind it.
+            t: 3.8,
+            eyeIn: 'piece',
+            lookIn: 'mid',
+            eye: [
+              [sMid + span * 0.62, plan.hs * 34, 5],
+              [sMid + span * 0.55, plan.hs * 30, 6],
+            ],
+            look: [
+              [0, plan.hs * -20, -2],
+              [0, plan.hs * -24, -1],
+            ],
+            fov: 54,
+            cue: 'storm',
+          },
         ],
-        look: [
-          [0, 0, -7],
-          [0, 0, -6],
-        ],
-        fov: 56,
-        cue: 'word',
-      },
-      {
-        // From the rim by the canyon's head: the train on the trestle, the sandstorm rolling by behind it.
-        t: 3.8,
-        eyeIn: 'piece',
-        lookIn: 'mid',
-        eye: [
-          [sMid + span * 0.62, plan.hs * 34, 5],
-          [sMid + span * 0.55, plan.hs * 30, 6],
-        ],
-        look: [
-          [0, plan.hs * -20, -2],
-          [0, plan.hs * -24, -1],
-        ],
-        fov: 54,
-        cue: 'storm',
-      },
-    ],
-  };
+      };
   if (real) liftFilm(piece, film);
   return {
     film,

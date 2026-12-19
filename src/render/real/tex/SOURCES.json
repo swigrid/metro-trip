@@ -3,10 +3,7 @@
     "name": "rock",
     "polyhaven": "rock_face",
     "title": "Rock Face",
-    "authors": [
-      "Greg Zaal",
-      "Dario Barresi"
-    ],
+    "authors": ["Greg Zaal", "Dario Barresi"],
     "licence": "CC0 1.0 (https://polyhaven.com/license)",
     "page": "https://polyhaven.com/a/rock_face",
     "metres": 2.38,
@@ -29,11 +26,7 @@
     "name": "canyon",
     "polyhaven": "cliff_side",
     "title": "Cliff Side",
-    "authors": [
-      "James Ray Cock",
-      "Jenelle van Heerden",
-      "Dario Barresi"
-    ],
+    "authors": ["James Ray Cock", "Jenelle van Heerden", "Dario Barresi"],
     "licence": "CC0 1.0 (https://polyhaven.com/license)",
     "page": "https://polyhaven.com/a/cliff_side",
     "metres": 1.83,
@@ -56,9 +49,7 @@
     "name": "meadow",
     "polyhaven": "aerial_grass_rock",
     "title": "Aerial Grass Rock",
-    "authors": [
-      "Rob Tuytel"
-    ],
+    "authors": ["Rob Tuytel"],
     "licence": "CC0 1.0 (https://polyhaven.com/license)",
     "page": "https://polyhaven.com/a/aerial_grass_rock",
     "metres": 15,
@@ -81,10 +72,7 @@
     "name": "forest",
     "polyhaven": "forest_ground_04",
     "title": "Forest Ground 04",
-    "authors": [
-      "Rob Tuytel",
-      "Rico Cilliers"
-    ],
+    "authors": ["Rob Tuytel", "Rico Cilliers"],
     "licence": "CC0 1.0 (https://polyhaven.com/license)",
     "page": "https://polyhaven.com/a/forest_ground_04",
     "metres": 3.15,
@@ -107,9 +95,7 @@
     "name": "snow",
     "polyhaven": "snow_02",
     "title": "Snow 02",
-    "authors": [
-      "Rob Tuytel"
-    ],
+    "authors": ["Rob Tuytel"],
     "licence": "CC0 1.0 (https://polyhaven.com/license)",
     "page": "https://polyhaven.com/a/snow_02",
     "metres": 2,
@@ -132,9 +118,7 @@
     "name": "sand",
     "polyhaven": "sand_01",
     "title": "Sand 01",
-    "authors": [
-      "Rob Tuytel"
-    ],
+    "authors": ["Rob Tuytel"],
     "licence": "CC0 1.0 (https://polyhaven.com/license)",
     "page": "https://polyhaven.com/a/sand_01",
     "metres": 1.5,
@@ -157,9 +141,7 @@
     "name": "redsoil",
     "polyhaven": "red_laterite_soil_stones",
     "title": "Red Laterite Soil Stones",
-    "authors": [
-      "Amal Kumar"
-    ],
+    "authors": ["Amal Kumar"],
     "licence": "CC0 1.0 (https://polyhaven.com/license)",
     "page": "https://polyhaven.com/a/red_laterite_soil_stones",
     "metres": 2,
@@ -182,9 +164,7 @@
     "name": "ballast",
     "polyhaven": "gray_rocks",
     "title": "Gray Rocks",
-    "authors": [
-      "Dimitrios Savva"
-    ],
+    "authors": ["Dimitrios Savva"],
     "licence": "CC0 1.0 (https://polyhaven.com/license)",
     "page": "https://polyhaven.com/a/gray_rocks",
     "metres": 1.8,
@@ -207,9 +187,7 @@
     "name": "masonry",
     "polyhaven": "castle_wall_slates",
     "title": "Castle Wall Slates",
-    "authors": [
-      "Rob Tuytel"
-    ],
+    "authors": ["Rob Tuytel"],
     "licence": "CC0 1.0 (https://polyhaven.com/license)",
     "page": "https://polyhaven.com/a/castle_wall_slates",
     "metres": 2.5,
@@ -232,10 +210,7 @@
     "name": "concrete",
     "polyhaven": "concrete_wall_008",
     "title": "Concrete Wall 008",
-    "authors": [
-      "Dario Barresi",
-      "Charlotte Baglioni"
-    ],
+    "authors": ["Dario Barresi", "Charlotte Baglioni"],
     "licence": "CC0 1.0 (https://polyhaven.com/license)",
     "page": "https://polyhaven.com/a/concrete_wall_008",
     "metres": 2.71,
@@ -258,10 +233,7 @@
     "name": "planks",
     "polyhaven": "weathered_planks",
     "title": "Weathered Planks",
-    "authors": [
-      "Dario Barresi",
-      "Dimitrios Savva"
-    ],
+    "authors": ["Dario Barresi", "Dimitrios Savva"],
     "licence": "CC0 1.0 (https://polyhaven.com/license)",
     "page": "https://polyhaven.com/a/weathered_planks",
     "metres": 2,
@@ -284,9 +256,7 @@
     "name": "slates",
     "polyhaven": "roof_slates_02",
     "title": "Roof Slates 02",
-    "authors": [
-      "Rob Tuytel"
-    ],
+    "authors": ["Rob Tuytel"],
     "licence": "CC0 1.0 (https://polyhaven.com/license)",
     "page": "https://polyhaven.com/a/roof_slates_02",
     "metres": 3,
@@ -309,9 +279,7 @@
     "name": "plaster",
     "polyhaven": "white_plaster_rough_01",
     "title": "White Plaster Rough 01",
-    "authors": [
-      "Rob Tuytel"
-    ],
+    "authors": ["Rob Tuytel"],
     "licence": "CC0 1.0 (https://polyhaven.com/license)",
     "page": "https://polyhaven.com/a/white_plaster_rough_01",
     "metres": 1,
@@ -334,9 +302,7 @@
     "name": "adobe",
     "polyhaven": "clay_plaster",
     "title": "Clay Plaster",
-    "authors": [
-      "Amal Kumar"
-    ],
+    "authors": ["Amal Kumar"],
     "licence": "CC0 1.0 (https://polyhaven.com/license)",
     "page": "https://polyhaven.com/a/clay_plaster",
     "metres": 2,
@@ -359,10 +325,7 @@
     "name": "stone",
     "polyhaven": "rock_boulder_dry",
     "title": "Rock Boulder Dry",
-    "authors": [
-      "Dimitrios Savva",
-      "Rico Cilliers"
-    ],
+    "authors": ["Dimitrios Savva", "Rico Cilliers"],
     "licence": "CC0 1.0 (https://polyhaven.com/license)",
     "page": "https://polyhaven.com/a/rock_boulder_dry",
     "metres": 1.8,

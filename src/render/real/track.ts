@@ -107,7 +107,9 @@ export interface RealTrack {
 export function buildRealRails(piece: Piece, b: GeoBuilder): RealTrack {
   const path = piece.path;
   const gap = liftGap(piece);
-  const ours = gap ? rangesWhere(path.length, (s) => s < gap[0] - 0.01 || s > gap[1] + 0.01, 0.5) : [[0, path.length]];
+  const ours = gap
+    ? rangesWhere(path.length, (s) => s < gap[0] - 0.01 || s > gap[1] + 0.01, 0.5)
+    : [[0, path.length]];
   const pos: number[] = [];
   const cols: number[] = [];
   for (const [s0, s1] of ours) railTriangles(path, s0!, s1!, pos, cols);
