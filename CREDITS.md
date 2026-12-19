@@ -48,6 +48,16 @@ Všetky 3D modely, ikony, piktogramy a zvuky v hre sú vlastné:
   „Round and round!“, „Lighthouse!“, „A canyon“, „A skyscraper“ a „A puddle“ sú nahraté tým istým modelom Kokoro-82M,
   hlasom `bf_lily`.
 
+- **Ukážka realistickej krajiny** (<https://swigrid.github.io/metro-trip/ukazka-krajina/>, len v zostave
+  `REAL=1`, pozri `docs/ukazka-krajina.md`): fotografické textúry skál, trávy, lesnej pôdy, snehu, piesku, pôdy,
+  štrku, muriva, betónu, dosiek, bridlice, omietky a hliny sú fotoskeny z [Poly Haven](https://polyhaven.com) s
+  licenciou [CC0](https://polyhaven.com/license) (voľné na akékoľvek použitie vrátane predaja, bez povinnosti uvádzať
+  autora). Autori: Greg Zaal, Dario Barresi, James Ray Cock, Jenelle van Heerden, Rob Tuytel, Rico Cilliers, Amal
+  Kumar, Dimitrios Savva, Charlotte Baglioni; zoznam súborov, odkazov a md5 je v `src/render/real/tex/SOURCES.json`.
+  Výšková mapa hôr (vlastný šum a simulácia erózie, `scripts/real-heightmap.mjs`), textúra ihličia, stromy, vlak,
+  stavby, portály tunelov, viadukty a dedinky sú vlastné, vytvorené kódom (kópie modelov v glTF v
+  `docs/ukazka-krajina/modely/`).
+
 ## Knižnice
 
 | Knižnica                                             | Licencia | Použitie                       |

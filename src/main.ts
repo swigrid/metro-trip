@@ -4,6 +4,7 @@ import { Game } from './game/game';
 import { isWorldId } from './core/types';
 import { PREVIEW, REAL_BUILD } from './core/edition';
 import { chooseWorld } from './ui/worldChooser';
+import { loadRealAssets } from './render/real';
 import { showPreviewBadge } from './ui/previewBadge';
 
 const app = document.getElementById('app')!;
@@ -54,7 +55,9 @@ function startGame(world: string | null, mode: string | null): void {
 
 if (!hasWebGL()) fallback();
 else if (REAL_BUILD && !params.has('world')) {
-  // The landscape preview: two big pictures first, then the ride right in that world.
+  // The landscape preview: two big pictures first (its textures load meanwhile), then the ride
+  // right in that world.
+  void loadRealAssets();
   void chooseWorld(app).then((w) => startGame(w, params.get('mode') ?? 'trip'));
 } else startGame(params.get('world'), params.get('mode'));
 

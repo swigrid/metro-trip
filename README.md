@@ -443,6 +443,11 @@ Ako sa náhľad nasadí: čokoľvek sa pushne do vetvy `preview` (napríklad vet
 `Deploy (GitHub Pages)` na `main`. Ten pri každom behu zostaví hru z `main` aj náhľad z `preview` (GitHub Pages
 má jeden web a nasadzovať smie len `main`), takže nasadenie hry náhľad nezruší a naopak.
 
+**Ukážka realistickej krajiny** (<https://swigrid.github.io/metro-trip/ukazka-krajina/>): hory a púšť v
+realistickom štýle, zostavené s `REAL=1` z vetvy `ukazka-krajina` a nasadené tým istým workflow do priečinka
+`ukazka-krajina/`, s vlastným uložením, service workerom a cache (`metro-na-vylete-krajina`). Všetko o nej je v
+[docs/ukazka-krajina.md](docs/ukazka-krajina.md).
+
 Ako sa náhľad dostane do hry: keď novinku Roman schváli, PR sa ako vždy zlúči lokálne do `main` (s noreply
 adresou) a hra sa nasadí. Potom sa náhľad buď zarovná s hrou (`git push -f origin main:preview`), alebo sa vetva
 `preview` zmaže; ďalšie nasadenie náhľad z webu odstráni a jeho service worker sa sám odregistruje.

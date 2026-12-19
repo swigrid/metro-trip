@@ -92,7 +92,7 @@ float forestMask(vec3 p) {
 // ---- the trees' look ----
 
 /** A fir branch with its needles, drawn on a transparent canvas (no photo needed). */
-function branchTexture(): CanvasTexture | null {
+export function branchTexture(): CanvasTexture | null {
   if (typeof document === 'undefined') return null;
   const W = 256;
   const H = 128;
@@ -163,7 +163,7 @@ function branchTexture(): CanvasTexture | null {
  * it shows from the side and from above. Normals point out from the trunk,
  * so the crown is lit like a volume, darker inside and below.
  */
-function spruceGeometry(): BufferGeometry {
+export function spruceGeometry(): BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
   const uv: number[] = [];
@@ -275,7 +275,7 @@ function spruceGeometry(): BufferGeometry {
 }
 
 /** The far tree: a cone, darker at its foot. */
-function farGeometry(): BufferGeometry {
+export function farGeometry(): BufferGeometry {
   const g = new ConeGeometry(0.3, 0.88, 6, 1, false).toNonIndexed();
   g.translate(0, 0.44 + 0.1, 0);
   const n = g.attributes.position!.count;

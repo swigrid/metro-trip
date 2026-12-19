@@ -73,7 +73,7 @@ function gableRoof(
     b.box(0.2, rise * 0.95, d * 0.6, 0x7a5236, { x: (side * w) / 2, y: y + rise * 0.45, sz: 1 });
 }
 
-function chalet(b: GeoBuilder, rng: Rng, foundation: number): number {
+export function chalet(b: GeoBuilder, rng: Rng, foundation: number): number {
   const w = rng.range(8, 11);
   const d = rng.range(7, 9);
   const g = 2.9;
@@ -112,7 +112,7 @@ function chalet(b: GeoBuilder, rng: Rng, foundation: number): number {
   return Math.max(w, d) / 2 + 1.6;
 }
 
-function church(b: GeoBuilder, foundation: number): number {
+export function church(b: GeoBuilder, foundation: number): number {
   const w = 15;
   const d = 8;
   const h = 7;
@@ -142,7 +142,7 @@ function church(b: GeoBuilder, foundation: number): number {
   return w / 2 + 4;
 }
 
-function adobe(b: GeoBuilder, rng: Rng, foundation: number): number {
+export function adobe(b: GeoBuilder, rng: Rng, foundation: number): number {
   const w = rng.range(6, 9);
   const d = rng.range(5, 7);
   const h = rng.range(3.2, 4.4);
@@ -162,7 +162,7 @@ function adobe(b: GeoBuilder, rng: Rng, foundation: number): number {
   return Math.max(w, d) / 2 + 1.2;
 }
 
-function waterTower(b: GeoBuilder, foundation: number): number {
+export function waterTower(b: GeoBuilder, foundation: number): number {
   b.mat = M.steel;
   for (const [x, z] of [
     [-1.6, -1.6],
