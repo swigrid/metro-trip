@@ -114,15 +114,17 @@ void main() {
   for (int k = 0; k < MAXS; k++) {
     if (k >= uSegN) break;
     vec4 s0 = texelFetch(uData, ivec2(k, 0), 0);
-    vec4 s1 = texelFetch(uData, ivec2(k, 1), 0);
-    vec4 s2 = texelFetch(uData, ivec2(k, 2), 0);
     vec2 A = s0.xy;
     vec2 ab = s0.zw - A;
     float len2 = max(dot(ab, ab), 1e-6);
-    float len = sqrt(len2);
     float tr = dot(q - A, ab) / len2;
     float t = clamp(tr, 0.0, 1.0);
     float d = length(q - (A + ab * t));
+    // Nothing reaches this far (a valley's open end is a segment of its own): skip the rest.
+    if (d > 700.0) continue;
+    vec4 s1 = texelFetch(uData, ivec2(k, 1), 0);
+    vec4 s2 = texelFetch(uData, ivec2(k, 2), 0);
+    float len = sqrt(len2);
     float v = (ab.x * (q.y - A.y) - ab.y * (q.x - A.x)) / len;
     float over = max(max(-tr, tr - 1.0), 0.0) * len;
     int kind = int(s1.z + 0.5);

@@ -213,7 +213,11 @@ export class RealTerrain {
     const ox = Math.round(cx / ORIGIN_STEP) * ORIGIN_STEP;
     const oz = Math.round(cz / ORIGIN_STEP) * ORIGIN_STEP;
     const gf = this.field.points;
-    const sig = `${gf.length}:${gf.length ? `${gf[0]!.x},${gf[0]!.penalty.toFixed(0)},${gf[gf.length - 1]!.x}` : ''}`;
+    // The ground field changes a little every frame while a new piece fades in: redraw for it
+    // only when it has changed enough (another world's land moved by more than a few metres).
+    const sig = gf.length
+      ? `${gf.length}:${Math.round(gf[0]!.x / 8)},${Math.round(gf[gf.length - 1]!.x / 8)}:${gf.reduce((n, p) => n + Math.round(p.penalty / 40), 0)}`
+      : '0';
     let all = false;
     if (
       ox !== this.origin.x ||
@@ -405,16 +409,17 @@ function terrainShader(
         return t;
       }
       // A layer on rock: three projections blended by the slope (no stretching on cliffs).
-      Tap triTap(float lay, vec3 p, float scale, vec3 n) {
+      // Gradients are passed in, so it may be sampled inside a branch.
+      Tap triTap(float lay, vec3 p, float scale, vec3 n, vec3 dpx, vec3 dpy) {
         vec3 w = pow(abs(n), vec3(4.0));
         w /= (w.x + w.y + w.z);
-        vec2 ux = p.zy / scale, uy = p.xz / scale, uz = p.xy / scale;
-        vec3 cx = texture(uLandC, vec3(ux, lay)).rgb;
-        vec3 cy = texture(uLandC, vec3(uy, lay)).rgb;
-        vec3 cz = texture(uLandC, vec3(uz, lay)).rgb;
-        vec3 mx = texture(uLandN, vec3(ux, lay)).rgb * 2.0 - 1.0;
-        vec3 my = texture(uLandN, vec3(uy, lay)).rgb * 2.0 - 1.0;
-        vec3 mz = texture(uLandN, vec3(uz, lay)).rgb * 2.0 - 1.0;
+        vec3 q = p / scale, qx = dpx / scale, qy = dpy / scale;
+        vec3 cx = textureGrad(uLandC, vec3(q.zy, lay), qx.zy, qy.zy).rgb;
+        vec3 cy = textureGrad(uLandC, vec3(q.xz, lay), qx.xz, qy.xz).rgb;
+        vec3 cz = textureGrad(uLandC, vec3(q.xy, lay), qx.xy, qy.xy).rgb;
+        vec3 mx = textureGrad(uLandN, vec3(q.zy, lay), qx.zy, qy.zy).rgb * 2.0 - 1.0;
+        vec3 my = textureGrad(uLandN, vec3(q.xz, lay), qx.xz, qy.xz).rgb * 2.0 - 1.0;
+        vec3 mz = textureGrad(uLandN, vec3(q.xy, lay), qx.xy, qy.xy).rgb * 2.0 - 1.0;
         Tap t;
         t.c = cx * w.x + cy * w.y + cz * w.z;
         vec3 nx = vec3(0.0, mx.y, mx.x) * sign(n.x);
@@ -423,13 +428,14 @@ function terrainShader(
         t.n = normalize(n + (nx * w.x + ny * w.y + nz * w.z) * 0.9);
         return t;
       }
-      // The same, colour only, at a big scale: breaks the repeats of the near one.
-      vec3 triFar(float lay, vec3 p, float scale, vec3 n) {
+      // The same, colour only (far off, or at a big scale to break the near one's repeats).
+      vec3 triFar(float lay, vec3 p, float scale, vec3 n, vec3 dpx, vec3 dpy) {
         vec3 w = pow(abs(n), vec3(4.0));
         w /= (w.x + w.y + w.z);
-        return texture(uLandC, vec3(p.zy / scale, lay)).rgb * w.x
-          + texture(uLandC, vec3(p.xz / scale, lay)).rgb * w.y
-          + texture(uLandC, vec3(p.xy / scale, lay)).rgb * w.z;
+        vec3 q = p / scale, qx = dpx / scale, qy = dpy / scale;
+        return textureGrad(uLandC, vec3(q.zy, lay), qx.zy, qy.zy).rgb * w.x
+          + textureGrad(uLandC, vec3(q.xz, lay), qx.xz, qy.xz).rgb * w.y
+          + textureGrad(uLandC, vec3(q.xy, lay), qx.xy, qy.xy).rgb * w.z;
       }
       vec3 lum(vec3 c) { return vec3(dot(c, vec3(0.299, 0.587, 0.114))); }`,
     )
@@ -461,68 +467,98 @@ function terrainShader(
         vec2 uvF = p.xz / 41.0;
         vec2 fdx = dFdx(uvF), fdy = dFdy(uvF);
         float farK = smoothstep(30.0, 260.0, dist);
+        vec3 dpx = dFdx(p), dpy = dFdy(p);
+        // Far off only colours are sampled (no normal maps): the haze hides the rest.
+        bool near = dist < 380.0;
         vec3 col = vec3(0.0);
         vec3 nn = n;
         // Rock where it is steep or cut; patchy at the edge, as real slopes are.
         float rock = max(rockCut * 0.9, smoothstep(0.32, 0.46, slope + (meso - 0.5) * 0.26));
         if (desert < 0.999) {
-          Tap rk = triTap(${L('rock')}.0, p, 5.3, n);
-          vec3 rkFar = triFar(${L('rock')}.0, p, 29.0, n);
-          vec3 rc = mix(rk.c, rkFar, 0.3 + 0.45 * farK);
-          // Grey alpine limestone rather than brown, with darker strata and stains.
-          float strata = 0.82 + 0.18 * sin(p.y * 0.9 + meso * 5.0) * sin(p.y * 0.23 + macro * 3.0);
-          rc = mix(rc, lum(rc) * vec3(1.0, 1.0, 1.03), 0.82) * 1.12 * strata;
-          rc *= mix(vec3(1.0), vec3(0.86, 0.84, 0.8), smoothstep(0.4, 0.8, micro));
           Tap gr = topTap(${L('meadow')}.0, uvG, gdx, gdy, n);
           vec3 grFar = textureGrad(uLandC, vec3(uvF, ${L('meadow')}.0), fdx, fdy).rgb;
           vec3 gc = mix(gr.c, grFar, 0.3 + 0.45 * farK);
           // Green alpine meadow, turning golden in patches (late summer).
           vec3 green = gc * vec3(0.66, 1.0, 0.44) * 1.22;
           vec3 gold = lum(gc) * vec3(1.3, 1.1, 0.6);
-          gc = mix(green, gold, smoothstep(0.45, 0.75, macro) * 0.65);
-          Tap fo = topTap(${L('forest')}.0, uvS, sdx, sdy, n);
-          float forest = forestMask(p);
-          vec3 c = mix(gc, fo.c * vec3(0.7, 0.66, 0.6), forest * 0.85);
-          vec3 cn = normalize(mix(gr.n, fo.n, forest));
-          // Scree: the rock's own grit at the foot of cliffs.
+          vec3 c = mix(green, gold, smoothstep(0.45, 0.75, macro) * 0.65);
+          vec3 cn = gr.n;
+          // Needles under the trees (trees stand only where it is not steep, see forest.ts).
+          float forest = forestMask(p) * (1.0 - smoothstep(0.18, 0.28, slope));
+          if (forest > 0.01) {
+            Tap fo = topTap(${L('forest')}.0, uvS, sdx, sdy, n);
+            c = mix(c, fo.c * vec3(0.72, 0.68, 0.6), forest * 0.6);
+            cn = normalize(mix(cn, fo.n, forest));
+          }
+          // Scree at the foot of cliffs, and the rock itself: grey alpine limestone with strata.
           float scree = smoothstep(0.16, 0.3, slope) * (1.0 - rock) * smoothstep(0.45, 0.75, meso);
-          c = mix(c, rc * 0.92, scree * 0.6);
-          c = mix(c, rc, rock);
-          cn = normalize(mix(cn, rk.n, rock));
+          if (max(rock, scree) > 0.01) {
+            vec3 rkFar = triFar(${L('rock')}.0, p, 29.0, n, dpx, dpy);
+            vec3 rc = rkFar;
+            vec3 rn = n;
+            if (near) {
+              Tap rk = triTap(${L('rock')}.0, p, 5.3, n, dpx, dpy);
+              rc = mix(rk.c, rkFar, 0.3 + 0.45 * farK);
+              rn = rk.n;
+            }
+            float strata = 0.82 + 0.18 * sin(p.y * 0.9 + meso * 5.0) * sin(p.y * 0.23 + macro * 3.0);
+            rc = mix(rc, lum(rc) * vec3(1.0, 1.0, 1.03), 0.82) * 1.12 * strata;
+            rc *= mix(vec3(1.0), vec3(0.86, 0.84, 0.8), smoothstep(0.4, 0.8, micro));
+            c = mix(c, rc * 0.92, scree * 0.6);
+            c = mix(c, rc, rock);
+            cn = normalize(mix(cn, rn, rock));
+          }
           // Snow up high on the gentler slopes.
           float line = 92.0 + macro * 55.0 - micro * 10.0;
           float snow = uSnow * smoothstep(line, line + 14.0, p.y) * (1.0 - smoothstep(0.5, 0.72, slope - smoothstep(110.0, 160.0, p.y) * 0.2));
-          Tap sn = topTap(${L('snow')}.0, uvS * 0.8, sdx * 0.8, sdy * 0.8, n);
-          c = mix(c, sn.c * 1.08, snow);
-          cn = normalize(mix(cn, sn.n, snow));
+          if (snow > 0.01) {
+            Tap sn = topTap(${L('snow')}.0, uvS * 0.8, sdx * 0.8, sdy * 0.8, n);
+            c = mix(c, sn.c * 1.08, snow);
+            cn = normalize(mix(cn, sn.n, snow));
+          }
           // Gravel on the shoulders of the line and the roads.
-          Tap gv = topTap(${L('rock')}.0, uvS, sdx, sdy, n);
-          c = mix(c, lum(gv.c) * vec3(0.82, 0.8, 0.77), shelf * 0.9);
-          cn = normalize(mix(cn, gv.n, shelf * 0.9));
+          if (shelf > 0.01) {
+            Tap gv = topTap(${L('rock')}.0, uvS, sdx, sdy, n);
+            c = mix(c, lum(gv.c) * vec3(0.82, 0.8, 0.77), shelf * 0.9);
+            cn = normalize(mix(cn, gv.n, shelf * 0.9));
+          }
           col += c * (1.0 - desert);
           nn = cn;
         }
         if (desert > 0.001) {
           Tap sa = topTap(${L('sand')}.0, uvS * 0.6, sdx * 0.6, sdy * 0.6, n);
           vec3 saFar = textureGrad(uLandC, vec3(uvF, ${L('sand')}.0), fdx, fdy).rgb;
-          Tap rs = topTap(${L('redsoil')}.0, uvS * 0.8, sdx * 0.8, sdy * 0.8, n);
-          vec3 sc = mix(sa.c, saFar, 0.35 + 0.4 * farK) * vec3(1.08, 0.92, 0.78);
+          vec3 c = mix(sa.c, saFar, 0.35 + 0.4 * farK) * vec3(1.08, 0.92, 0.78);
+          vec3 cn = sa.n;
           float soil = smoothstep(0.3, 0.7, meso + slope * 1.6);
-          vec3 c = mix(sc, rs.c * vec3(1.05, 0.9, 0.85), soil);
-          vec3 cn = normalize(mix(sa.n, rs.n, soil));
+          if (soil > 0.01) {
+            Tap rs = topTap(${L('redsoil')}.0, uvS * 0.8, sdx * 0.8, sdy * 0.8, n);
+            c = mix(c, rs.c * vec3(1.05, 0.9, 0.85), soil);
+            cn = normalize(mix(cn, rs.n, soil));
+          }
           // Banded sandstone on cliffs and cuts: red layers of the rock by height.
-          Tap cy = triTap(${L('canyon')}.0, p, 6.5, n);
-          vec3 cyFar = triFar(${L('canyon')}.0, p * vec3(1.0, 1.0, 1.0), 33.0, n);
-          float band = sin(p.y * 0.36 + macro * 4.0 + meso * 1.5) * 0.5 + 0.5;
-          float band2 = sin(p.y * 1.3 + meso * 4.0) * 0.5 + 0.5;
-          vec3 bandCol = mix(vec3(1.12, 0.8, 0.62), vec3(0.8, 0.48, 0.34), band) * (0.88 + 0.24 * band2);
-          // Desert varnish: dark streaks running down the cliffs.
-          float streak = smoothstep(0.55, 0.8, vnoise(vec2(p.x * 0.35 + p.z * 0.35, p.y * 0.025)));
-          vec3 cc = mix(cy.c, cyFar, 0.45) * bandCol * 1.25 * (1.0 - streak * 0.35);
-          c = mix(c, cc, rock);
-          cn = normalize(mix(cn, cy.n, rock));
-          Tap gv = topTap(${L('redsoil')}.0, uvS * 1.5, sdx * 1.5, sdy * 1.5, n);
-          c = mix(c, gv.c * vec3(0.9, 0.82, 0.76), shelf * 0.8);
+          if (rock > 0.01) {
+            vec3 cyFar = triFar(${L('canyon')}.0, p, 33.0, n, dpx, dpy);
+            vec3 cyc = cyFar;
+            vec3 cyn = n;
+            if (near) {
+              Tap cy = triTap(${L('canyon')}.0, p, 6.5, n, dpx, dpy);
+              cyc = mix(cy.c, cyFar, 0.45);
+              cyn = cy.n;
+            }
+            float band = sin(p.y * 0.36 + macro * 4.0 + meso * 1.5) * 0.5 + 0.5;
+            float band2 = sin(p.y * 1.3 + meso * 4.0) * 0.5 + 0.5;
+            vec3 bandCol = mix(vec3(1.12, 0.8, 0.62), vec3(0.8, 0.48, 0.34), band) * (0.88 + 0.24 * band2);
+            // Desert varnish: dark streaks running down the cliffs.
+            float streak = smoothstep(0.55, 0.8, vnoise(vec2(p.x * 0.35 + p.z * 0.35, p.y * 0.025)));
+            vec3 cc = cyc * bandCol * 1.25 * (1.0 - streak * 0.35);
+            c = mix(c, cc, rock);
+            cn = normalize(mix(cn, cyn, rock));
+          }
+          if (shelf > 0.01) {
+            Tap gv = topTap(${L('redsoil')}.0, uvS * 1.5, sdx * 1.5, sdy * 1.5, n);
+            c = mix(c, gv.c * vec3(0.9, 0.82, 0.76), shelf * 0.8);
+          }
           col += c * desert;
           nn = normalize(mix(nn, cn, desert));
         }

@@ -84,6 +84,14 @@ export class RealWorld {
     });
   }
 
+  private readonly hidden = new Set<string>();
+
+  /** Performance checks: leave out a part ('forest', 'terrain'). */
+  hide(part: string, hidden: boolean): void {
+    if (hidden) this.hidden.add(part);
+    else this.hidden.delete(part);
+  }
+
   /** Every frame, before drawing: the land follows the camera and the line, the sky lights it. */
   update(camera: PerspectiveCamera, env: EnvParams, sunDir: Vector3, dt: number): void {
     const real = env.real;
@@ -92,7 +100,8 @@ export class RealWorld {
     // Realistic materials take most of their soft light from the sky; elsewhere it stays faint.
     this.scene.environmentIntensity = 0.25 + 0.75 * real;
     this.renderer.toneMappingExposure = 1 + 0.15 * real;
-    this.terrain?.update(camera, show);
-    if (this.terrain?.ready && LAND.relief) this.forest.update(camera.position, show);
+    this.terrain?.update(camera, show && !this.hidden.has('terrain'));
+    if (this.terrain?.ready && LAND.relief)
+      this.forest.update(camera.position, show && !this.hidden.has('forest'));
   }
 }

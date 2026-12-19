@@ -298,6 +298,8 @@ export class LandField {
     let dTrack = 1e6;
     for (const s of near) {
       const g = segGeom(s, x, z);
+      // As the GPU: nothing reaches further than this.
+      if (g.d > 700) continue;
       if (s.kind <= Kind.Struct || s.kind === Kind.Ahead) {
         dTrack = Math.min(dTrack, g.d + (s.kind === Kind.Ahead ? 10 : 0));
         const w = Math.exp(-g.d / 70) * Math.exp(-g.over / 120) * (s.kind === Kind.Ahead ? 0.6 : 1);

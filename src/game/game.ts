@@ -3394,8 +3394,48 @@ export class Game {
       this.train.electric,
     );
 
+    this.gpuBegin();
     this.renderer.render(this.scene, this.camera);
+    this.gpuEnd();
     this.maxFrameMs = Math.max(this.maxFrameMs, performance.now() - t0);
+  }
+
+  /**
+   * GPU time of each frame where the browser can measure it (performance
+   * checks of the landscape preview: `__metro.gpu()`; WebKit has no timer queries).
+   */
+  private gpuTimer: {
+    ext: { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number };
+    gl: WebGL2RenderingContext;
+    pending: WebGLQuery[];
+    current: WebGLQuery | null;
+    samples: number[];
+  } | null = null;
+
+  private gpuBegin(): void {
+    const t = this.gpuTimer;
+    if (!t) return;
+    const q = t.gl.createQuery();
+    if (!q) return;
+    t.gl.beginQuery(t.ext.TIME_ELAPSED_EXT, q);
+    t.current = q;
+  }
+
+  private gpuEnd(): void {
+    const t = this.gpuTimer;
+    if (!t?.current) return;
+    t.gl.endQuery(t.ext.TIME_ELAPSED_EXT);
+    t.pending.push(t.current);
+    t.current = null;
+    while (t.pending.length) {
+      const q = t.pending[0]!;
+      if (!t.gl.getQueryParameter(q, t.gl.QUERY_RESULT_AVAILABLE)) break;
+      t.pending.shift();
+      if (!t.gl.getParameter(t.ext.GPU_DISJOINT_EXT))
+        t.samples.push(t.gl.getQueryParameter(q, t.gl.QUERY_RESULT) / 1e6);
+      t.gl.deleteQuery(q);
+      if (t.samples.length > 600) t.samples.shift();
+    }
   }
 
   /**
@@ -4192,6 +4232,37 @@ export class Game {
           ...(this.junction ? [{ s: this.junction.s, passed: false }] : []),
           ...this.recycler.items.filter((it) => !it.view).map((it) => ({ s: it.s, passed: true })),
         ],
+      }),
+      /** GPU milliseconds per frame since the last call (median, 90th percentile), null where unmeasurable. */
+      gpu: () => {
+        if (!this.gpuTimer) {
+          const gl = this.renderer.getContext() as WebGL2RenderingContext;
+          const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2') as {
+            TIME_ELAPSED_EXT: number;
+            GPU_DISJOINT_EXT: number;
+          } | null;
+          if (!ext) return null;
+          this.gpuTimer = { ext, gl, pending: [], current: null, samples: [] };
+          return { start: true };
+        }
+        const xs = [...this.gpuTimer.samples].sort((a, b) => a - b);
+        this.gpuTimer.samples = [];
+        if (!xs.length) return { n: 0 };
+        const at = (k: number) => xs[Math.min(xs.length - 1, Math.floor(xs.length * k))]!;
+        return { n: xs.length, median: +at(0.5).toFixed(2), p90: +at(0.9).toFixed(2) };
+      },
+      /** Performance checks: hide a part of the realistic look ('forest', 'terrain', 'shadows'). */
+      realHide: (part: string, hidden = true) => {
+        if (part === 'shadows') {
+          this.renderer.shadowMap.enabled = !hidden;
+          this.refreshMaterials();
+        } else this.real?.hide(part, hidden);
+      },
+      /** Draw calls and triangles of the last frame. */
+      renderInfo: () => ({
+        ...this.renderer.info.render,
+        textures: this.renderer.info.memory.textures,
+        geometries: this.renderer.info.memory.geometries,
       }),
       /** Shader programs compiled so far (a world shown for the first time must not add any). */
       programs: () => this.renderer.info.programs?.length ?? 0,

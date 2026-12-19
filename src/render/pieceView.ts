@@ -53,6 +53,7 @@ import { loopPeak } from './scenic/loop';
 import { buildRealBallast, buildRealRails, RAIL_MAT } from './real/track';
 import { buildRealTunnel, buildSteelTrestle, buildStoneViaduct } from './real/structures';
 import { REAL_MAT } from './real/scenery';
+import { buildVillage } from './real/village';
 
 /** Scenery keeps at least this much nearer its own track than another world's (metres). */
 const LAND_MARGIN = 4;
@@ -630,6 +631,18 @@ export class PieceView {
     }
 
     for (const [x, z, r] of blockers) take(x, z, r, 'room');
+    // The realistic look: a village round the station (chalets and a church, adobe houses).
+    if (real && this.station)
+      buildVillage(
+        {
+          piece,
+          b,
+          rng: new Rng(piece.spec.seed ^ 0x7111a6e),
+          clear: (x, z, r) => this.clearFor(piece, deps, x, z, r),
+          block: (x, z, r) => take(x, z, r, 'big'),
+        },
+        this.station.centre,
+      );
     // The land rises into hills beside the line (before the scenery, which keeps off them).
     if (piece.spec.kind !== 'depot' && deps.relief !== false && !isReal(piece.spec.world))
       yield* buildRelief(
