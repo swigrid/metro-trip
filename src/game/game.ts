@@ -12,6 +12,7 @@ import {
   InstancedMesh,
   Matrix4,
   Mesh,
+  NeutralToneMapping,
   PCFShadowMap,
   PerspectiveCamera,
   PlaneGeometry,
@@ -160,6 +161,11 @@ import { Film, FILM_S, type FilmCue } from '../render/film';
 import { HOLE_MAT, cutGround } from '../render/terrain';
 import { momentSamples, WATERFALL_MAT } from '../render/scenic/common';
 import type { MomentId } from '../core/scenic';
+import '../render/real/worlds';
+import { REAL_ON } from '../render/real/flags';
+import { LAND, RealWorld } from '../render/real';
+import { AHEAD_OWNER, aheadSegments } from '../render/real/field';
+import { isReal } from '../render/real/flags';
 
 export interface GameOptions {
   /** Low-cost rendering for automated tests. */
@@ -723,6 +729,10 @@ export class Game {
   private readonly camRight = new Vector3();
   private readonly opts: GameOptions;
   private running = false;
+  /** The realistic land, light and haze of the landscape preview (null in the game's own look). */
+  private readonly real: RealWorld | null;
+  /** The junction's branches the realistic land last guessed the line beyond (see field.ts's Ahead). */
+  private realFrontier: unknown = undefined;
 
   constructor(
     private readonly container: HTMLElement,
@@ -757,6 +767,12 @@ export class Game {
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.shadowMap.enabled = !opts.e2e && this.save.data.settings.quality !== 'low';
     this.renderer.shadowMap.type = PCFShadowMap;
+    if (REAL_ON) {
+      // Film-like light: highlights roll off instead of clipping; the land reaches far.
+      this.renderer.toneMapping = NeutralToneMapping;
+      this.renderer.toneMappingExposure = 1;
+      this.camera.far = 3200;
+    }
     container.prepend(this.renderer.domElement);
 
     this.scene.fog = new Fog(0xc4e6f7, 90, 270);
@@ -766,6 +782,15 @@ export class Game {
     Object.assign(this.sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 1, far: 260 });
     this.sun.shadow.bias = -0.0008;
     this.sun.shadow.normalBias = 0.04;
+    if (REAL_ON) {
+      this.sun.shadow.mapSize.set(2048, 2048);
+      Object.assign(this.sun.shadow.camera, { left: -70, right: 70, top: 70, bottom: -70, near: 1, far: 400 });
+      this.sun.shadow.bias = -0.0004;
+      this.sun.shadow.radius = 3;
+    }
+    this.real = REAL_ON
+      ? new RealWorld(this.renderer, this.scene, (x, z, r) => this.site.free(x, z, r))
+      : null;
 
     const tex = makeGroundTexture();
     if (tex) {
@@ -3284,7 +3309,7 @@ export class Game {
       Math.round(front.z / GROUND_TILE) * GROUND_TILE,
     );
     this.sun.target.position.copy(front);
-    this.sun.position.copy(front).addScaledVector(this.sky.sunDir, 120);
+    this.sun.position.copy(front).addScaledVector(this.sky.sunDir, REAL_ON ? 200 : 120);
     if (this.sun.position.y < front.y + 25) this.sun.position.y = front.y + 25;
 
     if (this.train instanceof SteamTrain) {
@@ -3339,6 +3364,20 @@ export class Game {
     // What the train has left goes only once it is behind it and out of the picture.
     this.recycler.update(sFront - this.train.length, this.camera, fog.far);
     this.updateLand();
+    if (this.real) {
+      LAND.points = this.fieldNow;
+      // Beyond the branches planned so far, the land is already shaped where the line will likely go.
+      const cand = this.route.candidates;
+      if (cand !== this.realFrontier) {
+        this.realFrontier = cand;
+        LAND.remove(AHEAD_OWNER);
+        const ends = (cand ? [cand.straight, cand.turn] : [this.route.chain[this.route.chain.length - 1]])
+          .filter((p): p is Piece => !!p && isReal(p.spec.world))
+          .flatMap((p) => aheadSegments(p.spec.end));
+        LAND.add(AHEAD_OWNER, ends);
+      }
+      this.real.update(this.camera, env, this.sky.sunDir, dt);
+    }
     this.audio.update(
       dt,
       this.sim.speed,

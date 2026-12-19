@@ -23,6 +23,8 @@ import type { GeoBuilder } from './kit';
 import { MAT, paintWater } from './materials';
 import { WORLDS } from '../core/worlds';
 import * as P from './props';
+import { isReal } from './real/flags';
+import { LAND } from './real';
 import { sweep } from './sweep';
 import type { TapKind, TapOptions, TapRegistry, Tappable } from './tappables';
 import type { StationInfo } from './structures';
@@ -76,6 +78,20 @@ export interface Spot {
   face: number;
 }
 
+/** How high the realistic land is under (x, z) on this piece (0 in the game's own look). */
+export function liftAt(ctx: DecorCtx, x: number, z: number): number {
+  return isReal(ctx.piece.spec.world) ? LAND.heightAt(x, z) : 0;
+}
+
+/** Is the realistic land at (x, z) too steep for something to stand there? */
+function tooSteep(ctx: DecorCtx, x: number, z: number): boolean {
+  if (!isReal(ctx.piece.spec.world)) return false;
+  const y = LAND.heightAt(x, z);
+  const gx = LAND.heightAt(x + 1.5, z) - y;
+  const gz = LAND.heightAt(x, z + 1.5) - y;
+  return Math.hypot(gx, gz) / 1.5 > 0.32;
+}
+
 /**
  * World position `lateral` metres right of the line at local `s`, measured
  * from its edge: on the second track's side the distance counts from that
@@ -110,7 +126,7 @@ export function findSpot(
     const d = ctx.rng.range(minD, maxD);
     if (inRange(ctx.piece.tunnel, s, 12) && d < 22) continue;
     const spot = spotAt(ctx.piece, s, sd * d);
-    if (ctx.clear(spot.x, spot.z, clearance)) return spot;
+    if (ctx.clear(spot.x, spot.z, clearance) && !tooSteep(ctx, spot.x, spot.z)) return spot;
   }
   return null;
 }
@@ -145,6 +161,8 @@ export function* scatter(
 export function put(ctx: DecorCtx, at: P.At, fn: (bb: GeoBuilder) => void, kind: SiteKind = 'prop'): boolean {
   const m = ctx.b.mark();
   const g = ctx.glow.mark();
+  // On the realistic land everything stands on the ground where it is.
+  if (isReal(ctx.piece.spec.world)) at = { ...at, y: (at.y ?? 0) + liftAt(ctx, at.x, at.z) };
   P.placed(ctx.b, at, fn);
   const f = ctx.b.footprint(m);
   if (f && !ctx.clear(f.x, f.z, f.r)) {
@@ -176,6 +194,7 @@ export function addTap(
   free = false,
 ): Tappable | null {
   obj.position.set(at.x, 'y' in at && at.y !== undefined ? at.y : 0, at.z);
+  if (!free) obj.position.y += liftAt(ctx, at.x, at.z);
   obj.rotation.y = ry ?? ('face' in at ? at.face : (at.ry ?? 0));
   if (!free) {
     obj.updateMatrixWorld(true);
@@ -466,17 +485,21 @@ function riverDucks(ctx: DecorCtx, x: number, z: number, heading: number): void 
 
 function* mountains(ctx: DecorCtx): Steps {
   const { rng, piece } = ctx;
-  yield* scatter(ctx, 28, 6.5, 45, 2, (s) =>
+  // The realistic look has its own forests, rock and peaks (see real/).
+  const real = isReal(piece.spec.world);
+  yield* scatter(ctx, real ? 0 : 28, 6.5, 45, 2, (s) =>
     put(ctx, { x: s.x, z: s.z, s: rng.range(0.8, 1.5) }, (bb) =>
       P.firTree(bb, rng, rng.pick([0x2f7a3e, 0x2a6b3a, 0x357f45]), true),
     ),
   );
   yield;
-  yield* scatter(ctx, 4, 55, 95, 12, (s) =>
+  yield* scatter(ctx, real ? 0 : 4, 55, 95, 12, (s) =>
     put(ctx, { x: s.x, z: s.z }, (bb) => P.mountain(bb, rng, 0x8a9aa8, 0xf7fafc), 'big'),
   );
   yield;
-  yield* scatter(ctx, 8, 6, 30, 1.5, (s) => put(ctx, { x: s.x, z: s.z }, (bb) => P.rock(bb, rng, 0x9aa3ad)));
+  yield* scatter(ctx, real ? 0 : 8, 6, 30, 1.5, (s) =>
+    put(ctx, { x: s.x, z: s.z }, (bb) => P.rock(bb, rng, 0x9aa3ad)),
+  );
   yield;
   const sm = findSpot(ctx, 7, 12, 2, undefined, [10, Math.min(60, piece.path.length * 0.3)]);
   yield;
@@ -657,12 +680,16 @@ function* city(ctx: DecorCtx): Steps {
 function* desert(ctx: DecorCtx): Steps {
   const { rng, piece } = ctx;
   const sands = [0xe6c07f, 0xd9b06a, 0xedc98c];
+  // The realistic look has its own canyon walls, mesas and rocks (see real/).
+  const real = isReal(piece.spec.world);
   yield;
-  yield* scatter(ctx, 10, 14, 70, 8, (s) =>
+  yield* scatter(ctx, real ? 0 : 10, 14, 70, 8, (s) =>
     put(ctx, { x: s.x, z: s.z }, (bb) => P.dune(bb, rng, rng.pick(sands)), 'big'),
   );
   yield;
-  yield* scatter(ctx, 3, 45, 90, 10, (s) => put(ctx, { x: s.x, z: s.z }, (bb) => P.mesa(bb, rng), 'big'));
+  yield* scatter(ctx, real ? 0 : 3, 45, 90, 10, (s) =>
+    put(ctx, { x: s.x, z: s.z }, (bb) => P.mesa(bb, rng), 'big'),
+  );
   yield;
   yield* scatter(ctx, 7, 6, 30, 1.6, (s) =>
     addTap(
@@ -675,7 +702,9 @@ function* desert(ctx: DecorCtx): Steps {
     ),
   );
   yield;
-  yield* scatter(ctx, 8, 6, 35, 1.2, (s) => put(ctx, { x: s.x, z: s.z }, (bb) => P.rock(bb, rng, 0xc0703f)));
+  yield* scatter(ctx, real ? 0 : 8, 6, 35, 1.2, (s) =>
+    put(ctx, { x: s.x, z: s.z }, (bb) => P.rock(bb, rng, 0xc0703f)),
+  );
   yield;
   // A caravan of camels walking slowly beside the line, to and fro over free ground.
   const cs = findSpot(ctx, 12, 20, 6, undefined, [8, Math.max(9, piece.path.length - 40)]);
@@ -715,7 +744,7 @@ function* desert(ctx: DecorCtx): Steps {
             const p = spotAt(piece, s, lateral);
             tp.obj.position.x = p.x;
             tp.obj.position.z = p.z;
-            tp.obj.position.y = Math.abs(Math.sin(t * 2.2 + phase)) * 0.08;
+            tp.obj.position.y = Math.abs(Math.sin(t * 2.2 + phase)) * 0.08 + liftAt(ctx, p.x, p.z);
             const want = -piece.path.headingAt(s) + going;
             yaw += Math.atan2(Math.sin(want - yaw), Math.cos(want - yaw)) * Math.min(1, dt * 1.5);
             tp.obj.rotation.y = yaw;

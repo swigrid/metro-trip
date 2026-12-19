@@ -29,6 +29,9 @@ import { contactY, RAIL_TOP } from './trackView';
 import type { MetroSet, NoseShape, TrainSet } from './trainSets';
 import type { StickerId } from '../core/album';
 import { DECAL_GEO, decalMaterial } from './decals';
+import { REAL_ON } from './real/flags';
+import { glassMaterial, roundedPane, TRAIN_MAT, unitTube } from './real/trainLook';
+import { MeshStandardMaterial } from 'three';
 
 export const CAR_LENGTH = 6.2;
 export const CAR_GAP = 0.45;
@@ -167,8 +170,13 @@ class Pantograph {
     owned: { dispose(): void }[],
   ) {
     this.group.position.set(localX, ROOF + 0.06, 0);
-    const dark = new MeshLambertMaterial({ color: 0x3b4250, flatShading: true });
-    const steel = new MeshLambertMaterial({ color: 0x8a929c, flatShading: true });
+    // The landscape preview: thin steel tubes with a sheen instead of flat grey bars.
+    const dark = REAL_ON
+      ? new MeshStandardMaterial({ color: 0x30353d, metalness: 0.6, roughness: 0.45 })
+      : new MeshLambertMaterial({ color: 0x3b4250, flatShading: true });
+    const steel = REAL_ON
+      ? new MeshStandardMaterial({ color: 0xa9b0b8, metalness: 0.9, roughness: 0.3 })
+      : new MeshLambertMaterial({ color: 0x8a929c, flatShading: true });
     owned.push(dark, steel);
     const base = new GeoBuilder();
     base.box(1.7, 0.1, 1.3, 0x3b4250, { y: 0.3 });
@@ -182,10 +190,10 @@ class Pantograph {
     }
     base.box(0.35, 0.16, 0.5, 0x2b2f36, { x: -0.85, y: 0.38 });
     base.cyl(0.05, 0.05, 0.9, 0x8a929c, { x: -0.2, y: 0.42, rz: Math.PI / 2 }, 6);
-    this.group.add(new Mesh(base.build()!, MAT.scenery));
+    this.group.add(new Mesh(base.build()!, TRAIN_MAT ? TRAIN_MAT.paint : MAT.scenery));
 
-    const unit = new BoxGeometry(1, 1, 1);
-    unit.translate(0, 0.5, 0);
+    const unit = REAL_ON ? unitTube() : new BoxGeometry(1, 1, 1);
+    if (!REAL_ON) unit.translate(0, 0.5, 0);
     this.lower = new Mesh(unit, steel);
     this.tie = new Mesh(unit, dark);
     this.upper = [new Mesh(unit, steel), new Mesh(unit, steel)];
@@ -202,7 +210,7 @@ class Pantograph {
       head.box(0.36, 0.05, 0.05, 0x3b4250, { y: -0.05, z: z * 0.55 });
     }
     this.head = new Group();
-    this.head.add(new Mesh(head.build()!, MAT.scenery));
+    this.head.add(new Mesh(head.build()!, TRAIN_MAT ? TRAIN_MAT.paint : MAT.scenery));
     this.group.add(this.head);
     this.setHeight(1.7);
   }
@@ -230,7 +238,7 @@ class Pantograph {
     // Knee forward of the line pivot->head ("<" shape).
     const K = tB.set(P.x + ux * a + uy * hh, P.y + uy * a - ux * hh, 0);
     if (K.x < P.x) K.set(P.x + ux * a - uy * hh, P.y + uy * a + ux * hh, 0);
-    Pantograph.placeRod(this.lower, P, K, 0.11);
+    Pantograph.placeRod(this.lower, P, K, REAL_ON ? 0.085 : 0.11);
     Pantograph.placeRod(
       this.tie,
       tC.set(P.x + 0.25, P.y - 0.05, 0),
@@ -241,7 +249,7 @@ class Pantograph {
       [0, -0.42],
       [1, 0.42],
     ] as const) {
-      Pantograph.placeRod(this.upper[i]!, K, tC.set(H.x, H.y, z).clone(), 0.07);
+      Pantograph.placeRod(this.upper[i]!, K, tC.set(H.x, H.y, z).clone(), REAL_ON ? 0.05 : 0.07);
     }
     this.head.position.set(this.headX, h - 0.07, 0);
   }
@@ -342,7 +350,7 @@ export abstract class TrainBase {
   readonly length: number;
   /** Electric trains have pantographs and spark; steam trains do not. */
   abstract readonly electric: boolean;
-  protected readonly windowMat: MeshPhongMaterial;
+  protected readonly windowMat: MeshPhongMaterial | MeshStandardMaterial;
   protected readonly headMat: MeshBasicMaterial;
   protected readonly tailMat: MeshBasicMaterial;
   protected readonly headlight: SpotLight | null;
@@ -360,14 +368,16 @@ export abstract class TrainBase {
     look: TrainLook = {},
   ) {
     this.length = trainLength(set.cars);
-    this.windowMat = new MeshPhongMaterial({
-      color: 0x1f3550,
-      specular: 0x8fb6d8,
-      shininess: 60,
-      emissive: 0xffd98a,
-      emissiveIntensity: 0,
-      flatShading: true,
-    });
+    this.windowMat = REAL_ON
+      ? glassMaterial()
+      : new MeshPhongMaterial({
+          color: 0x1f3550,
+          specular: 0x8fb6d8,
+          shininess: 60,
+          emissive: 0xffd98a,
+          emissiveIntensity: 0,
+          flatShading: true,
+        });
     this.headMat = new MeshBasicMaterial({ color: 0xfff3c0 });
     this.tailMat = new MeshBasicMaterial({ color: 0xff3b30 });
     this.owned.push(this.windowMat, this.headMat, this.tailMat);
@@ -419,7 +429,9 @@ export abstract class TrainBase {
       this.owned.push(this.leafGeo);
       this.doorSpec = spec;
     }
-    const mat = new MeshLambertMaterial({ color, flatShading: true });
+    const mat = REAL_ON
+      ? new MeshStandardMaterial({ color, metalness: 0.2, roughness: 0.32 })
+      : new MeshLambertMaterial({ color, flatShading: true });
     this.owned.push(mat);
     const doors = new InstancedMesh(this.leafGeo, mat, count * 4);
     doors.frustumCulled = false;
@@ -622,14 +634,16 @@ export class TrainModel extends TrainBase {
       const nose = first ? set.nose : last ? set.nose : null;
       const shape = bodyShape(nose, last && !first);
       const depth = CAR_WIDTH - 0.24;
+      // The landscape preview's cars are rounder at every edge, as real ones are.
       const body = new ExtrudeGeometry(shape, {
-        depth,
+        depth: REAL_ON ? depth - 0.08 : depth,
         bevelEnabled: true,
-        bevelThickness: 0.12,
-        bevelSize: 0.1,
-        bevelSegments: 2,
-        curveSegments: 4,
+        bevelThickness: REAL_ON ? 0.16 : 0.12,
+        bevelSize: REAL_ON ? 0.14 : 0.1,
+        bevelSegments: REAL_ON ? 5 : 2,
+        curveSegments: REAL_ON ? 10 : 4,
       });
+      if (REAL_ON) body.translate(0, 0, 0.04);
       body.translate(0, 0, -depth / 2);
       const color = set.carBodies?.[i] ?? set.body;
       b.add(body, color);
@@ -662,8 +676,10 @@ export class TrainModel extends TrainBase {
             y: BODY_BOTTOM + LEAF_H / 2 + 0.02,
             z: z * (CAR_WIDTH / 2 - 0.01),
           });
-      const mesh = new Mesh(b.build()!, MAT.scenery);
+      if (REAL_ON) addRealGear(b, first, last);
+      const mesh = new Mesh(b.build()!, TRAIN_MAT ? TRAIN_MAT.paint : MAT.scenery);
       mesh.castShadow = true;
+      mesh.receiveShadow = !!TRAIN_MAT;
       g.add(mesh);
 
       // Side windows (lit at night).
@@ -675,7 +691,14 @@ export class TrainModel extends TrainBase {
           [DOOR_X[1]! + LEAF_W + 0.15, CAR_LENGTH / 2 - (first || last ? 0.9 : 0.45)],
         ] as const) {
           if (x1 - x0 < 0.3) continue;
-          w.box(x1 - x0, 0.78, 0.04, 0xffffff, { x: (x0 + x1) / 2, y: 2.0, z: z * (CAR_WIDTH / 2 + 0.012) });
+          if (REAL_ON)
+            w.addAt(roundedPane(x1 - x0, 0.82, 0.14), 0xffffff, {
+              x: (x0 + x1) / 2,
+              y: 2.0,
+              z: z * (CAR_WIDTH / 2 + 0.006),
+            });
+          else
+            w.box(x1 - x0, 0.78, 0.04, 0xffffff, { x: (x0 + x1) / 2, y: 2.0, z: z * (CAR_WIDTH / 2 + 0.012) });
         }
       }
       g.add(new Mesh(w.build()!, this.windowMat));
@@ -802,6 +825,36 @@ function addStyleExtras(b: GeoBuilder, set: MetroSet, first: boolean): void {
     default:
       break;
   }
+}
+
+/**
+ * The landscape preview's extra gear on a car: bogie frames with springs and
+ * axle boxes, boxes of equipment under the floor, air-conditioning units and
+ * a roof walkway, and black rubber round the windscreen.
+ */
+function addRealGear(b: GeoBuilder, first: boolean, last: boolean): void {
+  for (const bx of [-BOGIE, BOGIE]) {
+    for (const z of [-1, 1]) {
+      // Side frame, axle boxes and coil springs.
+      b.box(2.3, 0.26, 0.12, 0x2a2e35, { x: bx, y: 0.5, z: z * 0.86 });
+      for (const wx of [-0.62, 0.62]) {
+        b.box(0.32, 0.3, 0.2, 0x3a3f47, { x: bx + wx, y: 0.38, z: z * 0.86 });
+        b.cyl(0.1, 0.1, 0.22, 0x6d747c, { x: bx + wx, y: 0.62, z: z * 0.86 }, 8);
+      }
+    }
+    // Brake gear between the wheels.
+    b.box(0.5, 0.18, 1.4, 0x23262c, { x: bx, y: 0.34 });
+  }
+  // Equipment under the floor between the bogies.
+  for (const [x, w] of [
+    [-0.55, 0.9],
+    [0.7, 1.1],
+  ] as const)
+    b.box(w, 0.42, 1.7, 0x33373e, { x, y: 0.42 });
+  // Air-conditioning unit and a roof walkway.
+  b.box(2.2, 0.32, 1.5, 0xc7ccd2, { x: first ? 1.4 : last ? -1.4 : 0, y: ROOF + 0.18 });
+  b.box(2.0, 0.06, 1.3, 0x9aa1a8, { x: first ? 1.4 : last ? -1.4 : 0, y: ROOF + 0.36 });
+  b.box(CAR_LENGTH - 1.2, 0.04, 0.5, 0x7a8088, { y: ROOF + 0.03 });
 }
 
 /** Formation height under a car whose body origin is at `y`. */

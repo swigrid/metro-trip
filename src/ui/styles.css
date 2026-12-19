@@ -2331,3 +2331,14 @@ body {
 .letterbox.on::after {
   height: 9vh;
 }
+
+/* The landscape preview's two big pictures (worldChooser.ts). */
+.world-chooser .mode {
+  padding: 0;
+  overflow: hidden;
+}
+
+.world-chooser .mode svg {
+  width: 100%;
+  height: 100%;
+}

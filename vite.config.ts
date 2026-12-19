@@ -14,11 +14,18 @@ const base = process.env.BASE_PATH ?? './';
 // PREVIEW=1 builds the preview (see the README): the same game under its own name, with its own
 // saved progress, recordings, service worker and cache, so it never touches the real game's.
 const preview = process.env.PREVIEW === '1';
-const title = preview ? 'Metro na výlete – náhľad' : 'Metro na výlete';
+// REAL=1 builds the landscape preview (ukážka krajiny, docs/ukazka-krajina.md): realistic mountains
+// and desert, with its own name, storage, service worker and cache like the preview.
+const real = process.env.REAL === '1';
+const title = real ? 'Metro – ukážka krajiny' : preview ? 'Metro na výlete – náhľad' : 'Metro na výlete';
 
 export default defineConfig({
   base,
-  define: { __APP_VERSION__: JSON.stringify(pkg.version), __PREVIEW__: JSON.stringify(preview) },
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    __PREVIEW__: JSON.stringify(preview),
+    __REAL__: JSON.stringify(real),
+  },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1200,
@@ -31,10 +38,10 @@ export default defineConfig({
     {
       name: 'preview-title',
       transformIndexHtml: (html) =>
-        preview
+        preview || real
           ? html
               .replace('<title>Metro na výlete</title>', `<title>${title}</title>`)
-              .replace('content="Metro" />', 'content="Metro náhľad" />')
+              .replace('content="Metro" />', `content="${real ? 'Metro krajina' : 'Metro náhľad'}" />`)
           : html,
     },
     VitePWA({
@@ -42,9 +49,9 @@ export default defineConfig({
       injectRegister: false,
       includeAssets: ['icons/*.png', 'icons/*.svg'],
       manifest: {
-        id: preview ? 'metro-na-vylete-preview' : 'metro-na-vylete',
+        id: real ? 'metro-na-vylete-krajina' : preview ? 'metro-na-vylete-preview' : 'metro-na-vylete',
         name: title,
-        short_name: preview ? 'Metro náhľad' : 'Metro',
+        short_name: real ? 'Metro krajina' : preview ? 'Metro náhľad' : 'Metro',
         description: 'Metro jazdí samo cez svety, výhybky a trolejové vedenie.',
         lang: 'sk',
         display: 'fullscreen',
@@ -61,16 +68,20 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,webmanifest,ico,mp3}'],
+        // The landscape preview also keeps its textures and models offline.
+        globPatterns: [`**/*.{js,css,html,svg,png,webmanifest,ico,mp3${real ? ',jpg,glb' : ''}}`],
+        ...(real ? { maximumFileSizeToCacheInBytes: 6 * 1024 * 1024 } : {}),
         cleanupOutdatedCaches: true,
         clientsClaim: true,
         skipWaiting: true,
         navigateFallback: 'index.html',
         // The real game's service worker covers the whole folder, the previews' folders too:
         // it leaves their pages alone (they come from the network and their own worker).
-        ...(preview
-          ? { cacheId: 'metro-na-vylete-preview' }
-          : { navigateFallbackDenylist: [/\/preview\//, /\/ukazka-krajina\//] }),
+        ...(real
+          ? { cacheId: 'metro-na-vylete-krajina' }
+          : preview
+            ? { cacheId: 'metro-na-vylete-preview' }
+            : { navigateFallbackDenylist: [/\/preview\//, /\/ukazka-krajina\//] }),
       },
       devOptions: { enabled: false },
     }),

@@ -12,8 +12,8 @@ import { MAT } from './materials';
 /** Seconds a new piece takes to come out of the haze. */
 export const FADE_S = 1.6;
 
-/** The shared materials a piece's meshes use. */
-const SHARED: readonly Material[] = [
+/** The shared materials a piece's meshes use (the landscape preview adds its own, see `fadeAlso`). */
+const SHARED: Material[] = [
   MAT.scenery,
   MAT.sceneryDouble,
   MAT.glow,
@@ -25,11 +25,27 @@ const SHARED: readonly Material[] = [
 
 const templates = new Map<Material, Material>();
 
+/** Another shared material whose pieces come out of the haze too. */
+export function fadeAlso(m: Material): void {
+  if (!SHARED.includes(m)) SHARED.push(m);
+}
+
+/** A material's clone keeps its own shader changes (clone() leaves out onBeforeCompile). */
+function twin(m: Material): Material {
+  const t = m.clone();
+  if (Object.prototype.hasOwnProperty.call(m, 'onBeforeCompile')) {
+    t.onBeforeCompile = m.onBeforeCompile;
+    const key = m.customProgramCacheKey();
+    t.customProgramCacheKey = () => key;
+  }
+  return t;
+}
+
 /** The dithered twin of a shared material (one per kind, cloned per piece). */
 function template(m: Material): Material {
   let t = templates.get(m);
   if (!t) {
-    t = m.clone();
+    t = twin(m);
     t.alphaHash = true;
     templates.set(m, t);
   }
@@ -55,7 +71,7 @@ export class Fade {
       if (!SHARED.includes(base)) return;
       let fade = this.mats.get(base);
       if (!fade) {
-        fade = template(base).clone();
+        fade = twin(template(base));
         fade.opacity = 0;
         this.mats.set(base, fade);
       }

@@ -53,6 +53,13 @@ export class GeoBuilder {
   private parts: BufferGeometry[] = [];
   /** Optional transform applied to everything added (e.g. a prop's position). */
   base: Matrix4 | null = null;
+  /**
+   * The landscape preview: every vertex also says what it is made of (stone,
+   * wood, steel..., see real/scenery.ts), from `mat` or from its colour.
+   */
+  static materials: ((color: number) => number) | null = null;
+  /** What the next parts are made of (0: by their colour). */
+  mat = 0;
 
   get size(): number {
     return this.parts.length;
@@ -76,8 +83,18 @@ export class GeoBuilder {
       cols[i * 3 + 2] = c.b;
     }
     g.setAttribute('color', new BufferAttribute(cols, 3));
+    this.tag(g, typeof color === 'number' ? color : c.getHex());
     this.parts.push(g);
     return this;
+  }
+
+  /** The landscape preview's material of every vertex (see `materials`). */
+  private tag(g: BufferGeometry, color: number): void {
+    const by = GeoBuilder.materials;
+    if (!by) return;
+    const id = this.mat || by(color);
+    const n = g.attributes.position!.count;
+    g.setAttribute('mat', new BufferAttribute(new Float32Array(n).fill(id), 1));
   }
 
   addAt(geo: BufferGeometry, color: number | Color, p: Placement): this {
@@ -143,6 +160,7 @@ export class GeoBuilder {
       cols[i * 3 + 2] = tmpColor.b;
     }
     g.setAttribute('color', new BufferAttribute(cols, 3));
+    this.tag(g, colors[0] ?? 0);
     this.parts.push(g);
     return this;
   }

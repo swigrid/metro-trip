@@ -45,6 +45,12 @@ import { MastLights, trackLamps } from './xmasDecor';
 import { wireSpan } from '../core/catenary';
 import { buildMoment, layMoment, momentCore, type MomentView } from './scenic';
 import { buildRelief, type HillRecord } from './relief';
+import { isReal } from './real/flags';
+import { LAND } from './real';
+import { gorgeSegments, lineSegments, roadSegments } from './real/segments';
+import { buildRealBallast, buildRealRails, RAIL_MAT } from './real/track';
+import { buildRealTunnel, buildSteelTrestle, buildStoneViaduct } from './real/structures';
+import { REAL_MAT } from './real/scenery';
 
 /** Scenery keeps at least this much nearer its own track than another world's (metres). */
 const LAND_MARGIN = 4;
@@ -308,6 +314,12 @@ export class PieceView {
    */
   private lay(deps: PieceViewDeps): void {
     const owner = this.piece.spec.id;
+    // The realistic land takes its shape from the line (see real/field.ts).
+    if (isReal(this.piece.spec.world))
+      LAND.add(owner, [
+        ...lineSegments(this.piece),
+        ...gorgeSegments(this.piece, this.piece.spec.world === 'desert' ? 26 : 34),
+      ]);
     for (const [x, z, r] of tunnelShell(this.piece)) deps.site.add(owner, 'tunnel', x, z, r);
     if (this.piece.scenic)
       layMoment(
@@ -392,10 +404,13 @@ export class PieceView {
     const b = this.b;
     const glow = new GeoBuilder();
     yield* this.layRiver(deps);
+    const real = isReal(piece.spec.world);
+    this.real = real;
 
-    buildBallast(piece, b, shade(groundHex, 0.86));
+    if (real) buildRealBallast(piece, b);
+    else buildBallast(piece, b, shade(groundHex, 0.86));
     yield;
-    const track = buildRails(piece, b);
+    const track = real ? buildRealRails(piece, b) : buildRails(piece, b);
     this.rails = track.rails;
     this.group.add(track.rails, track.sleepers);
     yield;
@@ -419,6 +434,8 @@ export class PieceView {
       );
       const view = built.view;
       this.crossing = view;
+      if (isReal(piece.spec.world))
+        LAND.add(owner, built.roads.flatMap((r) => roadSegments(r.points, r.halfWidth, owner)));
       for (const [x, z, r, kind] of built.blockers) take(x, z, r, kind);
       this.roads.push(...built.roads);
       this.group.add(view.group);
@@ -499,7 +516,8 @@ export class PieceView {
       yield;
     }
     const scenic = piece.spec.kind === 'scenic';
-    if (piece.tunnel && !scenic) {
+    if (piece.tunnel && !scenic && real) buildRealTunnel(piece, b, glow);
+    else if (piece.tunnel && !scenic) {
       buildTunnel(piece, b, glow, rng, style.tunnel, (x, z, r) => {
         if (!this.clearFor(piece, deps, x, z, r, true)) return false;
         take(x, z, r, 'tunnel');
@@ -508,7 +526,9 @@ export class PieceView {
       yield;
     }
     if (piece.viaduct) {
-      if (!scenic) buildViaduct(piece, b, style.viaduct);
+      if (!scenic && real && piece.spec.world === 'desert') buildSteelTrestle(piece, b);
+      else if (!scenic && real) buildStoneViaduct(piece, b);
+      else if (!scenic) buildViaduct(piece, b, style.viaduct);
       // Keep scenery out from under the arches (they carry both tracks).
       for (let s = piece.viaduct.s0; s <= piece.viaduct.s1; s += 6) {
         const p = piece.path.pointAt(s);
@@ -592,7 +612,7 @@ export class PieceView {
 
     for (const [x, z, r] of blockers) take(x, z, r, 'room');
     // The land rises into hills beside the line (before the scenery, which keeps off them).
-    if (piece.spec.kind !== 'depot' && deps.relief !== false)
+    if (piece.spec.kind !== 'depot' && deps.relief !== false && !isReal(piece.spec.world))
       yield* buildRelief(
         {
           piece,
@@ -617,7 +637,7 @@ export class PieceView {
 
     const geo = b.build();
     if (geo) {
-      const m = new Mesh(geo, MAT.scenery);
+      const m = new Mesh(geo, real ? REAL_MAT.scenery : MAT.scenery);
       m.castShadow = true;
       m.receiveShadow = true;
       this.group.add(m);
@@ -627,6 +647,7 @@ export class PieceView {
     if (gg) this.group.add(new Mesh(gg, MAT.glow));
     for (const hole of this.moment?.holes ?? []) this.group.add(hole);
     if (this.moment?.wetRails && this.rails) this.rails.material = MAT.railWet;
+    if (real && this.rails) this.rails.material = RAIL_MAT;
     yield;
     boundsOf(this.group, this.bounds);
   }
@@ -718,9 +739,12 @@ export class PieceView {
     if (this.ready) this.moment?.update(dt, time, sFront === undefined ? null : sFront - this.piece.s0);
   }
 
+  /** Built in the realistic look (see real/). */
+  private real = false;
+
   setHighlight(h: Highlight): void {
     if (!this.rails) return;
-    const own = this.moment?.wetRails ? MAT.railWet : MAT.rail;
+    const own = this.real ? RAIL_MAT : this.moment?.wetRails ? MAT.railWet : MAT.rail;
     this.rails.material = h === 'on' ? MAT.railOn : h === 'off' ? MAT.railOff : own;
   }
 
@@ -739,5 +763,6 @@ export class PieceView {
     this.streetCars?.dispose();
     this.moment?.dispose();
     this.site.remove(this.piece.spec.id);
+    LAND.remove(this.piece.spec.id);
   }
 }

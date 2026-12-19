@@ -2,7 +2,8 @@ import './ui/styles.css';
 import { registerSW } from 'virtual:pwa-register';
 import { Game } from './game/game';
 import { isWorldId } from './core/types';
-import { PREVIEW } from './core/edition';
+import { PREVIEW, REAL_BUILD } from './core/edition';
+import { chooseWorld } from './ui/worldChooser';
 import { showPreviewBadge } from './ui/previewBadge';
 
 const app = document.getElementById('app')!;
@@ -22,11 +23,8 @@ function hasWebGL(): boolean {
   }
 }
 
-if (!hasWebGL()) fallback();
-else {
+function startGame(world: string | null, mode: string | null): void {
   const seed = params.get('seed');
-  const world = params.get('world');
-  const mode = params.get('mode');
   const game = new Game(app, {
     e2e: params.has('e2e'),
     // The e2e tests keep the flat land and the line their seeds were written for, unless they ask
@@ -37,8 +35,14 @@ else {
     ...(mode === 'trip' || mode === 'driver' ? { mode } : {}),
   });
   game.start();
-  if (PREVIEW) showPreviewBadge(app);
+  if (PREVIEW || REAL_BUILD) showPreviewBadge(app);
 }
+
+if (!hasWebGL()) fallback();
+else if (REAL_BUILD && !params.has('world')) {
+  // The landscape preview: two big pictures first, then the ride right in that world.
+  void chooseWorld(app).then((w) => startGame(w, params.get('mode') ?? 'trip'));
+} else startGame(params.get('world'), params.get('mode'));
 
 // A new version installs itself and the page reloads (autoUpdate). An app on the
 // home screen can stay open in the background for days, so look for an update

@@ -1,0 +1,384 @@
+[
+  {
+    "name": "rock",
+    "polyhaven": "rock_face",
+    "title": "Rock Face",
+    "authors": [
+      "Greg Zaal",
+      "Dario Barresi"
+    ],
+    "licence": "CC0 1.0 (https://polyhaven.com/license)",
+    "page": "https://polyhaven.com/a/rock_face",
+    "metres": 2.38,
+    "files": [
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face/rock_face_diff_1k.jpg",
+        "md5": "220c637db6056b45e7c0a17e6ed8514e"
+      },
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_face/rock_face_nor_gl_1k.jpg",
+        "md5": "0d244b69a346db78f06c7b76510bb640"
+      }
+    ],
+    "sizes": {
+      "colour": 1024,
+      "normal": 512
+    }
+  },
+  {
+    "name": "canyon",
+    "polyhaven": "cliff_side",
+    "title": "Cliff Side",
+    "authors": [
+      "James Ray Cock",
+      "Jenelle van Heerden",
+      "Dario Barresi"
+    ],
+    "licence": "CC0 1.0 (https://polyhaven.com/license)",
+    "page": "https://polyhaven.com/a/cliff_side",
+    "metres": 1.83,
+    "files": [
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_diff_1k.jpg",
+        "md5": "a64986e5f858e4f8df30f0394ededd78"
+      },
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/cliff_side/cliff_side_nor_gl_1k.jpg",
+        "md5": "604fd4101fe5ad92181c22b96ed795c5"
+      }
+    ],
+    "sizes": {
+      "colour": 1024,
+      "normal": 512
+    }
+  },
+  {
+    "name": "meadow",
+    "polyhaven": "aerial_grass_rock",
+    "title": "Aerial Grass Rock",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "licence": "CC0 1.0 (https://polyhaven.com/license)",
+    "page": "https://polyhaven.com/a/aerial_grass_rock",
+    "metres": 15,
+    "files": [
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_grass_rock/aerial_grass_rock_diff_1k.jpg",
+        "md5": "e920ce36afd0abff000b8366d3d768d3"
+      },
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/aerial_grass_rock/aerial_grass_rock_nor_gl_1k.jpg",
+        "md5": "c8aa4c4f09b113cc7edef89ddeaccad9"
+      }
+    ],
+    "sizes": {
+      "colour": 1024,
+      "normal": 512
+    }
+  },
+  {
+    "name": "forest",
+    "polyhaven": "forest_ground_04",
+    "title": "Forest Ground 04",
+    "authors": [
+      "Rob Tuytel",
+      "Rico Cilliers"
+    ],
+    "licence": "CC0 1.0 (https://polyhaven.com/license)",
+    "page": "https://polyhaven.com/a/forest_ground_04",
+    "metres": 3.15,
+    "files": [
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_diff_1k.jpg",
+        "md5": "6ad9df4d731a238299806f739a26af83"
+      },
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/forest_ground_04/forest_ground_04_nor_gl_1k.jpg",
+        "md5": "a010a0802c2d9a930c6f00d3b1f196d2"
+      }
+    ],
+    "sizes": {
+      "colour": 1024,
+      "normal": 512
+    }
+  },
+  {
+    "name": "snow",
+    "polyhaven": "snow_02",
+    "title": "Snow 02",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "licence": "CC0 1.0 (https://polyhaven.com/license)",
+    "page": "https://polyhaven.com/a/snow_02",
+    "metres": 2,
+    "files": [
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/snow_02/snow_02_diff_1k.jpg",
+        "md5": "fc54766c6b36ff298699115a619d440b"
+      },
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/snow_02/snow_02_nor_gl_1k.jpg",
+        "md5": "f16b5701f9ad521cdd6af10c1d6d2b48"
+      }
+    ],
+    "sizes": {
+      "colour": 1024,
+      "normal": 512
+    }
+  },
+  {
+    "name": "sand",
+    "polyhaven": "sand_01",
+    "title": "Sand 01",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "licence": "CC0 1.0 (https://polyhaven.com/license)",
+    "page": "https://polyhaven.com/a/sand_01",
+    "metres": 1.5,
+    "files": [
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sand_01/sand_01_diff_1k.jpg",
+        "md5": "c914c8edb419f040e04224081a3f79a5"
+      },
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/sand_01/sand_01_nor_gl_1k.jpg",
+        "md5": "369b82aa417c77ec85c4c07c4c7b60a0"
+      }
+    ],
+    "sizes": {
+      "colour": 1024,
+      "normal": 512
+    }
+  },
+  {
+    "name": "redsoil",
+    "polyhaven": "red_laterite_soil_stones",
+    "title": "Red Laterite Soil Stones",
+    "authors": [
+      "Amal Kumar"
+    ],
+    "licence": "CC0 1.0 (https://polyhaven.com/license)",
+    "page": "https://polyhaven.com/a/red_laterite_soil_stones",
+    "metres": 2,
+    "files": [
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_laterite_soil_stones/red_laterite_soil_stones_diff_1k.jpg",
+        "md5": "f5d483e42da0c704f320b8c159ebca5e"
+      },
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/red_laterite_soil_stones/red_laterite_soil_stones_nor_gl_1k.jpg",
+        "md5": "08737e3b461efa2583c648fbb3472e84"
+      }
+    ],
+    "sizes": {
+      "colour": 1024,
+      "normal": 512
+    }
+  },
+  {
+    "name": "ballast",
+    "polyhaven": "gray_rocks",
+    "title": "Gray Rocks",
+    "authors": [
+      "Dimitrios Savva"
+    ],
+    "licence": "CC0 1.0 (https://polyhaven.com/license)",
+    "page": "https://polyhaven.com/a/gray_rocks",
+    "metres": 1.8,
+    "files": [
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gray_rocks/gray_rocks_diff_1k.jpg",
+        "md5": "bf2b62bc5eaa54c34231f0c378c1e5ca"
+      },
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/gray_rocks/gray_rocks_nor_gl_1k.jpg",
+        "md5": "f29d0ac8ebec48c699e156754e50fbdf"
+      }
+    ],
+    "sizes": {
+      "colour": 512,
+      "normal": 512
+    }
+  },
+  {
+    "name": "masonry",
+    "polyhaven": "castle_wall_slates",
+    "title": "Castle Wall Slates",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "licence": "CC0 1.0 (https://polyhaven.com/license)",
+    "page": "https://polyhaven.com/a/castle_wall_slates",
+    "metres": 2.5,
+    "files": [
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/castle_wall_slates/castle_wall_slates_diff_1k.jpg",
+        "md5": "0f32f47b63c6303ba0d2c79d6672a402"
+      },
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/castle_wall_slates/castle_wall_slates_nor_gl_1k.jpg",
+        "md5": "e2909f4123b3dce0a4774de14e5f8685"
+      }
+    ],
+    "sizes": {
+      "colour": 512,
+      "normal": 512
+    }
+  },
+  {
+    "name": "concrete",
+    "polyhaven": "concrete_wall_008",
+    "title": "Concrete Wall 008",
+    "authors": [
+      "Dario Barresi",
+      "Charlotte Baglioni"
+    ],
+    "licence": "CC0 1.0 (https://polyhaven.com/license)",
+    "page": "https://polyhaven.com/a/concrete_wall_008",
+    "metres": 2.71,
+    "files": [
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_008/concrete_wall_008_diff_1k.jpg",
+        "md5": "6a0f87fbfea261d797661c47e05b25ad"
+      },
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/concrete_wall_008/concrete_wall_008_nor_gl_1k.jpg",
+        "md5": "ea22029834a78f549981196b3263aa78"
+      }
+    ],
+    "sizes": {
+      "colour": 512,
+      "normal": 512
+    }
+  },
+  {
+    "name": "planks",
+    "polyhaven": "weathered_planks",
+    "title": "Weathered Planks",
+    "authors": [
+      "Dario Barresi",
+      "Dimitrios Savva"
+    ],
+    "licence": "CC0 1.0 (https://polyhaven.com/license)",
+    "page": "https://polyhaven.com/a/weathered_planks",
+    "metres": 2,
+    "files": [
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/weathered_planks/weathered_planks_diff_1k.jpg",
+        "md5": "5d7c9e7088bfa54490ba03ba15b660d8"
+      },
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/weathered_planks/weathered_planks_nor_gl_1k.jpg",
+        "md5": "119541f6b143f21f0a6e9774e9208905"
+      }
+    ],
+    "sizes": {
+      "colour": 512,
+      "normal": 512
+    }
+  },
+  {
+    "name": "slates",
+    "polyhaven": "roof_slates_02",
+    "title": "Roof Slates 02",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "licence": "CC0 1.0 (https://polyhaven.com/license)",
+    "page": "https://polyhaven.com/a/roof_slates_02",
+    "metres": 3,
+    "files": [
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_slates_02/roof_slates_02_diff_1k.jpg",
+        "md5": "d7683ac63f6d46159790186f2e19919f"
+      },
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/roof_slates_02/roof_slates_02_nor_gl_1k.jpg",
+        "md5": "e661093ac3305df7de9159ad07ef5f75"
+      }
+    ],
+    "sizes": {
+      "colour": 512,
+      "normal": 512
+    }
+  },
+  {
+    "name": "plaster",
+    "polyhaven": "white_plaster_rough_01",
+    "title": "White Plaster Rough 01",
+    "authors": [
+      "Rob Tuytel"
+    ],
+    "licence": "CC0 1.0 (https://polyhaven.com/license)",
+    "page": "https://polyhaven.com/a/white_plaster_rough_01",
+    "metres": 1,
+    "files": [
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_plaster_rough_01/white_plaster_rough_01_diff_1k.jpg",
+        "md5": "c0964b0628920619f0364f19f2d9973d"
+      },
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/white_plaster_rough_01/white_plaster_rough_01_nor_gl_1k.jpg",
+        "md5": "a45f7354cab5014e5167e63ddbf9c571"
+      }
+    ],
+    "sizes": {
+      "colour": 512,
+      "normal": 512
+    }
+  },
+  {
+    "name": "adobe",
+    "polyhaven": "clay_plaster",
+    "title": "Clay Plaster",
+    "authors": [
+      "Amal Kumar"
+    ],
+    "licence": "CC0 1.0 (https://polyhaven.com/license)",
+    "page": "https://polyhaven.com/a/clay_plaster",
+    "metres": 2,
+    "files": [
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_plaster/clay_plaster_diff_1k.jpg",
+        "md5": "aab6ac83dcf134a370279825de143c26"
+      },
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/clay_plaster/clay_plaster_nor_gl_1k.jpg",
+        "md5": "82e9cc526a00b3b8fddf7e43c40bdb38"
+      }
+    ],
+    "sizes": {
+      "colour": 512,
+      "normal": 512
+    }
+  },
+  {
+    "name": "stone",
+    "polyhaven": "rock_boulder_dry",
+    "title": "Rock Boulder Dry",
+    "authors": [
+      "Dimitrios Savva",
+      "Rico Cilliers"
+    ],
+    "licence": "CC0 1.0 (https://polyhaven.com/license)",
+    "page": "https://polyhaven.com/a/rock_boulder_dry",
+    "metres": 1.8,
+    "files": [
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_dry/rock_boulder_dry_diff_1k.jpg",
+        "md5": "da794cd9be3db91e3160cf081109f322"
+      },
+      {
+        "url": "https://dl.polyhaven.org/file/ph-assets/Textures/jpg/1k/rock_boulder_dry/rock_boulder_dry_nor_gl_1k.jpg",
+        "md5": "6f1c575ceed560ae253f65518cf748e2"
+      }
+    ],
+    "sizes": {
+      "colour": 512,
+      "normal": 512
+    }
+  }
+]

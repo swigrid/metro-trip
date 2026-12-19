@@ -30,6 +30,8 @@ export interface EnvParams {
   rainbow: number;
   /** Northern lights waving in the sky (the Christmas world). */
   aurora: number;
+  /** The realistic look of the landscape preview (0 = the game's own look, see render/real). */
+  real: number;
 }
 
 type EnvColorKey = {
@@ -64,6 +66,7 @@ export const ENV_NUMBER_KEYS: readonly EnvNumberKey[] = [
   'clouds',
   'rainbow',
   'aurora',
+  'real',
 ];
 
 export type EnvSpec = { [K in EnvColorKey]: number } & { [K in EnvNumberKey]?: number };
@@ -82,6 +85,7 @@ const NUMBER_DEFAULTS: Record<EnvNumberKey, number> = {
   clouds: 0.5,
   rainbow: 0,
   aurora: 0,
+  real: 0,
 };
 
 /** Build env params from compact hex-colour data. */

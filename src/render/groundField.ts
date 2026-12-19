@@ -2,6 +2,8 @@ import { Color, Vector4, type Material } from 'three';
 import { FIELD_MAX_POINTS, FIELD_SOFT, worldSlot, type FieldPoint } from '../core/groundField';
 import { ALL_WORLDS } from '../core/types';
 import { WORLDS } from '../core/worlds';
+import { REAL_ON } from './real/flags';
+import { SEAM } from './real/field';
 
 /**
  * Colours the endless ground plane by the world each place belongs to (see
@@ -59,6 +61,20 @@ export class GroundField {
               ws += w;
             }
             vGF = ws > 0.0 ? c / ws : uGFCol[0];
+            ${
+              REAL_ON
+                ? `// The landscape preview: where the realistic land is, this plane goes down out of sight.
+            float dR = min(d[${worldSlot('mountains')}], d[${worldSlot('desert')}]);
+            float dO = 1e6;
+            for (int k = 0; k < GF_W; k++) if (k != ${worldSlot('mountains')} && k != ${worldSlot('desert')}) dO = min(dO, d[k]);
+            float realness = dR > 9e5 ? 0.0 : clamp(0.5 + (dO - dR) / ${(2 * SEAM).toFixed(1)}, 0.0, 1.0);
+            if (realness > 0.5) {
+              vec4 wp = modelMatrix * vec4(transformed, 1.0);
+              wp.y -= 80.0 * smoothstep(0.5, 0.6, realness);
+              gl_Position = projectionMatrix * viewMatrix * wp;
+            }`
+                : ''
+            }
           }`,
         );
       shader.fragmentShader = shader.fragmentShader
