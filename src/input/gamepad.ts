@@ -21,7 +21,8 @@
  *   view (⧉, Share) + menu held for 3 s      the parent menu (a grown-up's gesture)
  */
 
-export type PadKind = 'xbox' | 'playstation' | 'nintendo' | 'generic';
+/** The kind of controller; 'keyboard' is a keyboard used as one (see keyboard.ts). */
+export type PadKind = 'xbox' | 'playstation' | 'nintendo' | 'generic' | 'keyboard';
 
 /** Recognise a controller from its `Gamepad.id` (Safari gives the product name, others add vendor ids). */
 export function padKind(id: string): PadKind {

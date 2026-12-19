@@ -1,11 +1,18 @@
 /*
  * Parent menu. Hidden behind holding the top-right corner for 3 seconds.
- * Short Slovak labels are fine here: it is for the parent, not the child.
+ * Its texts are for the parent, not the child: in the device's language
+ * (Slovak, Czech, else English, see parentTexts.ts). Anything that asks the
+ * device for a permission (the microphone) or leaves the game waits behind
+ * the parental gate (parentGate.ts).
  */
 import { recordClip, VoiceRecorder } from '../audio/recordings';
+import { STORE } from '../core/edition';
 import { PLAY_MINUTE_OPTIONS, type Features, type Quality, type RideMode } from '../core/save';
 import type { WorldId } from '../core/types';
+import { lang } from './i18n';
 import { WORLD_ICON } from './icons';
+import { GateTask, type GateKey } from './parentGate';
+import { APP_PRIVACY, LICENSES, MIT_TEXT, PARENT_TEXTS, type ParentTexts } from './parentTexts';
 
 export const HOLD_MS = 3000;
 
@@ -46,6 +53,8 @@ export interface ParentHandlers {
   /** Forget the album, the unlocked trains and the discovered worlds. */
   resetProgress(): void;
   newDay(): void;
+  /** The save as stored, to hand over to the app (null when there is none). */
+  exportSave(): string | null;
   saveRecording(w: WorldId, blob: Blob): Promise<void>;
   playRecording(w: WorldId): Promise<void>;
   deleteRecording(w: WorldId): Promise<void>;
@@ -53,79 +62,28 @@ export interface ParentHandlers {
   closed(): void;
 }
 
-/** The parent's switches for new parts of the game: what each is called and what it does. */
-const FEATURES: [keyof Features, string, string][] = [
-  [
-    'passengers',
-    'Cestujúci a nálepky',
-    'Na stanici nastúpi cestujúci s bublinou sveta, kam chce ísť. Keď dieťa na výhybke vyberie jeho svet, na najbližšej stanici tam vystúpi, zamáva a dá nálepku do albumu. Nálepky odomykajú v depe nové súpravy: prvú už po 2 nálepkách (pár minút hrania), druhú po 4, potom vždy po 3; plná strana odomkne svoju súpravu.',
-  ],
-  [
-    'seek',
-    'Hľadačka',
-    'Občas sa hore ukáže bublina s obrázkom niečoho, čo príde popri trati (traktor, orol, delfín, vrtuľník…). Keď to dieťa uvidí a ťukne naň, dostane nálepku a hlas povie slovo. Keď to prejde bez ťuknutia, nič sa nestane. Vypnuté: túto nálepku dajú aj cestujúci.',
-  ],
-  [
-    'workshop',
-    'Dielňa',
-    'V depe (štetec) si dieťa vyfarbí vybraný vlak, nalepí naň nálepky z albumu a postaví si vlastnú stanicu zo striech, lavičiek, kvetov, lámp, stromov a zvierat. Vlak potom jazdí v jeho farbách a jeho stanica sa objaví asi na každej tretej stanici. Vypnuté: vlaky aj stanice ako pôvodne.',
-  ],
-  [
-    'christmas',
-    'Vianočná krajina',
-    'Zo zasnežených hôr vedie výhybka na Severný pól (malá ikona pri horách): večer, sneženie a polárna žiara. Vlak sa pri vjazde kúzlom premení na sviatočný parný expres a pri odchode späť. Santove sane so sobmi lietajú nad vlakom a zhadzujú darčeky; po ťuknutí sa darček rozbalí a hračka ide do albumu. Snehuliaci tancujú a kýchajú, elfovia sa sánkujú o preteky s vlakom. Je v hre celý rok. Vypnuté: svet zmizne z výhybiek, radu svetov aj albumu.',
-  ],
-  [
-    'scenic',
-    'Veľkolepé zábery',
-    'V každom svete raz za prejazd príde veľké miesto: na lúkach vysoký viadukt nad údolím s vodopádom, v horách slučka okolo štítu, po ktorej vlak prejde nad vlastnou traťou, a lavínová galéria. Kamera na pár sekúnd prestrihne na filmový záber s čiernymi pásmi a potom sa plynulo vráti. Vlak ide ďalej, ťukanie, trúbenie aj výhybky fungujú. Vypnuté: trať bez veľkých miest a bez filmových záberov.',
-  ],
-  [
-    'unlockWorlds',
-    'Odomykanie svetov',
-    'Nová hra začína s tromi svetmi (lúka, hory, more) a každé štyri stanice sa rozsvieti ďalší. Je to odmena za jazdenie, odomknuté svety ostanú. Vypnuté: všetky svety hneď.',
-  ],
+/** The parent's switches for new parts of the game, in the order shown. */
+const FEATURES: (keyof Features)[] = [
+  'passengers',
+  'seek',
+  'workshop',
+  'christmas',
+  'scenic',
+  'unlockWorlds',
 ];
-
 /** The switches of the luring into other worlds (see core/lure.ts). */
-const LURE: [keyof Features, string, string][] = [
-  [
-    'peek',
-    'Záblesk sveta',
-    'Keď výhybka vedie do iného sveta, spoza jej tlačidla vykukne okienko v tvare tunela s kúskom toho sveta (vyskakujúci delfín, kývajúca sa palma, opica na liane…). Ťuknutie naň vyberie tú cestu.',
-  ],
-  [
-    'friend',
-    'Kamarát z obľúbeného sveta',
-    'Občas na nástupišti namiesto cestujúceho čaká kamarát zo sveta, kde dieťa jazdí najviac (snehuliak z hôr, ovečka z lúky, krab z mora…). Chce sa pozrieť do sveta, kam dieťa chodí málo; keď ho tam dieťa dovezie, poskakuje od radosti a dá nálepku.',
-  ],
-  [
-    'pull',
-    'Plný album ťahá inam',
-    'Keď je strana albumu niektorého sveta plná, cestujúci tam chcú ísť už len zriedka a radšej volia svety, kde v albume ešte chýbajú nálepky. V ich bubline je silueta nálepky, ktorú prinesú.',
-  ],
-  [
-    'grow',
-    'Obľúbený svet rastie',
-    'Vo svete, kde dieťa jazdí najviac, pribúdajú nové veci: v horách sánkujúce deti, snežná fréza a polárna žiara, na lúke šarkany, balóny a zajace, pri mori surferi, regata a veľryba, a tak ďalej v každom svete.',
-  ],
-];
+const LURE: (keyof Features)[] = ['peek', 'friend', 'pull', 'grow'];
+const QUALITIES: Quality[] = ['auto', 'high', 'low'];
 
 /** One switch: its name, on and off, and what it does. */
-const feature =
-  (on: Features) =>
-  ([key, name, hint]: [keyof Features, string, string]) =>
-    `<div class="feature"><div class="seg">
-              <span class="fname">${name}</span>
-              <button type="button" data-act="feature" data-k="${key}" data-v="on" aria-pressed="${on[key]}">Zapnuté</button>
-              <button type="button" data-act="feature" data-k="${key}" data-v="off" aria-pressed="${!on[key]}">Vypnuté</button>
-            </div><p class="hint">${hint}</p></div>`;
+const feature = (t: ParentTexts, on: Features) => (key: keyof Features) =>
+  `<div class="feature"><div class="seg">
+              <span class="fname">${t.feature[key][0]}</span>
+              <button type="button" data-act="feature" data-k="${key}" data-v="on" aria-pressed="${on[key]}">${t.on}</button>
+              <button type="button" data-act="feature" data-k="${key}" data-v="off" aria-pressed="${!on[key]}">${t.offSwitch}</button>
+            </div><p class="hint">${t.feature[key][1]}</p></div>`;
 
-const QUALITY: [Quality, string][] = [
-  ['auto', 'Automaticky'],
-  ['high', 'Vysoká'],
-  ['low', 'Úsporná'],
-];
+const escape = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
 
 export class ParentMenu {
   private readonly corner: HTMLDivElement;
@@ -134,6 +92,13 @@ export class ParentMenu {
   private recorder: VoiceRecorder | null = null;
   private recordingWorld: WorldId | null = null;
   private confirmClear = false;
+  private readonly t: ParentTexts = PARENT_TEXTS[lang()];
+  /** The grown-up's task on screen, and what waits for it to be solved. */
+  private gate: { task: GateTask; then: () => Promise<void> } | null = null;
+  /** The task was solved since the menu opened. */
+  private gateOpen = false;
+  /** The licences' full text is unfolded. */
+  private showLicenses = false;
 
   constructor(
     parent: HTMLElement,
@@ -165,7 +130,7 @@ export class ParentMenu {
     this.panel.className = 'parent';
     this.panel.hidden = true;
     this.panel.setAttribute('role', 'dialog');
-    this.panel.setAttribute('aria-label', 'Rodičovské nastavenia');
+    this.panel.setAttribute('aria-label', this.t.dialog);
     this.panel.addEventListener('pointerdown', (e) => e.stopPropagation());
     parent.appendChild(this.panel);
   }
@@ -186,6 +151,9 @@ export class ParentMenu {
 
   async open(): Promise<void> {
     this.confirmClear = false;
+    this.gate = null;
+    this.gateOpen = false;
+    this.showLicenses = false;
     this.panel.hidden = false;
     this.h.opened();
     await this.render();
@@ -193,91 +161,148 @@ export class ParentMenu {
 
   close(): void {
     this.recorder?.stop();
+    this.gate = null;
+    this.gateOpen = false;
     this.panel.hidden = true;
     this.h.closed();
   }
 
+  /**
+   * Run `then` once a grown-up has solved the gate's task (right away when
+   * it was solved since the menu opened).
+   */
+  private async behindGate(then: () => Promise<void>): Promise<void> {
+    if (this.gateOpen) return then();
+    this.gate = { task: new GateTask(), then };
+    await this.render();
+  }
+
+  private renderGate(g: GateTask): void {
+    const t = this.t;
+    const keys: GateKey[] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 'erase', 0];
+    this.panel.innerHTML = `
+      <div class="parent-card gate">
+        <header><h2>${t.gateTitle}</h2><button type="button" class="close" data-act="gateCancel" aria-label="${t.gateCancel}">✕</button></header>
+        <p class="gate-ask">${t.gateAsk(g.words(lang()))}</p>
+        <p class="gate-typed" aria-live="polite">${g.typed.padEnd(2, '_').split('').join(' ')}</p>
+        <p class="hint gate-wrong" ${g.wrong ? '' : 'hidden'}>${t.gateWrong}</p>
+        <div class="gate-keys">${keys
+          .map((k) =>
+            k === 'erase'
+              ? `<button type="button" data-act="gateKey" data-v="erase" aria-label="${t.gateErase}">⌫</button>`
+              : `<button type="button" data-act="gateKey" data-v="${k}">${k}</button>`,
+          )
+          .join('')}</div>
+        <button type="button" class="wide" data-act="gateCancel">${t.gateCancel}</button>
+      </div>`;
+  }
+
   private async render(): Promise<void> {
+    if (this.gate) {
+      this.renderGate(this.gate.task);
+      this.bind();
+      return;
+    }
+    const t = this.t;
     const s = await this.h.state();
     const left =
       s.remaining === Infinity
-        ? 'vypnuté'
+        ? t.off
         : s.asleep
-          ? 'metro spí'
-          : `zostáva ${Math.max(0, Math.ceil(s.remaining / 60))} min`;
+          ? t.asleep
+          : t.left(Math.max(0, Math.ceil(s.remaining / 60)));
     const canRecord = VoiceRecorder.supported;
+    const licenses = LICENSES.filter((l) => (STORE ? !l.web : !l.store));
     this.panel.innerHTML = `
       <div class="parent-card">
-        <header><h2>Pre rodiča</h2><button type="button" class="close" data-act="close" aria-label="Zavrieť">✕</button></header>
+        <header><h2>${t.title}</h2><button type="button" class="close" data-act="close" aria-label="${t.close}">✕</button></header>
         <section>
-          <h3>Koniec dňa: čas hrania <small>${left}</small></h3>
+          <h3>${t.dayTitle} <small>${left}</small></h3>
           <div class="seg">${PLAY_MINUTE_OPTIONS.map(
             (m) =>
-              `<button type="button" data-act="minutes" data-v="${m}" aria-pressed="${s.playMinutes === m}">${m ? `${m} min` : 'vypnuté'}</button>`,
+              `<button type="button" data-act="minutes" data-v="${m}" aria-pressed="${s.playMinutes === m}">${t.minutes(m)}</button>`,
           ).join('')}</div>
-          <p class="hint">Keď čas uplynie, na trati sa pomaly zotmie, vlak odíde do depa, zhasnú mu svetlá, potom svetlá v hale, povie „Good night!“ a ide spať (bez textu, s uspávankou). Vypnuté: hra nekončí.</p>
-          <button type="button" class="wide" data-act="newday">${s.asleep ? 'Nový deň: pustiť metro znova' : 'Začať odznova (nový deň)'}</button>
+          <p class="hint">${t.dayHint}</p>
+          <button type="button" class="wide" data-act="newday">${s.asleep ? t.newDayAsleep : t.newDay}</button>
         </section>
         <section>
-          <h3>Režim hry</h3>
+          <h3>${t.modeTitle}</h3>
           <div class="seg">
-            <button type="button" data-act="mode" data-v="trip" aria-pressed="${s.mode === 'trip'}">Výlet</button>
-            <button type="button" data-act="mode" data-v="driver" aria-pressed="${s.mode === 'driver'}">Strojvodca</button>
+            <button type="button" data-act="mode" data-v="trip" aria-pressed="${s.mode === 'trip'}">${t.trip}</button>
+            <button type="button" data-act="mode" data-v="driver" aria-pressed="${s.mode === 'driver'}">${t.driver}</button>
           </div>
-          <p class="hint">Výlet: všetko ide samo. Strojvodca: vlak ide medzi udalosťami sám, ale na štarte, pred červeným návestidlom a pred výhybkou zastaví a trpezlivo čaká, kým dieťa ťukne (zelené tlačidlo, návestidlo, smer výhybky). Po chvíli jemne napovie. Na začiatku hry si režim vyberá dieťa dvoma obrázkami.</p>
+          <p class="hint">${t.modeHint}</p>
         </section>
         <section class="features">
-          <h3>Novinky v hre</h3>
-          ${FEATURES.map(feature(s.features)).join('')}
+          <h3>${t.featuresTitle}</h3>
+          ${FEATURES.map(feature(t, s.features)).join('')}
         </section>
         <section class="features lure">
-          <h3>Lákanie do svetov</h3>
-          <p class="hint">Jemné pozvánky do svetov, kam dieťa chodí menej. Nič nenúti: na každej výhybke stále vyberá dieťa a v obľúbenom svete nič nestratí.</p>
-          ${LURE.map(feature(s.features)).join('')}
+          <h3>${t.lureTitle}</h3>
+          <p class="hint">${t.lureHint}</p>
+          ${LURE.map(feature(t, s.features)).join('')}
         </section>
         <section>
-          <h3>Hlasitosť</h3>
-          <input type="range" min="0" max="100" step="5" value="${Math.round(s.volume * 100)}" data-act="volume" aria-label="Hlasitosť" />
+          <h3>${t.volume}</h3>
+          <input type="range" min="0" max="100" step="5" value="${Math.round(s.volume * 100)}" data-act="volume" aria-label="${t.volume}" />
         </section>
         <section class="voice">
-          <h3>Anglické slová</h3>
+          <h3>${t.voiceTitle}</h3>
           <div class="seg">
-            <button type="button" data-act="voice" data-v="on" aria-pressed="${s.voice}">Zapnuté</button>
-            <button type="button" data-act="voice" data-v="off" aria-pressed="${!s.voice}">Vypnuté</button>
+            <button type="button" data-act="voice" data-v="on" aria-pressed="${s.voice}">${t.on}</button>
+            <button type="button" data-act="voice" data-v="off" aria-pressed="${!s.voice}">${t.offSwitch}</button>
           </div>
-          <p class="hint">Po ťuknutí hra po anglicky povie, čo dieťa vybralo: vlak, svet, zvieratko, výhybku, kameru či stanicu. Hovorí nahratý ženský hlas s britskou angličtinou, funguje aj bez internetu.</p>
-          <button type="button" class="wide" data-act="voiceTest" ${s.voice ? '' : 'disabled'}>▶ Vypočuť ukážku</button>
+          <p class="hint">${t.voiceHint}</p>
+          <button type="button" class="wide" data-act="voiceTest" ${s.voice ? '' : 'disabled'}>${t.voiceTest}</button>
         </section>
         <section>
-          <h3>Hlásenia staníc</h3>
-          <p class="hint">${
-            canRecord
-              ? 'Nahraj krátke hlásenie (do 8 s) pre stanicu v každom svete. Nahrávky ostávajú len v tomto zariadení. Bez nahrávky zaznie gong.'
-              : 'Tento prehliadač nevie nahrávať zvuk. Na staniciach zaznie gong.'
-          }</p>
+          <h3>${t.recTitle}</h3>
+          <p class="hint">${canRecord ? `${t.recHint}${this.gateOpen ? '' : ` ${t.recGate}`}` : t.recNone}</p>
           <ul class="rec">${this.worlds
             .map((w) => {
               const has = s.recorded.includes(w);
               const rec = this.recordingWorld === w;
               return `<li><span class="wicon">${WORLD_ICON[w]}</span>
-                <button type="button" data-act="rec" data-w="${w}" class="${rec ? 'live' : ''}" ${canRecord ? '' : 'disabled'}>${rec ? '■ Stop' : has ? '● Znova' : '● Nahrať'}</button>
-                <button type="button" data-act="play" data-w="${w}" ${has ? '' : 'disabled'} aria-label="Prehrať">▶</button>
-                <button type="button" data-act="del" data-w="${w}" ${has ? '' : 'disabled'} aria-label="Vymazať">🗑</button></li>`;
+                <button type="button" data-act="rec" data-w="${w}" class="${rec ? 'live' : ''}" ${canRecord ? '' : 'disabled'}>${rec ? t.recStop : has ? t.recAgain : t.rec}</button>
+                <button type="button" data-act="play" data-w="${w}" ${has ? '' : 'disabled'} aria-label="${t.play}">▶</button>
+                <button type="button" data-act="del" data-w="${w}" ${has ? '' : 'disabled'} aria-label="${t.del}">🗑</button></li>`;
             })
             .join('')}</ul>
         </section>
         <section>
-          <h3>Grafika</h3>
-          <div class="seg">${QUALITY.map(([q, label]) => `<button type="button" data-act="quality" data-v="${q}" aria-pressed="${s.quality === q}">${label}</button>`).join('')}</div>
-          <p class="hint">Teraz ${s.fps} snímok za sekundu, rozlíšenie ${s.pixelRatio.toFixed(2)}×. Automaticky sa kvalita zníži, keď je iPad pomalý.</p>
+          <h3>${t.qualityTitle}</h3>
+          <div class="seg">${QUALITIES.map((q) => `<button type="button" data-act="quality" data-v="${q}" aria-pressed="${s.quality === q}">${t.quality[q]}</button>`).join('')}</div>
+          <p class="hint">${t.qualityHint(s.fps, s.pixelRatio.toFixed(2))}</p>
         </section>
         <section>
-          <h3>Postup v hre <small>${s.stickers} z ${s.stickersAll} nálepiek, ${s.trains} nových súprav</small></h3>
-          <p class="hint">Album, odomknuté súpravy a objavené svety sa ukladajú len v tomto zariadení a prežijú aj aktualizáciu hry.</p>
-          <button type="button" class="wide danger" data-act="clear">${this.confirmClear ? 'Naozaj vymazať celý postup?' : 'Vymazať postup (album, súpravy, svety)'}</button>
+          <h3>${t.progressTitle} <small>${t.progressSmall(s.stickers, s.stickersAll, s.trains)}</small></h3>
+          <p class="hint">${t.progressHint}</p>
+          <button type="button" class="wide danger" data-act="clear">${this.confirmClear ? t.clearSure : t.clear}</button>
+          ${
+            STORE
+              ? ''
+              : `<p class="hint">${t.toAppHint}</p><button type="button" class="wide" data-act="toApp">${t.toApp}</button>`
+          }
         </section>
-        <footer>Ťuknutím na ✕ sa hra vráti dieťaťu. Verzia ${__APP_VERSION__}.</footer>
+        <section class="privacy">
+          <h3>${t.privacyTitle}</h3>
+          <p class="hint">${STORE ? APP_PRIVACY[lang()] : t.privacy}</p>
+          <p class="hint">${t.privacyMore}</p>
+          <button type="button" class="wide" data-act="licenses" aria-expanded="${this.showLicenses}">${t.licenses} ${this.showLicenses ? '▴' : '▾'}</button>
+          ${
+            this.showLicenses
+              ? `<div class="licenses"><p class="hint">${t.licensesIntro}</p><ul>${licenses
+                  .map((l) => `<li><b>${escape(l.name)}</b>: ${escape(l.notice)}</li>`)
+                  .join('')}</ul><p class="hint mit">${escape(MIT_TEXT)}</p></div>`
+              : ''
+          }
+        </section>
+        <footer>${t.footer(__APP_VERSION__)}</footer>
       </div>`;
+    this.bind();
+  }
+
+  private bind(): void {
     this.panel.querySelectorAll<HTMLElement>('[data-act]').forEach((el) => {
       const act = el.dataset.act!;
       if (act === 'volume') {
@@ -293,6 +318,32 @@ export class ParentMenu {
     switch (act) {
       case 'close':
         this.close();
+        return;
+      case 'gateKey': {
+        const g = this.gate;
+        if (!g) break;
+        const v = el.dataset.v === 'erase' ? 'erase' : Number(el.dataset.v);
+        if (g.task.press(v)) {
+          this.gate = null;
+          this.gateOpen = true;
+          await g.then();
+          return;
+        }
+        break;
+      }
+      case 'gateCancel':
+        this.gate = null;
+        break;
+      case 'licenses':
+        this.showLicenses = !this.showLicenses;
+        break;
+      case 'toApp':
+        // It leaves the game for the app: behind the grown-up's task, like every way out.
+        await this.behindGate(async () => {
+          const save = this.h.exportSave();
+          if (save) location.href = `metrotrip://import?save=${encodeURIComponent(save)}`;
+          await this.render();
+        });
         return;
       case 'minutes':
         this.h.setPlayMinutes(Number(el.dataset.v));
@@ -330,7 +381,8 @@ export class ParentMenu {
           this.recorder?.stop();
           return;
         }
-        await this.record(w);
+        // The microphone asks the device for a permission: a grown-up's task first.
+        await this.behindGate(() => this.record(w));
         return;
       case 'play':
         if (w) await this.h.playRecording(w);

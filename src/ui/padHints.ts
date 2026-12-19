@@ -28,8 +28,9 @@ export class PadHints {
 
   constructor(private readonly roots: readonly HTMLElement[]) {}
 
-  /** Show the hints for a controller of this kind, or hide them (null). */
-  set(kind: PadKind | null): void {
+  /** Show the hints for a controller of this kind, or hide them (null; a keyboard draws none). */
+  set(pad: PadKind | null): void {
+    const kind = pad === 'keyboard' ? null : pad;
     this.kind = kind;
     for (const root of this.roots) {
       root.classList.toggle('has-pad', !!kind);

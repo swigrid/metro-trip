@@ -4,7 +4,8 @@
  * home screen), reads it every frame and hands the game its actions. A
  * controller that goes away simply stops; touch works all the time.
  */
-import { frameOf, padKind, PadReader, type PadAction, type PadKind } from './gamepad';
+import { frameOf, padKind, PadReader, type PadAction, type PadFrame, type PadKind } from './gamepad';
+import { KeyboardPad } from './keyboard';
 
 interface RumblePad {
   vibrationActuator?: {
@@ -27,6 +28,7 @@ export class PadInput {
   private index = -1;
   kind: PadKind | null = null;
   private lastHold = 0;
+  private readonly keys = new KeyboardPad();
 
   constructor(private readonly h: PadHandlers) {
     window.addEventListener('gamepadconnected', () => this.poll(0));
@@ -41,7 +43,7 @@ export class PadInput {
     }
   }
 
-  /** Read the controller; `dt` is real time since the last frame (seconds). */
+  /** Read the controller (or the keyboard used as one); `dt` is real time since the last frame (seconds). */
   poll(dt: number): void {
     const pads = this.pads();
     let pad = this.index >= 0 ? pads[this.index] : null;
@@ -50,18 +52,21 @@ export class PadInput {
       pad =
         pads.find((p) => p?.connected && p.mapping === 'standard') ?? pads.find((p) => p?.connected) ?? null;
       this.index = pad ? pad.index : -1;
-      this.reader.reset();
+      if (pad) this.reader.reset();
     }
-    const kind = pad ? padKind(pad.id) : null;
+    // Without a controller, the keyboard stands in for one once a game key was pressed.
+    const kind: PadKind | null = pad ? padKind(pad.id) : this.keys.active ? 'keyboard' : null;
     if (kind !== this.kind) {
       this.kind = kind;
+      this.reader.reset();
       this.h.connected(kind);
     }
-    if (!pad) {
+    const frame: PadFrame | null = pad ? frameOf(pad) : kind ? this.keys.frame() : null;
+    if (!frame) {
       if (this.lastHold) this.h.parentHold((this.lastHold = 0));
       return;
     }
-    for (const a of this.reader.read(frameOf(pad), dt)) this.h.action(a);
+    for (const a of this.reader.read(frame, dt)) this.h.action(a);
     const hold = this.reader.parentHold;
     if (hold !== this.lastHold) this.h.parentHold((this.lastHold = hold));
     if (this.reader.takeParent()) this.h.parent();
