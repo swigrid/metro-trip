@@ -521,7 +521,11 @@ export function segShape(s: Seg, g: Geom): Shape {
     case Kind.Peak: {
       // Ridges run down from the top (a mountain, not a cone).
       const ang = Math.atan2(g.vz, g.vx);
-      const lobes = 1 + 0.24 * Math.sin(3 * ang + s.p2) + 0.1 * Math.sin(7 * ang + 2 * s.p2);
+      const lobes =
+        1 +
+        0.3 * Math.sin(3 * ang + s.p2) +
+        0.14 * Math.sin(7 * ang + 2 * s.p2) +
+        0.06 * Math.sin(13 * ang + s.p2);
       const k = Math.max(0, 1 - d / (s.p0 * lobes));
       return { lSoft: y + s.p1 * Math.pow(k, 1.4), u: FAR, lHard: -FAR, shelf: 0 };
     }

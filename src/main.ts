@@ -36,6 +36,20 @@ function startGame(world: string | null, mode: string | null): void {
   });
   game.start();
   if (PREVIEW || REAL_BUILD) showPreviewBadge(app);
+  // Checks on a device or simulator (`?fps`): frames per second and resolution in a corner.
+  if (params.has('fps')) {
+    const el = document.createElement('div');
+    el.style.cssText =
+      'position:fixed;left:50%;bottom:4px;transform:translateX(-50%);z-index:99;font:600 13px system-ui;color:#fff;background:#0009;padding:2px 8px;border-radius:6px;pointer-events:none';
+    document.body.appendChild(el);
+    const dbg = () =>
+      (window as unknown as { __metro?: { state: { fps: number; pixelRatio: number } } }).__metro;
+    setInterval(() => {
+      const st = dbg()?.state;
+      if (st)
+        el.textContent = `${Math.round(st.fps)} fps · ${st.pixelRatio.toFixed(2)}x · ${innerWidth}x${innerHeight}`;
+    }, 1000);
+  }
 }
 
 if (!hasWebGL()) fallback();

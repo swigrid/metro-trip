@@ -731,6 +731,8 @@ export class Game {
   private running = false;
   /** The realistic land, light and haze of the landscape preview (null in the game's own look). */
   private readonly real: RealWorld | null;
+  /** Screenshots: the train stands where it is while everything else (the camera too) goes on. */
+  private trainFrozen = false;
   /** The junction's branches the realistic land last guessed the line beyond (see field.ts's Ahead). */
   private realFrontier: unknown = undefined;
 
@@ -3249,7 +3251,8 @@ export class Game {
     const stop = this.route.nextStop(this.sim.s - this.train.length / 2);
     this.approachStation(stop);
     const gate = this.mode === 'driver' ? this.nextGate() : null;
-    for (const ev of this.sim.update(dt, stop, this.train.length / 2, gate)) this.onSimEvent(ev);
+    for (const ev of this.sim.update(this.trainFrozen ? 0 : dt, stop, this.train.length / 2, gate))
+      this.onSimEvent(ev);
     this.checkBoarded();
     this.hud.showDoor(this.bigPrompt(), this.sim.reminders > 0 || this.sim.gateHints > 0);
     this.hud.junctionUrgent(this.sim.gate?.kind === 'junction');
@@ -4250,6 +4253,10 @@ export class Game {
         if (!xs.length) return { n: 0 };
         const at = (k: number) => xs[Math.min(xs.length - 1, Math.floor(xs.length * k))]!;
         return { n: xs.length, median: +at(0.5).toFixed(2), p90: +at(0.9).toFixed(2) };
+      },
+      /** Screenshots: hold the train where it is (true) or let it go on (false). */
+      freeze: (on: boolean) => {
+        this.trainFrozen = on;
       },
       /** Performance checks: hide a part of the realistic look ('forest', 'terrain', 'shadows'). */
       realHide: (part: string, hidden = true) => {

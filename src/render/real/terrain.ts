@@ -478,10 +478,12 @@ function terrainShader(
           Tap gr = topTap(${L('meadow')}.0, uvG, gdx, gdy, n);
           vec3 grFar = textureGrad(uLandC, vec3(uvF, ${L('meadow')}.0), fdx, fdy).rgb;
           vec3 gc = mix(gr.c, grFar, 0.3 + 0.45 * farK);
-          // Green alpine meadow, turning golden in patches (late summer).
-          vec3 green = gc * vec3(0.66, 1.0, 0.44) * 1.22;
+          // Green alpine meadow, turning golden in patches (late summer); its rocks show
+          // grey from afar, so far off it is greener still.
+          float gl = lum(gc).x;
+          vec3 green = mix(gc * vec3(0.66, 1.0, 0.44) * 1.22, vec3(0.42, 0.56, 0.24) * (0.6 + gl), 0.25 + 0.35 * farK);
           vec3 gold = lum(gc) * vec3(1.3, 1.1, 0.6);
-          vec3 c = mix(green, gold, smoothstep(0.45, 0.75, macro) * 0.65);
+          vec3 c = mix(green, gold, smoothstep(0.5, 0.8, macro) * 0.55);
           vec3 cn = gr.n;
           // Needles under the trees (trees stand only where it is not steep, see forest.ts).
           float forest = forestMask(p) * (1.0 - smoothstep(0.18, 0.28, slope));
@@ -510,7 +512,7 @@ function terrainShader(
           }
           // Snow up high on the gentler slopes.
           float line = 92.0 + macro * 55.0 - micro * 10.0;
-          float snow = uSnow * smoothstep(line, line + 14.0, p.y) * (1.0 - smoothstep(0.5, 0.72, slope - smoothstep(110.0, 160.0, p.y) * 0.2));
+          float snow = uSnow * smoothstep(line, line + 14.0, p.y) * (1.0 - smoothstep(0.5, 0.72, slope - smoothstep(100.0, 140.0, p.y) * 0.3));
           if (snow > 0.01) {
             Tap sn = topTap(${L('snow')}.0, uvS * 0.8, sdx * 0.8, sdy * 0.8, n);
             c = mix(c, sn.c * 1.08, snow);

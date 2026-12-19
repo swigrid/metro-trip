@@ -171,7 +171,7 @@ void main() {
     } else if (kind == 7) {
       vec2 dv = q - (A + ab * t);
       float ang = atan(dv.y, dv.x);
-      float lobes = 1.0 + 0.24 * sin(3.0 * ang + s2.y) + 0.1 * sin(7.0 * ang + 2.0 * s2.y);
+      float lobes = 1.0 + 0.3 * sin(3.0 * ang + s2.y) + 0.14 * sin(7.0 * ang + 2.0 * s2.y) + 0.06 * sin(13.0 * ang + s2.y);
       float kk = max(0.0, 1.0 - d / (s1.w * lobes));
       sl = y + s2.x * pow(kk, 1.4);
     }
