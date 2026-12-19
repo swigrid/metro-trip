@@ -66,9 +66,11 @@ export default defineConfig({
         clientsClaim: true,
         skipWaiting: true,
         navigateFallback: 'index.html',
-        // The real game's service worker covers the whole folder, the preview's folder too:
-        // it leaves the preview's pages alone (they come from the network and their own worker).
-        ...(preview ? { cacheId: 'metro-na-vylete-preview' } : { navigateFallbackDenylist: [/\/preview\//] }),
+        // The real game's service worker covers the whole folder, the previews' folders too:
+        // it leaves their pages alone (they come from the network and their own worker).
+        ...(preview
+          ? { cacheId: 'metro-na-vylete-preview' }
+          : { navigateFallbackDenylist: [/\/preview\//, /\/ukazka-krajina\//] }),
       },
       devOptions: { enabled: false },
     }),
