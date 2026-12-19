@@ -4254,6 +4254,8 @@ export class Game {
         const at = (k: number) => xs[Math.min(xs.length - 1, Math.floor(xs.length * k))]!;
         return { n: xs.length, median: +at(0.5).toFixed(2), p90: +at(0.9).toFixed(2) };
       },
+      /** The landscape preview's realistic land is loaded and drawn (load-time checks). */
+      realReady: () => this.real?.ready ?? false,
       /** Screenshots: hold the train where it is (true) or let it go on (false). */
       freeze: (on: boolean) => {
         this.trainFrozen = on;

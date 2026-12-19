@@ -84,6 +84,11 @@ export class RealWorld {
     });
   }
 
+  /** The realistic land is on screen (its textures are loaded): load-time checks. */
+  get ready(): boolean {
+    return !!this.terrain?.ready;
+  }
+
   private readonly hidden = new Set<string>();
 
   /** Performance checks: leave out a part ('forest', 'terrain'). */
