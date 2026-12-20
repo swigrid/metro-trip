@@ -15,3 +15,12 @@ export const PREVIEW: boolean = typeof __PREVIEW__ !== 'undefined' && __PREVIEW_
 export function storagePrefix(preview: boolean = PREVIEW): string {
   return preview ? 'metro-na-vylete-preview' : 'metro-na-vylete';
 }
+
+declare const __STORE__: boolean;
+
+/**
+ * True in the App Store edition (built with STORE=1 and wrapped by
+ * Capacitor, see ios/): no service worker or web updates, sound from the
+ * start, and the progress mirrored natively (see native/saveMirror.ts).
+ */
+export const STORE: boolean = typeof __STORE__ !== 'undefined' && __STORE__;

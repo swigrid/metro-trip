@@ -59,6 +59,28 @@ body {
   inset: 0;
 }
 
+/* The icon while the game loads (index.html), the same as on the app's launch screen. */
+#boot {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: #0f1834;
+  z-index: 50;
+  transition: opacity 0.4s ease;
+}
+
+#boot img {
+  width: 160px;
+  height: 160px;
+  border-radius: 35px;
+}
+
+#boot.gone {
+  opacity: 0;
+  pointer-events: none;
+}
+
 #app canvas {
   display: block;
   width: 100%;
@@ -2196,6 +2218,59 @@ body {
   padding-top: 10px;
   color: #5a6371;
   font-size: 14px;
+}
+
+/* The parental gate: a two-digit number in words, typed on a keypad (see parentGate.ts). */
+.parent-card.gate {
+  width: min(420px, calc(100vw - 32px));
+  text-align: center;
+}
+
+.parent-card .gate-ask {
+  margin: 12px 0 4px;
+  font-size: 20px;
+  font-weight: 600;
+}
+
+.parent-card .gate-typed {
+  margin: 4px 0;
+  font-size: 30px;
+  letter-spacing: 4px;
+  font-variant-numeric: tabular-nums;
+}
+
+.parent-card .gate-keys {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 10px auto 0;
+  max-width: 300px;
+}
+
+.parent-card .gate-keys button {
+  font-size: 24px;
+  min-height: 56px;
+}
+
+/* The zero sits under the eight, as on a phone's keypad. */
+.parent-card .gate-keys button:last-child {
+  grid-column: 2;
+}
+
+.parent-card .gate-keys button[data-v='erase'] {
+  grid-column: 1;
+  grid-row: 4;
+}
+
+.parent-card .licenses ul {
+  margin: 8px 0 0;
+  padding-left: 20px;
+  font-size: 14px;
+  color: #3a4350;
+}
+
+.parent-card .licenses .mit {
+  font-size: 12px;
 }
 
 /* ---------- end of the day ---------- */

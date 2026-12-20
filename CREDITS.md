@@ -56,6 +56,7 @@ Všetky 3D modely, ikony, piktogramy a zvuky v hre sú vlastné:
 | [Vite](https://vite.dev)                             | MIT      | build                          |
 | [vite-plugin-pwa](https://vite-pwa-org.netlify.app)  | MIT      | manifest a service worker      |
 | [Workbox](https://developer.chrome.com/docs/workbox) | MIT      | offline cache (service worker) |
+| [Capacitor](https://capacitorjs.com)                 | MIT      | obal aplikácie pre App Store   |
 
 Vývojové nástroje (TypeScript, ESLint, Prettier, Vitest, Playwright) sa do hry nebalia. Na nahratie
 anglických slov (`scripts/generate-voice.mjs`, mimo hry a mimo repa) slúžia

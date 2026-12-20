@@ -27,6 +27,8 @@ jobs:
       - run: npm run build
       - name: Build for a sub-directory (GitHub Pages style)
         run: BASE_PATH=/metro-trip/ npx vite build --outDir dist-subdir
+      - name: Build the App Store edition
+        run: STORE=1 npx vite build --outDir dist-store
 
   e2e:
     name: WebKit smoke test (iPad, iPhone)
@@ -45,6 +47,8 @@ jobs:
       - run: npm run test:e2e
       - name: The preview keeps its own progress, service worker and cache
         run: npm run test:preview
+      - name: The App Store edition needs nothing from the web
+        run: npm run test:store
       - uses: actions/upload-artifact@v7
         if: failure()
         with:

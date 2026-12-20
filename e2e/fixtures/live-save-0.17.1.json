@@ -1,0 +1,34 @@
+{
+  "version": 2,
+  "visited": ["meadow"],
+  "trainId": "green",
+  "settings": {
+    "playMinutes": 15,
+    "volume": 0.8,
+    "quality": "auto",
+    "voice": true,
+    "features": {
+      "passengers": true,
+      "seek": true,
+      "unlockWorlds": true,
+      "workshop": true,
+      "peek": true,
+      "friend": true,
+      "pull": true,
+      "grow": true,
+      "christmas": true
+    },
+    "mode": "trip"
+  },
+  "stickers": ["cow", "sheep", "duck", "snowman", "dolphin", "crab"],
+  "trains": ["tram", "plough"],
+  "newTrains": ["tram", "plough"],
+  "unlocked": ["meadow", "mountains", "sea"],
+  "stations": 0,
+  "paint": {},
+  "station": null,
+  "worldStations": {
+    "mountains": 7,
+    "meadow": 3
+  }
+}

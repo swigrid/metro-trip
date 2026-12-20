@@ -1,0 +1,2 @@
+/* Zobrazí se, když rodič poprvé nahrává hlášení stanice. */
+"NSMicrophoneUsageDescription" = "Rodič může nahrát krátké hlášení stanice pro každý svět. Nahrávky zůstávají v tomto zařízení.";
