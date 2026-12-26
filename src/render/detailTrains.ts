@@ -1,14 +1,16 @@
 /*
- * Which model draws a train: today's, or the detailed design of the preview
- * (`?vlak=novy`, see ukazka-vlak.html). The game asks here for every train.
+ * Which model draws a train: the detailed design (the default) or the earlier
+ * simple one (DETAILED_TRAINS in trainLook.ts, or the design preview's
+ * switch). The game asks here for every train.
  */
-import { DetailedMetro, NEW_TRAIN } from './metroDetail';
+import { DetailedMetro } from './metroDetail';
 import { SteamTrain } from './steamTrain';
 import { DetailedSteam } from './steamDetail';
 import { TrainModel, type TrainBase, type TrainLook } from './train';
+import { NEW_TRAIN } from './trainLook';
 import type { TrainSet } from './trainSets';
 
-/** The steam trains with a detailed design so far (the pattern for the others). */
+/** The steam trains with a detailed design (all of them). */
 export const DETAILED_STEAM: readonly string[] = [
   'steam-green',
   'steam-red',
@@ -29,6 +31,6 @@ export function buildTrain(set: TrainSet, detailed: boolean, look: TrainLook = {
     : new SteamTrain(set, look);
 }
 
-/** The game's model for `set`: detailed when the preview asks for it. */
+/** The game's model for `set`: the detailed one unless the switch in trainLook.ts is off. */
 export const gameTrain = (set: TrainSet, look: TrainLook = {}): TrainBase =>
   buildTrain(set, NEW_TRAIN.on, look);

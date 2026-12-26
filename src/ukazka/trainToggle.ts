@@ -4,7 +4,7 @@
  * today's model for the new one while it rides, and shows how the device copes.
  * Only for Roman's preview; the child's game never shows it.
  */
-import { NEW_TRAIN } from '../render/metroDetail';
+import { NEW_TRAIN } from '../render/trainLook';
 import { PREVIEW_SETS } from './sets';
 
 export interface TrainToggleHandlers {

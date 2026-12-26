@@ -121,7 +121,8 @@ import {
   type TrainTrack,
 } from '../render/train';
 import { SteamTrain } from '../render/steamTrain';
-import { DetailedMetro, NEW_TRAIN } from '../render/metroDetail';
+import { DetailedMetro } from '../render/metroDetail';
+import { NEW_TRAIN } from '../render/trainLook';
 import { gameTrain } from '../render/detailTrains';
 import { DETAIL, SHADOW_LAYER } from '../render/detailKit';
 import type { SignalView } from '../render/signalView';
@@ -861,6 +862,8 @@ export class Game {
             set.kind === 'metro'
               ? { body: set.carBodies?.[0] ?? set.body, stripe: set.stripe, steam: false }
               : { body: set.boiler, stripe: set.coachLower, steam: true },
+          set,
+          detailed: NEW_TRAIN.on,
           paint: this.save.data.paint[set.id],
           have: this.save.data.stickers,
           station: this.save.data.station ?? DEFAULT_STATION,

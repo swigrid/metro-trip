@@ -23,12 +23,17 @@ import {
   type StationItem,
   type TrainPaint,
 } from '../core/workshop';
+import { paintedSet, type TrainSet } from '../render/trainSets';
 import { ICON } from './icons';
 import { STICKER_ART } from './stickers';
+import { trainSidePicture, type Spot } from './trainArt';
 
 export interface WorkshopState {
   /** The train's own colours (before any paint) and whether it is a steam train. */
   base: { body: number; stripe: number; steam: boolean };
+  /** The train itself: with the detailed trains, its picture is the whole train as the model is. */
+  set?: TrainSet;
+  detailed?: boolean;
   paint: TrainPaint | undefined;
   have: readonly StickerId[];
   station: MyStation;
@@ -266,10 +271,17 @@ export class Workshop {
     const body = p?.body ? hex(PAINT[p.body]) : hex(st.base.body);
     const stripe = p?.stripe ? hex(PAINT[p.stripe]) : hex(st.base.stripe);
     const pic = el('div', 'ws-picture', this.card);
-    pic.innerHTML = trainPicture(body, stripe, st.base.steam, p?.stickers ?? []);
+    let spots: Spot[] | null = null;
+    if (st.detailed && st.set) {
+      // The whole train in its paint, its stickers where the model has them.
+      const painted = paintedSet(st.set, p?.body ? PAINT[p.body] : null, p?.stripe ? PAINT[p.stripe] : null);
+      const art = trainSidePicture(painted, p?.stickers ?? []);
+      pic.innerHTML = art.svg;
+      spots = art.spots;
+    } else pic.innerHTML = trainPicture(body, stripe, st.base.steam, p?.stickers ?? []);
     // A tap on a sticker on the train peels it off.
     (p?.stickers ?? []).forEach((id, i) => {
-      const spot = stickerSpot(i, st.base.steam);
+      const spot = spots?.[i] ?? stickerSpot(i, st.base.steam);
       const b = button(pic, 'ws-on', 'Odlepiť nálepku', '', () => {
         this.h.peel(i);
         this.render();

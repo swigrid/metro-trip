@@ -46,11 +46,13 @@ import {
   turned,
 } from './detailKit';
 import { GeoBuilder } from './kit';
+import type { StickerId } from '../core/album';
+import { DECAL_GEO, decalMaterial } from './decals';
 import { MAT, shade } from './materials';
 import { BOILER_R, COACH_DOOR_X, COACH_DOORS, SteamTrain, WHEEL_Z } from './steamTrain';
 import { RAIL_TOP } from './trackView';
 import { BOGIE, CAR_GAP, CAR_LENGTH, type CarView, type TrainLook, type TrainUpdate } from './train';
-import type { SteamSet } from './trainSets';
+import { stickerSlots, type SteamSet } from './trainSets';
 
 const L = CAR_LENGTH / 2;
 const DARK = 0x24262b;
@@ -1922,6 +1924,26 @@ export class DetailedSteam extends SteamTrain {
     const glass = indexed(gl.build()!);
     this.owned.push(body, glass);
     return { body, glass };
+  }
+
+  /** Stickers on the coaches' lower panels, where the workshop's picture shows them (see stickerSlots). */
+  override putStickers(ids: readonly StickerId[]): void {
+    const coaches = this.cars.filter((c) => c.doors);
+    const slots = stickerSlots(this.steam, ids.length);
+    ids.forEach((id, i) => {
+      const slot = slots[i];
+      const car = slot && coaches[slot.car];
+      const mat = decalMaterial(id);
+      if (!car || !mat) return;
+      for (const z of [-1, 1]) {
+        const m = new Mesh(DECAL_GEO, mat);
+        // In front of the beading and the gold lines.
+        m.position.set(slot.x, (C_FLOOR + C_WAIST) / 2, z * (C_HALF + 0.018));
+        m.rotation.y = z > 0 ? 0 : Math.PI;
+        m.scale.setScalar(0.85);
+        car.group.add(m);
+      }
+    });
   }
 
   // ---------- every frame ----------

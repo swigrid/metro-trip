@@ -53,6 +53,7 @@ import {
   turned,
 } from './detailKit';
 import { GeoBuilder } from './kit';
+import { NEW_TRAIN } from './trainLook';
 import { shade } from './materials';
 import { RAIL_TOP } from './trackView';
 import {
@@ -67,7 +68,7 @@ import {
   type TrainTrack,
   type TrainUpdate,
 } from './train';
-import type { MetroSet, NoseShape } from './trainSets';
+import { stickerSlots, type MetroSet, type NoseShape } from './trainSets';
 
 const L = CAR_LENGTH / 2;
 const HALF = CAR_WIDTH / 2;
@@ -1764,13 +1765,16 @@ export class DetailedMetro extends TrainBase {
 
   /** Stickers between the doors of every car, on the lower panel under the windows. */
   override putStickers(ids: readonly StickerId[]): void {
+    // Where the workshop's picture shows them (see stickerSlots).
+    const slots = stickerSlots(this.set, ids.length);
     ids.forEach((id, i) => {
-      const car = this.cars[i];
+      const slot = slots[i];
+      const car = slot && this.cars[slot.car];
       const mat = decalMaterial(id);
       if (!car || !mat) return;
       for (const z of [-1, 1]) {
         const m = new Mesh(DECAL_GEO, mat);
-        m.position.set(this.stickerX, this.stickerY, z * (HALF + 0.012));
+        m.position.set(slot.x, this.stickerY, z * (HALF + 0.012));
         m.rotation.y = z > 0 ? 0 : Math.PI;
         m.scale.setScalar(0.92);
         car.group.add(m);
@@ -2019,7 +2023,6 @@ function wheelsetGeometry(simple = false): BufferGeometry {
   return indexed(b.build()!);
 }
 
-/** The detailed designs are used when the preview flag is on (`?vlak=novy`). */
-export const NEW_TRAIN = { on: false };
+export { NEW_TRAIN };
 /** Every electric train has its detailed design. */
 export const usesNewModel = (set: MetroSet): boolean => NEW_TRAIN.on && set.kind === 'metro';

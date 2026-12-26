@@ -1,23 +1,27 @@
 import type { WorldId } from '../core/types';
 import type { TrainSet } from '../render/trainSets';
+import { NEW_TRAIN } from '../render/trainLook';
 import { steamIcon, trainIcon, WORLD_ICON } from './icons';
+import { detailedIcon } from './trainArt';
 import { WORKSHOP_ICON } from './workshop';
 
 const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
 export const iconFor = (t: TrainSet): string =>
-  t.kind === 'steam'
-    ? steamIcon(
-        {
-          boiler: hex(t.boiler),
-          smokebox: hex(t.smokebox),
-          cab: hex(t.cab),
-          trim: hex(t.trim),
-          wheels: hex(t.wheels),
-        },
-        t.chimney,
-        t.cowcatcher,
-      )
-    : trainIcon(hex(t.body), hex(t.accent), hex(t.stripe), t.style);
+  NEW_TRAIN.on
+    ? detailedIcon(t)
+    : t.kind === 'steam'
+      ? steamIcon(
+          {
+            boiler: hex(t.boiler),
+            smokebox: hex(t.smokebox),
+            cab: hex(t.cab),
+            trim: hex(t.trim),
+            wheels: hex(t.wheels),
+          },
+          t.chimney,
+          t.cowcatcher,
+        )
+      : trainIcon(hex(t.body), hex(t.accent), hex(t.stripe), t.style);
 
 export interface DepotHandlers {
   pick(id: string): void;

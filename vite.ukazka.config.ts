@@ -9,6 +9,8 @@ import base from './vite.config';
 export default mergeConfig(
   base,
   defineConfig({
+    // The preview's switch and set picker are in this build only (see src/main.ts).
+    define: { __UKAZKA__: 'true' },
     build: {
       outDir: 'dist/ukazka-vlak',
       emptyOutDir: true,
