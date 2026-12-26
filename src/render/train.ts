@@ -130,7 +130,15 @@ export interface CarView {
   doors: InstancedMesh | null;
   /** Centres of the doorways along the car. */
   doorX: readonly number[];
-  pantograph: Pantograph | null;
+  pantograph: PantographLike | null;
+}
+
+/** What the train needs of a pantograph: where it stands on the roof and how high its head is. */
+export interface PantographLike {
+  readonly group: Group;
+  readonly localX: number;
+  height: number;
+  setHeight(h: number): void;
 }
 
 /** Size and place of the sliding door leaves of one kind of train. */
@@ -353,7 +361,7 @@ export abstract class TrainBase {
   protected windowGlow = 0;
   protected readonly owned: { dispose(): void }[] = [];
   private leafGeo: BoxGeometry | null = null;
-  private doorSpec: DoorSpec | null = null;
+  protected doorSpec: DoorSpec | null = null;
 
   constructor(
     readonly set: TrainSet,
@@ -741,7 +749,7 @@ export class TrainModel extends TrainBase {
 
   private updatePantograph(
     car: CarView,
-    p: Pantograph,
+    p: PantographLike,
     track: TrainTrack,
     sCarCentre: number,
     dt: number,

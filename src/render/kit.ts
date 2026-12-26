@@ -80,6 +80,20 @@ export class GeoBuilder {
     return this;
   }
 
+  /** Add a geometry (consumed) that already has its own colour per vertex. */
+  addPainted(geo: BufferGeometry | null, matrix?: Matrix4): this {
+    if (!geo) return this;
+    const g = geo.index ? geo.toNonIndexed() : geo;
+    if (g !== geo) geo.dispose();
+    for (const name of Object.keys(g.attributes))
+      if (name !== 'position' && name !== 'normal' && name !== 'color') g.deleteAttribute(name);
+    if (!g.attributes.normal) g.computeVertexNormals();
+    if (matrix) g.applyMatrix4(matrix);
+    if (this.base) g.applyMatrix4(this.base);
+    this.parts.push(g);
+    return this;
+  }
+
   addAt(geo: BufferGeometry, color: number | Color, p: Placement): this {
     return this.add(geo, color, placementMatrix(p, tmpM));
   }
