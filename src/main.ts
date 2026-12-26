@@ -9,7 +9,7 @@ import { DETAIL } from './render/detailKit';
 
 /** The design preview of the trains (ukazka-vlak.html): in its own build and on the dev server, never in the game. */
 declare const __UKAZKA__: boolean;
-const UKAZKA = (typeof __UKAZKA__ !== 'undefined' && __UKAZKA__) || import.meta.env.DEV;
+const UKAZKA = __UKAZKA__ || import.meta.env.DEV;
 
 const app = document.getElementById('app')!;
 const params = new URLSearchParams(location.search);

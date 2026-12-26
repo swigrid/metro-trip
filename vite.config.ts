@@ -18,7 +18,12 @@ const title = preview ? 'Metro na výlete – náhľad' : 'Metro na výlete';
 
 export default defineConfig({
   base,
-  define: { __APP_VERSION__: JSON.stringify(pkg.version), __PREVIEW__: JSON.stringify(preview) },
+  // __UKAZKA__: the design preview of the trains, only in its own build (vite.ukazka.config.ts).
+  define: {
+    __APP_VERSION__: JSON.stringify(pkg.version),
+    __PREVIEW__: JSON.stringify(preview),
+    __UKAZKA__: 'false',
+  },
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1200,
