@@ -215,8 +215,8 @@ const STEAM_IDS = TRAIN_SETS.filter((t) => t.kind === 'steam').map((t) => t.id);
 const ONCOMING_POOL = TRAIN_SETS.length;
 /** The model of the next train coming the other way is built this many seconds before it is due. */
 const ONCOMING_PREPARE_S = 12;
-/** The child's trains kept built (the last ones ridden, and those made ready while the depot is open). */
-const OWN_POOL = 12;
+/** The child's trains kept built (the last ones ridden, and those made ready while the depot is open): all of them. */
+const OWN_POOL = ALL_SETS.length;
 /** Sparks of a train coming the other way are heard only this close (metres). */
 const ONCOMING_SPARK_HEARD_M = 35;
 /** The bubble with a traveller's destination floats this high over their feet (metres). */
