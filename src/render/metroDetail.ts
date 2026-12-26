@@ -525,7 +525,7 @@ class DetailPantograph implements PantographLike {
     hd.box(0.05, 0.05, 0.82, GREY);
     for (const z of [-1, 1]) {
       hd.box(0.44, 0.035, 0.05, GREY, { y: 0.06, z: z * 0.42 });
-      for (const x of [-0.16, 0.16]) hd.box(0.05, 0.07, 0.05, 0x5a616b, { x, y: 0.1, z: z * 0.42 });
+      for (const x of [-0.16, 0.16]) hd.box(0.05, 0.07, 0.044, 0x5a616b, { x, y: 0.1, z: z * 0.42 });
     }
     for (const x of [-0.16, 0.16]) {
       hd.box(0.085, 0.04, 1.24, 0xb8c0c8, { x, y: 0.125 });
@@ -620,6 +620,9 @@ export class DetailedMetro extends TrainBase {
   private readonly glassMat: MeshPhongMaterial;
   /** The snowplough's amber beacon on the roof, which blinks while it rides. */
   private readonly beacon: MeshBasicMaterial | null = null;
+  /** The night train: warm windows lit day and night, and big golden stars that shine after dark. */
+  private readonly warm = (this.set as MetroSet).style === 'night';
+  private readonly starMat: MeshPhongMaterial | null = null;
   /**
    * Door leaves, bogies and wheelsets of the whole train: instanced, placed in
    * world space each frame, in their near or far look by each car's distance.
@@ -654,7 +657,18 @@ export class DetailedMetro extends TrainBase {
       emissiveIntensity: 0,
     });
     this.owned.push(this.bodyMat, this.interiorMat, this.glassMat);
-    if (set.style === 'night') this.windowGlow = 0.45;
+    if (set.style === 'night') {
+      this.windowGlow = 0.45;
+      this.glassMat.opacity = 0.72;
+      this.starMat = new MeshPhongMaterial({
+        color: 0xf6c84a,
+        specular: 0xfff2c0,
+        shininess: 70,
+        emissive: 0xffc23a,
+        emissiveIntensity: 0.3,
+      });
+      this.owned.push(this.starMat);
+    }
     if (set.style === 'plough') {
       this.beacon = new MeshBasicMaterial({ color: 0xffa51f });
       this.owned.push(this.beacon);
@@ -699,6 +713,23 @@ export class DetailedMetro extends TrainBase {
       this.carParts.push({ inside, insideShown: true, near: true });
       const lit = this.buildLamps(g, plan);
       if (lit) g.add(lit);
+      // The night train's golden stars: a big one under every window, on both sides (like the
+      // diamonds on today's night train), in their own material so they shine after dark.
+      if (this.starMat) {
+        const st = new GeoBuilder();
+        for (const [w0, w1] of plan.windows)
+          for (const z of [-1, 1]) {
+            const geo = starGeometry(0.15, 0.055);
+            geo.applyMatrix4(
+              new Matrix4()
+                .makeRotationY(z > 0 ? 0 : Math.PI)
+                .setPosition((w0 + w1) / 2, (this.look.band[1] + SILL) / 2, z * (HALF + 0.006)),
+            );
+            st.add(geo, 0xffffff);
+          }
+        const sg = st.build();
+        if (sg) g.add(Object.assign(new Mesh(indexed(sg), this.starMat), { userData: { part: 'stars' } }));
+      }
 
       const pantograph =
         first || (last && set.cars > 2)
@@ -755,7 +786,7 @@ export class DetailedMetro extends TrainBase {
     b.addPainted(loft(ROOF_TOP, xa, xb, roofC));
     // Rain gutters along the roof edge.
     for (const z of [-1, 1])
-      b.box(xb - xa, 0.035, 0.035, shade(color, 0.86), { x: (xa + xb) / 2, y: 2.72, z: z * 1.252 });
+      b.box(xb - xa - 0.004, 0.035, 0.035, shade(color, 0.86), { x: (xa + xb) / 2, y: 2.72, z: z * 1.252 });
 
     // The straight side: a wall with the doorways cut out and rounded window openings.
     const side = new Shape();
@@ -795,7 +826,9 @@ export class DetailedMetro extends TrainBase {
         b.box(w1 - w0 - 0.04, 0.035, 0.02, GASKET, { x: (w0 + w1) / 2, y: 2.25, z: zz });
         if (w1 - w0 > 1)
           b.box(0.035, HEAD - SILL - 0.04, 0.02, GASKET, { x: (w0 + w1) / 2, y: (SILL + HEAD) / 2, z: zz });
-        glass.addPainted(pane(w0 + 0.02, w1 - 0.02, SILL + 0.02, HEAD - 0.02, z * (HALF - 0.046), z));
+        glass.addPainted(
+          pane(w0 + 0.02, w1 - 0.02, SILL + 0.02, HEAD - 0.02, z * (HALF - 0.046), z, ...this.paneTint()),
+        );
       }
 
     // The band under the windows (the doors in the same colour), proud of the side by a hair.
@@ -809,25 +842,23 @@ export class DetailedMetro extends TrainBase {
         });
         // The tram's thin red line over its cream panel.
         if (set.style === 'tram')
-          b.box(x1 - x0, 0.04, 0.01, set.body, { x: (x0 + x1) / 2, y: b1 - 0.06, z: z * (HALF + 0.006) });
+          b.box(x1 - x0 - 0.004, 0.04, 0.01, set.body, {
+            x: (x0 + x1) / 2,
+            y: b1 - 0.06,
+            z: z * (HALF + 0.006),
+          });
       }
-    // The night train's golden stars between the windows and the roof.
-    if (set.style === 'night')
-      for (const [w0, w1] of plan.windows)
-        for (const z of [-1, 1]) {
-          const sx = (w0 + w1) / 2;
-          const st = starGeometry(0.075, 0.032);
-          st.applyMatrix4(
-            new Matrix4().makeRotationY(z > 0 ? 0 : Math.PI).setPosition(sx, 2.57, z * (HALF + 0.006)),
-          );
-          b.add(st, set.accent);
-        }
     // Door sills and the dark portal behind the plug doors.
     for (const [d0, d1] of doorways)
       for (const z of [-1, 1]) {
-        b.box(d1 - d0, 0.03, 0.2, 0xaab2ba, { x: (d0 + d1) / 2, y: FLOOR - 0.005, z: z * (HALF - 0.1) });
-        for (const x of [d0 + 0.015, d1 - 0.015])
-          b.box(0.03, LEAF_H, WALL, GASKET, { x, y: FLOOR + LEAF_H / 2, z: z * (HALF - WALL / 2 - 0.004) });
+        // (Its ends tucked into the door frames, clear of their faces.)
+        b.box(d1 - d0 - 0.012, 0.03, 0.2, 0xaab2ba, {
+          x: (d0 + d1) / 2,
+          y: FLOOR - 0.005,
+          z: z * (HALF - 0.1),
+        });
+        for (const x of [d0 + 0.016, d1 - 0.016])
+          b.box(0.028, LEAF_H, WALL, GASKET, { x, y: FLOOR + LEAF_H / 2, z: z * (HALF - WALL / 2 - 0.004) });
       }
 
     // Flat ends between cars: the end wall and half of the bellows.
@@ -868,6 +899,8 @@ export class DetailedMetro extends TrainBase {
       }
     // An air reservoir along one side.
     b.cyl(0.11, 0.11, 0.95, 0x4a515b, { x: 0.4, y: 0.42, z: -0.3, rz: Math.PI / 2 }, 8);
+    // Its straps up to the underframe.
+    for (const x of [0.08, 0.72]) b.box(0.04, 0.1, 0.236, 0x30353d, { x, y: 0.56, z: -0.3 });
     // Bar couplers to the neighbours (the front's automatic coupler is part of the nose).
     for (const end of [-1, 1])
       if (end < 0 ? !plan.noseBack : !plan.noseFront) {
@@ -946,13 +979,19 @@ export class DetailedMetro extends TrainBase {
     const x0 = xa + (plan.noseBack ? 0 : 0.08);
     const x1 = xb - (plan.noseFront ? 0 : 0.08);
     b.box(x1 - x0, 0.04, 2.36, 0x55606c, { x: (x0 + x1) / 2, y: FLOOR - 0.02 });
-    b.box(x1 - x0, 0.005, 0.7, 0x6d7885, { x: (x0 + x1) / 2, y: FLOOR + 0.002 });
+    b.box(x1 - x0 - 0.004, 0.005, 0.7, 0x6d7885, { x: (x0 + x1) / 2, y: FLOOR + 0.003 });
     b.box(x1 - x0, 0.04, 2.36, 0xe9ecef, { x: (x0 + x1) / 2, y: 2.64 });
     // The lights in the ceiling (they glow at night with the rest of the inside).
     for (const z of [-0.55, 0.55])
       b.box(x1 - x0 - 0.4, 0.012, 0.16, 0xfff8e6, { x: (x0 + x1) / 2, y: 2.615, z });
     // Handrails under the ceiling and poles by the doors.
-    for (const z of [-0.45, 0.45]) b.box(x1 - x0 - 0.3, 0.03, 0.03, frame, { x: (x0 + x1) / 2, y: 2.3, z });
+    for (const z of [-0.45, 0.45]) {
+      b.box(x1 - x0 - 0.3, 0.03, 0.03, frame, { x: (x0 + x1) / 2, y: 2.3, z });
+      // Hangers up to the ceiling.
+      const n = Math.max(2, Math.round((x1 - x0 - 0.5) / 1.2) + 1);
+      for (let k = 0; k < n; k++)
+        b.box(0.02, 0.34, 0.02, frame, { x: x0 + 0.4 + ((x1 - x0 - 0.8) * k) / (n - 1), y: 2.46, z });
+    }
     for (const dx of DOOR_X) {
       for (const sx of [-0.68, 0.68])
         for (const z of [-0.98, 0.98])
@@ -964,7 +1003,7 @@ export class DetailedMetro extends TrainBase {
       for (const z of [-1, 1]) {
         const zc = z * 0.76;
         b.box(0.44, 0.1, 0.8, look.seat, { x, y: FLOOR + 0.42, z: zc });
-        b.box(0.08, 0.66, 0.8, look.seatBack, {
+        b.box(0.08, 0.66, 0.78, look.seatBack, {
           x: x - facing * 0.22,
           y: FLOOR + 0.78,
           z: zc,
@@ -1140,7 +1179,7 @@ export class DetailedMetro extends TrainBase {
     if (DISP) {
       const bar = col(set.style === 'tram' ? 0xfff2c4 : set.accent).multiplyScalar(1.15);
       const dot = col(0xfff6dc);
-      const seg = (t0: number, t1: number, y0: number, y1: number, c: Color) => {
+      const seg = (t0: number, t1: number, y0: number, y1: number, c: Color, lift = 0.004) => {
         const k = Math.max(1, Math.round((t1 - t0) / 0.05));
         for (let i = 0; i < k; i++) {
           const a = t0 + ((t1 - t0) * i) / k;
@@ -1152,7 +1191,7 @@ export class DetailedMetro extends TrainBase {
             [a, y1],
           ];
           glowT.quad(
-            q.map(([t, y]) => P(t, y).addScaledVector(N(t, y), 0.004)),
+            q.map(([t, y]) => P(t, y).addScaledVector(N(t, y), lift)),
             q.map(([t, y]) => N(t, y)),
             c,
           );
@@ -1165,7 +1204,8 @@ export class DetailedMetro extends TrainBase {
       else {
         seg(-w, -w + 0.08, y0, y1, bar);
         seg(-w + 0.12, w, (y0 * 2 + y1) / 3, (y0 + y1 * 2) / 3, bar);
-        seg(-w + 0.03, -w + 0.05, (y0 * 2 + y1) / 3, (y0 + y1 * 2) / 3, dot);
+        // The dot sits on the first bar, a hair above it.
+        seg(-w + 0.03, -w + 0.05, (y0 * 2 + y1) / 3, (y0 + y1 * 2) / 3, dot, 0.0065);
       }
     }
     // Front apron under the nose with a gap for the coupler.
@@ -1241,30 +1281,146 @@ export class DetailedMetro extends TrainBase {
       w.rod(a, c, 0.025, 0x15171a);
       put(w, null);
     }
-    // The snowplough's hazard stripes across its yellow front band.
+    // The snowplough's hazard stripes across its yellow front band: even, whole, leaning bars that
+    // keep clear of the lamp housings. They are cut out of the very triangles of the front (so they
+    // lie on it everywhere) and lifted a hair off it.
     if (set.style === 'plough') {
-      const hz = new GeoBuilder();
-      for (let t = -0.72; t <= 0.73; t += 0.09) {
-        if (look.clusters.some((c) => Math.abs(c - t) < 0.17)) continue;
-        const f = nose.frame(t, (B0 + B1) / 2);
-        const bar = new GeoBuilder();
-        bar.box(0.07, (B1 - B0) * 1.25, 0.01, 0x26282e, { z: 0.004, rz: 0.6 });
-        const g = bar.build()!;
-        g.applyMatrix4(f);
-        hz.addPainted(g);
+      const t = new Tris();
+      const black = col(0x26282e);
+      const yellow = col(set.stripe);
+      // Metres along the front's surface from its middle, at each column, on the row at `y`.
+      const mid0 = thList.reduce((bi, th, i) => (Math.abs(th) < Math.abs(thList[bi]!) ? i : bi), 0);
+      const rowD = (y: number) => {
+        const pts = thList.map((th) => P(th, y));
+        const d = [0];
+        for (let i = 1; i < pts.length; i++) d.push(d[i - 1]! + pts[i]!.distanceTo(pts[i - 1]!));
+        const off = d[mid0]!;
+        return d.map((v) => v - off);
+      };
+      const w = 0.075;
+      const lean = 0.16;
+      const period = 0.19;
+      const clear = 0.25 + 0.06;
+      const lampY = look.lamps[0]!.y;
+      const lampD = rowD(lampY);
+      const thC = Math.abs(look.clusters[0]!);
+      // The cluster's centre along the front (between the columns either side of it).
+      const kC = thList.findIndex((th) => th >= thC);
+      const fC = (thC - thList[kC - 1]!) / (thList[kC]! - thList[kC - 1]!);
+      const dC = lampD[kC - 1]! + (lampD[kC]! - lampD[kC - 1]!) * fC;
+      const end = Math.min(rowD(B0)[thList.length - 1]!, rowD(B1)[thList.length - 1]!) - 0.08;
+      const centres: number[] = [];
+      for (const [z0, z1] of [
+        [-(dC - clear), dC - clear],
+        [dC + clear, end],
+        [-end, -(dC + clear)],
+      ] as const) {
+        const room = z1 - z0 - lean - w;
+        if (room < 0) continue;
+        const n = Math.floor(room / period) + 1;
+        for (let k = 0; k < n; k++) centres.push((z0 + z1) / 2 + (k - (n - 1) / 2) * period);
       }
-      put(hz, null);
+      // A point of a triangle: where it is across the stripes, and its weights on the three corners.
+      type V = { u: number; w: [number, number, number] };
+      const clip = (poly: V[], keep: (u: number) => number): V[] => {
+        const out: V[] = [];
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i]!;
+          const c = poly[(i + 1) % poly.length]!;
+          const fa = keep(a.u);
+          const fc = keep(c.u);
+          if (fa >= 0) out.push(a);
+          if (fa >= 0 !== fc >= 0) {
+            const k = fa / (fa - fc);
+            out.push({
+              u: a.u + (c.u - a.u) * k,
+              w: [0, 1, 2].map((q) => a.w[q]! + (c.w[q]! - a.w[q]!) * k) as [number, number, number],
+            });
+          }
+        }
+        return out;
+      };
+      const band = yList
+        .map((_, j) => j)
+        .filter((j) => j + 1 < yList.length && yList[j]! >= B0 - 1e-6 && yList[j + 1]! <= B1 + 1e-6);
+      for (const j of band) {
+        const y0 = yList[j]!;
+        const y1 = yList[j + 1]!;
+        const d0 = rowD(y0);
+        const d1 = rowD(y1);
+        const across = (d: number, y: number) => d - lean * ((y - B0) / (B1 - B0) - 0.5);
+        for (let i = 0; i + 1 < thList.length; i++) {
+          const kind = kinds[j]![i]!;
+          if (!(kind instanceof Color) || !kind.equals(yellow)) continue;
+          const corner = [
+            { th: thList[i]!, y: y0, d: d0[i]! },
+            { th: thList[i + 1]!, y: y0, d: d0[i + 1]! },
+            { th: thList[i + 1]!, y: y1, d: d1[i + 1]! },
+            { th: thList[i]!, y: y1, d: d1[i]! },
+          ];
+          // The same two triangles as the front's own quad.
+          for (const tri of [
+            [corner[0]!, corner[1]!, corner[2]!],
+            [corner[0]!, corner[2]!, corner[3]!],
+          ]) {
+            const us = tri.map((c) => across(c.d, c.y));
+            const lo = Math.min(...us);
+            const hi = Math.max(...us);
+            const ps = tri.map((c) => P(c.th, c.y));
+            const ns = tri.map((c) => N(c.th, c.y));
+            for (const c of centres) {
+              if (hi < c - w / 2 || lo > c + w / 2) continue;
+              let poly: V[] = [
+                { u: us[0]!, w: [1, 0, 0] },
+                { u: us[1]!, w: [0, 1, 0] },
+                { u: us[2]!, w: [0, 0, 1] },
+              ];
+              poly = clip(poly, (u) => u - (c - w / 2));
+              poly = clip(poly, (u) => c + w / 2 - u);
+              if (poly.length < 3) continue;
+              const at = (v: V) => {
+                const n = new Vector3();
+                const q = new Vector3();
+                for (let k = 0; k < 3; k++) {
+                  n.addScaledVector(ns[k]!, v.w[k]!);
+                  q.addScaledVector(ps[k]!, v.w[k]!);
+                }
+                n.normalize();
+                return { q: q.addScaledVector(n, 0.003), n };
+              };
+              const vs = poly.map(at);
+              for (let k = 1; k + 1 < vs.length; k++)
+                t.tri(vs[0]!.q, vs[k]!.q, vs[k + 1]!.q, vs[0]!.n, vs[k]!.n, vs[k + 1]!.n, black);
+            }
+          }
+        }
+      }
+      const g = t.geometry();
+      if (g) b.addPainted(dir < 0 ? mirrored(g, 'x') : g);
     }
     // Night train: a golden moon and star by the windscreen, like its picture in the depot.
     if (set.style === 'night') {
-      const m = moonGeometry(0.13);
+      // A hair off the curved front, so they never share its plane.
+      const m = moonGeometry(0.145).translate(0, 0, 0.006);
       const f = nose.frame(-0.55, 1.42);
       const mg = new GeoBuilder();
       mg.add(m, set.accent);
       put(mg, f);
       const sg = new GeoBuilder();
-      sg.add(starGeometry(0.07, 0.03), set.accent);
+      sg.add(starGeometry(0.12, 0.045).translate(0, 0, 0.006), set.accent);
       put(sg, nose.frame(0.55, 1.42));
+    }
+    // The nose's underside: a dark plate along its bottom edge (the coupler hangs from it).
+    {
+      const t = new Tris();
+      const down = new Vector3(0, -1, 0);
+      const ctr = new Vector3(NOSE_X0, 0.638, 0);
+      const dc = col(DARK);
+      const at = (th: number) => P(th, 0.64).setY(0.638);
+      for (let i = 0; i + 1 < thList.length; i++)
+        t.tri(ctr, at(thList[i]!), at(thList[i + 1]!), down, down, down, dc);
+      const g = t.geometry()!;
+      b.addPainted(dir < 0 ? mirrored(g, 'x') : g);
     }
     // Automatic coupler under the nose: draw bar, head with its cone and funnel.
     {
@@ -1273,29 +1429,68 @@ export class DetailedMetro extends TrainBase {
       c.box(0.9, 0.12, 0.16, 0x30353d, { x: tip - 0.35, y: 0.48 });
       c.box(0.26, 0.26, 0.36, 0x5a616b, { x: tip + 0.16, y: 0.48 });
       c.box(0.03, 0.22, 0.32, 0x7c848e, { x: tip + 0.3, y: 0.48 });
-      c.box(0.04, 0.34, 0.72, 0x23272e, { x: tip - 0.2, y: 0.45 });
+      // The mounting plate, up to the nose's underside.
+      c.box(0.04, 0.37, 0.72, 0x23272e, { x: tip - 0.2, y: 0.4575 });
       c.cone(0.06, 0.12, 0x9aa3ad, { x: tip + 0.36, y: 0.5, z: 0.08, rz: -Math.PI / 2 }, 6);
       c.box(0.02, 0.1, 0.1, 0x15171a, { x: tip + 0.315, y: 0.5, z: -0.08 });
-      // The snowplough's blade: a yellow V low in front with black chevrons.
+      // The snowplough's blade: a yellow V low in front, its two halves meeting in a point, with
+      // even black bars painted on them, and a frame that carries it from under the nose.
       if (set.style === 'plough' && front) {
-        const a = 0.68;
-        const half = 0.82;
-        const bx = tip + 0.22;
+        const ax = tip + 0.62;
+        const dx = 0.5;
+        const hw = 1.05;
+        const th = 0.06;
+        const y0 = 0.12;
+        const h = 0.6;
+        const lh = Math.hypot(dx, hw);
+        const v = new Shape();
+        const bx = th * (hw / lh);
+        const bz = th * (dx / lh);
+        v.moveTo(ax - dx, -hw);
+        v.lineTo(ax, 0);
+        v.lineTo(ax - dx, hw);
+        v.lineTo(ax - dx - bx, hw - bz);
+        v.lineTo(ax - th * (lh / hw), 0);
+        v.lineTo(ax - dx - bx, -(hw - bz));
+        v.closePath();
+        const vg = new ExtrudeGeometry(v, { depth: h, bevelEnabled: false });
+        // Shape (x, z) extruded up: (x, y, z) -> (x, -z, y), then lifted.
+        vg.applyMatrix4(new Matrix4().makeRotationX(Math.PI / 2).setPosition(0, y0 + h, 0));
+        c.add(vg, 0xffd23f);
+        const t = new Tris();
+        const black = col(0x26282e);
+        const w = 0.13;
+        const lean = 0.26;
+        const period = 0.28;
+        const room = lh - 0.14 - lean - w;
+        const n = Math.floor(room / period) + 1;
         for (const z of [-1, 1]) {
-          // Each half of the V, leaning back a little, with black chevrons on it.
-          const cx = bx + 0.5 * half * Math.cos(a) * 0.9;
-          const cz = z * half * 0.5 * Math.sin(a) * 1.9;
-          c.box(half * 2, 0.62, 0.1, 0xffd23f, { x: cx, y: 0.42, z: cz, ry: z * a, rx: z * -0.12 });
-          for (const kk of [-0.45, 0.05, 0.55])
-            c.box(0.16, 0.58, 0.11, 0x26282e, {
-              x: cx + kk * Math.cos(a) * 0.9,
-              y: 0.42,
-              z: cz - z * kk * Math.sin(a),
-              ry: z * a,
-              rz: 0.55,
-            });
+          const d = new Vector3(-dx / lh, 0, (z * hw) / lh);
+          const nn = new Vector3(hw / lh, 0, (z * dx) / lh);
+          const at = (u: number, vv: number) =>
+            new Vector3(ax, y0 + vv, 0).addScaledVector(d, u).addScaledVector(nn, 0.005);
+          const mid = 0.08 + (lh - 0.14) / 2;
+          for (let k = 0; k < n; k++) {
+            const cu = mid + (k - (n - 1) / 2) * period;
+            t.quad(
+              [
+                at(cu - w / 2 - lean / 2, 0.004),
+                at(cu + w / 2 - lean / 2, 0.004),
+                at(cu + w / 2 + lean / 2, h - 0.004),
+                at(cu - w / 2 + lean / 2, h - 0.004),
+              ],
+              [nn, nn, nn, nn],
+              black,
+            );
+          }
         }
-        c.box(0.55, 0.22, 1.7, 0x26282e, { x: tip - 0.12, y: 0.5 });
+        c.addPainted(t.geometry()!);
+        // The frame: a beam under the nose and two ribs out to the back of the V (clear of the coupler).
+        c.box(0.55, 0.21, 1.7, 0x26282e, { x: tip - 0.12, y: 0.5 });
+        for (const z of [-0.45, 0.45]) {
+          const back = ax - th * (lh / hw) - (dx / hw) * Math.abs(z);
+          c.box(back - tip - 0.13, 0.12, 0.12, 0x26282e, { x: (tip + 0.13 + back) / 2 + 0.01, y: 0.45, z });
+        }
       }
       put(c, null);
     }
@@ -1318,7 +1513,7 @@ export class DetailedMetro extends TrainBase {
         }
         c.addPainted(t.geometry());
       };
-      fan(FLOOR + 0.005, 0.95, 0x55606c, true);
+      fan(FLOOR + 0.009, 0.95, 0x55606c, true);
       fan(2.62, 0.93, 0xe9ecef, false);
       c.box(0.05, 0.9, 2.3, 0xdfe3e7, { x: NOSE_X0 - 0.02, y: FLOOR + 0.45 });
       for (const z of [-1, 1]) c.box(0.05, 1.06, 0.2, 0xdfe3e7, { x: NOSE_X0 - 0.02, y: 2.07, z: z * 1.05 });
@@ -1327,6 +1522,9 @@ export class DetailedMetro extends TrainBase {
       // Desk under the windscreen with a few lit buttons.
       const deskX = NOSE_X0 + Math.min(0.78, nose.depth(1.3) - 0.5);
       c.box(0.5, 0.75, 1.7, 0x3a414b, { x: deskX, y: FLOOR + 0.6 });
+      // Its foot down to the floor (kept inside the nose, which is shallower down there).
+      const footX = NOSE_X0 + Math.max(0.1, Math.min(deskX - NOSE_X0 - 0.1, nose.depth(0.7) - 0.2));
+      c.box(0.2, 0.235, 1.2, 0x30363f, { x: footX, y: FLOOR + 0.1125 });
       c.box(0.42, 0.05, 1.6, 0x4d5560, { x: deskX + 0.02, y: 1.38, rz: -0.35 });
       for (const [z, h] of [
         [-0.4, 0x34c759],
@@ -1337,6 +1535,7 @@ export class DetailedMetro extends TrainBase {
         c.box(0.06, 0.03, 0.06, h, { x: deskX, y: 1.41, z, rz: -0.35 });
       // Driver's seat.
       c.box(0.42, 0.1, 0.46, 0x2b2f36, { x: NOSE_X0 + 0.35, y: 1.08 });
+      c.box(0.1, 0.4, 0.1, 0x30363f, { x: NOSE_X0 + 0.35, y: FLOOR + 0.2 });
       c.box(0.08, 0.6, 0.46, 0x2b2f36, { x: NOSE_X0 + 0.12, y: 1.42, rz: 0.12 });
       if (front) {
         // The driver in a dark blue jacket and cap, hands on the controls.
@@ -1357,8 +1556,9 @@ export class DetailedMetro extends TrainBase {
       // The cab's light in the ceiling.
       c.box(0.5, 0.01, 0.6, 0xfff8e6, { x: NOSE_X0 + 0.4, y: 2.61 });
       put(c, null, interior);
+      // The window in the cab's back wall: part of the inside (it goes with it when far away).
       const part = paneAcross(NOSE_X0 - 0.02, -0.95, 0.95, FLOOR + 0.94, 2.52, 1);
-      glass.addPainted(part && dir < 0 ? mirrored(part, 'x') : part);
+      interior.addPainted(part && dir < 0 ? mirrored(part, 'x') : part);
     }
   }
 
@@ -1387,6 +1587,11 @@ export class DetailedMetro extends TrainBase {
   }
 
   /** A door leaf with its window (two geometries: the leaf and its glass), outer face at z = 0. */
+  /** Side and door windows: blue-grey glass, or warm lit glass on the night train. */
+  private paneTint(): [number, number] {
+    return this.warm ? [0xc0792c, 0xffd98e] : [0x1e3346, 0x7fa7c4];
+  }
+
   private leafGeometry(color: number): { body: BufferGeometry; glass: BufferGeometry } {
     const w = LEAF_W / 2;
     const h = LEAF_H / 2;
@@ -1413,11 +1618,14 @@ export class DetailedMetro extends TrainBase {
     rg.translate(0, 0, 0.001);
     b.add(rg, GASKET);
     // Rubber edges where the leaves meet and a kick plate at the bottom.
-    for (const x of [-w + 0.014, w - 0.014])
-      b.box(0.028, LEAF_H, LEAF_T + 0.008, RUBBER, { x, z: -LEAF_T / 2 + 0.002 });
+    // (A hair longer and wider than the leaf, so their faces never share a plane.)
+    for (const x of [-w + 0.013, w - 0.013])
+      b.box(0.028, LEAF_H + 0.003, LEAF_T + 0.008, RUBBER, { x, z: -LEAF_T / 2 + 0.002 });
     b.box(LEAF_W - 0.06, 0.18, 0.006, shade(color, 0.8), { y: -h + 0.12, z: 0.003 });
     const g = new GeoBuilder();
-    g.addPainted(pane(win.x0 + 0.02, win.x1 - 0.02, win.y0 + 0.02, win.y1 - 0.02, -0.03, 1));
+    g.addPainted(
+      pane(win.x0 + 0.02, win.x1 - 0.02, win.y0 + 0.02, win.y1 - 0.02, -0.03, 1, ...this.paneTint()),
+    );
     const body = indexed(b.build()!);
     const glass = indexed(g.build()!);
     this.owned.push(body, glass);
@@ -1549,8 +1757,9 @@ export class DetailedMetro extends TrainBase {
   override update(u: TrainUpdate): void {
     super.update(u);
     const k = this.windowMat.emissiveIntensity;
-    this.glassMat.emissiveIntensity = k * 0.5;
-    this.interiorMat.emissiveIntensity = k * 0.45;
+    this.glassMat.emissiveIntensity = k * (this.warm ? 0.95 : 0.5);
+    this.interiorMat.emissiveIntensity = k * (this.warm ? 0.85 : 0.45);
+    if (this.starMat) this.starMat.emissiveIntensity = 0.3 + 0.6 * Math.max(u.night, u.tunnel);
   }
 
   /** Stickers between the doors of every car, on the lower panel under the windows. */
@@ -1623,6 +1832,17 @@ function endWall(x: number, c: Color): BufferGeometry | null {
 /** Half the rubber bellows between two cars, at the end `end` (-1 back, 1 front). */
 function bellows(b: GeoBuilder, end: number): void {
   const x0 = end * L;
+  // The sleeve inside the folds, from the end wall out to the last fold.
+  {
+    const w = 1.33;
+    const h = 2.08;
+    const yc = FLOOR + 0.1 + 2.16 / 2;
+    const len = 0.03 + 3 * 0.05 + 0.01;
+    const xc = x0 + (end * len) / 2;
+    b.box(len, 0.03, w, 0x1d2126, { x: xc, y: yc + h / 2 - 0.015 });
+    b.box(len, 0.03, w, 0x1d2126, { x: xc, y: yc - h / 2 + 0.015 });
+    for (const z of [-1, 1]) b.box(len, h - 0.06, 0.03, 0x1d2126, { x: xc, y: yc, z: z * (w / 2 - 0.015) });
+  }
   for (let k = 0; k < 4; k++) {
     const x = x0 + end * (0.03 + k * 0.05);
     const c = k % 2 ? 0x3a3f47 : 0x23272e;
@@ -1645,18 +1865,20 @@ function airCon(b: GeoBuilder, xc: number, len: number, color: number): void {
   g.applyMatrix4(new Matrix4().makeRotationY(Math.PI / 2));
   g.translate(xc, 3.09, 0);
   b.add(g, color);
+  // Layers on the top, each at its own height (grille 3.370, slats 3.378, fan rings 3.384, fans
+  // 3.391, blades 3.399), so no two faces share a plane.
   const top = 3.36;
-  b.box(len - 0.2, 0.012, 1.1, 0x5d646d, { x: xc, y: top + 0.002 });
+  b.box(len - 0.2, 0.012, 1.1, 0x5d646d, { x: xc, y: top + 0.004 });
   for (let k = 0; k < 6; k++)
     b.box(0.05, 0.012, 1.05, shade(color, 0.92), {
       x: xc - len / 2 + 0.2 + (k * (len - 0.4)) / 5,
-      y: top + 0.008,
+      y: top + 0.012,
     });
   for (const fx of [-len * 0.25, len * 0.25]) {
-    b.cyl(0.25, 0.25, 0.03, 0x1f2329, { x: xc + fx, y: top + 0.012 }, 10);
-    b.cyl(0.27, 0.27, 0.02, shade(color, 0.85), { x: xc + fx, y: top + 0.004 }, 10);
+    b.cyl(0.25, 0.25, 0.03, 0x1f2329, { x: xc + fx, y: top + 0.016 }, 10);
+    b.cyl(0.27, 0.27, 0.02, shade(color, 0.85), { x: xc + fx, y: top + 0.014 }, 10);
     for (let k = 0; k < 3; k++)
-      b.box(0.48, 0.012, 0.035, 0x9aa3ad, { x: xc + fx, y: top + 0.03, ry: (k * Math.PI) / 3 });
+      b.box(0.48, 0.012, 0.035, 0x9aa3ad, { x: xc + fx, y: top + 0.033, ry: (k * Math.PI) / 3 });
   }
   for (const z of [-1, 1])
     for (let k = 0; k < 7; k++)
@@ -1718,8 +1940,9 @@ function bogieGeometry(skirt: number, simple = false): BufferGeometry {
       // Axle box with its cover, and the coil spring above it.
       b.box(0.26, 0.2, 0.14, 0x30353d, { x, y: WHEEL_R, z: zf });
       b.cyl(0.075, 0.075, 0.05, 0xb8c0c8, { x, y: WHEEL_R, z: z * 0.985, rx: Math.PI / 2 }, 10);
+      // Three coils touching each other, the axle box under them and the frame over them.
       for (let k = 0; k < 3; k++)
-        b.torus(0.06, 0.017, 0x8b939c, { x, y: 0.425 + k * 0.04, z: zf, rx: Math.PI / 2 }, Math.PI * 2, 3, 6);
+        b.torus(0.06, 0.024, 0x8b939c, { x, y: 0.42 + k * 0.04, z: zf, rx: Math.PI / 2 }, Math.PI * 2, 3, 6);
       // Brake unit beside the wheel.
       b.box(0.14, 0.16, 0.1, 0x262a30, { x: x * 0.55, y: 0.3, z: z * 0.78 });
     }
@@ -1736,9 +1959,12 @@ function wheelsetGeometry(simple = false): BufferGeometry {
   const b = new GeoBuilder();
   if (simple) {
     for (const z of [-1, 1]) b.cyl(WHEEL_R, WHEEL_R, 0.12, 0x5a616b, { z: z * GAUGE_Z, rx: Math.PI / 2 }, 8);
+    // The axle on into the axle boxes.
+    b.cyl(0.05, 0.05, 1.84, 0x5a616b, { rx: Math.PI / 2 }, 5);
     return indexed(b.build()!);
   }
-  b.cyl(0.06, 0.06, 1.5, 0x5a616b, { rx: Math.PI / 2 }, 6);
+  // The axle runs on into the axle boxes outside the wheels.
+  b.cyl(0.06, 0.06, 1.84, 0x5a616b, { rx: Math.PI / 2 }, 6);
   const R = WHEEL_R;
   // One wheel at the origin, its flange towards -z (the inside of the track): steel tyre and dark disc.
   const one = new GeoBuilder();

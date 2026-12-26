@@ -261,7 +261,9 @@ function paneEnd(
 export class DetailedSteam extends SteamTrain {
   declare private kit: Kit;
   declare private gear: Gear;
+  /** Coach door leaves in pairs: the left leaf of each pair, the right one (mirrored), their glass. */
   declare private leaves: InstancedMesh;
+  declare private leavesR: InstancedMesh;
   declare private leafGlass: InstancedMesh;
   declare private bogies: InstancedMesh;
   declare private bogieWheels: InstancedMesh;
@@ -279,9 +281,13 @@ export class DetailedSteam extends SteamTrain {
     this.buildGear(kit);
     // Coach doors with windows, bogies and their wheels: instanced for the whole train.
     const coaches = this.cars.filter((c) => c.doors !== null).length;
+    // Two leaves to a doorway (like today's coaches), handles where they meet.
     const leaf = this.leafGeometry();
+    const right = indexed(mirrored(leaf.body.clone(), 'x'));
+    this.owned.push(right);
     this.leaves = this.instanced(leaf.body, kit.body, coaches * 4);
-    this.leafGlass = this.instanced(leaf.glass, kit.glass, coaches * 4);
+    this.leavesR = this.instanced(right, kit.body, coaches * 4);
+    this.leafGlass = this.instanced(leaf.glass, kit.glass, coaches * 8);
     for (const c of this.cars) if (c.doors) c.doors = this.leaves;
     const bg = coachBogie();
     const bw = coachWheels();
@@ -373,7 +379,7 @@ export class DetailedSteam extends SteamTrain {
         y: deck - 0.12,
         z: z * 1.15,
       });
-      b.box(L - 0.05 - cabFront, 0.025, 0.045, s.trim, {
+      b.box(L - 0.05 - cabFront - 0.006, 0.025, 0.045, s.trim, {
         x: (L - 0.05 + cabFront) / 2,
         y: deck - 0.14,
         z: z * 1.155,
@@ -385,7 +391,7 @@ export class DetailedSteam extends SteamTrain {
       b.cyl(0.18, 0.18, 0.05, STEEL, { x: L + 0.28, y: deck - 0.32, z, rz: Math.PI / 2 }, 14);
     }
     b.box(0.16, 0.08, 0.08, IRON, { x: L + 0.02, y: deck - 0.34 });
-    b.torus(0.07, 0.018, IRON, { x: L + 0.13, y: deck - 0.38, ry: Math.PI / 2 }, Math.PI * 2, 4, 10);
+    b.torus(0.07, 0.018, IRON, { x: L + 0.1, y: deck - 0.38, ry: Math.PI / 2 }, Math.PI * 2, 4, 10);
     // Front steps and the smokebox saddle.
     for (const z of [-1, 1]) b.box(0.3, 0.03, 0.24, IRON, { x: L - 0.35, y: deck - 0.62, z: z * 1.0 });
     b.box(0.8, 0.5, 1.0, DARK, { x: (smokeX0 + smokeX1) / 2, y: by - 0.75 });
@@ -412,7 +418,7 @@ export class DetailedSteam extends SteamTrain {
       const bx1 = bx0 - R * 0.96 - 0.3;
       for (const dy of [-0.11, 0.11])
         b.box(bx0 - bx1, 0.035, 0.05, STEEL, { x: (bx0 + bx1) / 2, y: lo.cylinderY + dy, z: z * zc });
-      b.box(0.08, 0.5, 0.12, DARK, { x: bx1, y: lo.cylinderY + 0.15, z: z * (zc - 0.1) });
+      b.box(0.08, 0.5, 0.11, DARK, { x: bx1, y: lo.cylinderY + 0.15, z: z * (zc - 0.1) });
       // Drain cocks.
       b.box(0.05, 0.12, 0.05, BRASS, { x: cx + 0.3, y: lo.cylinderY - 0.33, z: z * zc });
     }
@@ -439,7 +445,27 @@ export class DetailedSteam extends SteamTrain {
         curveSegments: 14,
       });
       b.add(along(fb, cabFront), s.boiler);
-      const fl = new ExtrudeGeometry(sec(FR + 0.03), { depth: 0.07, bevelEnabled: false, curveSegments: 14 });
+      // The flange is only a narrow brass lip round the edge (the front wall under the barrel stays
+      // green), a hair proud of the firebox's front so the two never share a plane.
+      const lip = (ro: number, ri: number) => {
+        const sh = new Shape();
+        const y0 = deck + 0.003;
+        sh.moveTo(-ro, y0);
+        sh.lineTo(-ro, by);
+        sh.absarc(0, by, ro, Math.PI, 0, true);
+        sh.lineTo(ro, y0);
+        sh.lineTo(ri, y0);
+        sh.lineTo(ri, by);
+        sh.absarc(0, by, ri, 0, Math.PI, false);
+        sh.lineTo(-ri, y0);
+        sh.closePath();
+        return sh;
+      };
+      const fl = new ExtrudeGeometry(lip(FR + 0.03, FR - 0.012), {
+        depth: 0.075,
+        bevelEnabled: false,
+        curveSegments: 14,
+      });
       b.add(along(fl, fireX1 - 0.07), s.trim);
       // Rivets along the flange and the bottom edges, washout plugs on the shoulders.
       for (let k = 0; k <= 16; k++) {
@@ -591,6 +617,7 @@ export class DetailedSteam extends SteamTrain {
       b.cyl(0.035, 0.035, 0.32, STEEL, { x: lo.whistle.x, y: top + 0.14 }, 6);
       const wh = lathe(
         [
+          [0, 0],
           [0.07, 0],
           [0.09, 0.05],
           [0.09, 0.22],
@@ -634,6 +661,8 @@ export class DetailedSteam extends SteamTrain {
           z: z * 1.176,
         });
         b.box(0.03, 0.9, 0.03, STEEL, { x: cabBack + 0.18, y: deck + 0.45, z: z * 1.2 });
+        for (const y of [deck + 0.1, deck + 0.8])
+          b.box(0.02, 0.02, 0.05, STEEL, { x: cabBack + 0.18, y, z: z * 1.185 });
       }
       // Front plate: round windows either side of the boiler.
       const front = new Shape();
@@ -671,7 +700,8 @@ export class DetailedSteam extends SteamTrain {
           })(),
           12,
         );
-        gl.applyMatrix4(new Matrix4().makeRotationY(Math.PI / 2).setPosition(cabFront, hc.y, hc.x));
+        // (Inside the plate, behind the firebox's back face where they cross.)
+        gl.applyMatrix4(new Matrix4().makeRotationY(Math.PI / 2).setPosition(cabFront - 0.012, hc.y, hc.x));
         const t = gl.toNonIndexed();
         gl.dispose();
         const cols = new Float32Array(t.attributes.position!.count * 3);
@@ -691,9 +721,13 @@ export class DetailedSteam extends SteamTrain {
       const rg = new ExtrudeGeometry(roof, { depth: cabLen + 0.35, bevelEnabled: false, curveSegments: 10 });
       rg.applyMatrix4(new Matrix4().makeRotationY(Math.PI / 2).setPosition(cabBack - 0.15, cabTop - 0.05, 0));
       b.add(rg, s.roof);
-      b.box(0.5, 0.06, 0.4, shade(s.roof, 1.4), { x: (cabFront + cabBack) / 2, y: cabTop + 0.4 });
+      // The vent sits on the ridge of the roof (outer arch peaks 0.27 above the roof's base).
+      b.box(0.5, 0.07, 0.4, shade(s.roof, 1.4), {
+        x: (cabFront + cabBack) / 2,
+        y: cabTop - 0.05 + 0.27 + 0.02,
+      });
       // Cab floor and the back of the firebox with gauges; the fire glows through its door.
-      inside.box(cabLen, 0.04, 2.2, 0x5a4a3a, { x: (cabFront + cabBack) / 2, y: deck + 0.02 });
+      inside.box(cabLen - 0.004, 0.04, 2.2, 0x5a4a3a, { x: (cabFront + cabBack) / 2, y: deck + 0.023 });
       inside.box(0.06, 1.3, 1.5, shade(s.boiler, 0.7), { x: cabFront - 0.05, y: deck + 0.65 });
       for (const z of [-0.35, 0, 0.35])
         inside.cyl(
@@ -708,9 +742,11 @@ export class DetailedSteam extends SteamTrain {
       fire.box(0.02, 0.32, 0.42, 0xffffff, { x: cabFront - 0.09, y: deck + 0.55 });
       // The driver in his cap, leaning out of the side window.
       inside.box(0.34, 0.5, 0.3, 0x2a3f6a, { x: cabFront - 0.45, y: deck + 0.95, z: 0.62 });
-      inside.sphere(0.12, 0xf2c7a5, { x: cabFront - 0.42, y: deck + 1.33, z: 0.72 }, 10, 7);
+      // His legs, down to the cab floor.
+      inside.box(0.26, 0.68, 0.24, 0x1f2d4d, { x: cabFront - 0.45, y: deck + 0.37, z: 0.62 });
+      inside.sphere(0.12, 0xf2c7a5, { x: cabFront - 0.42, y: deck + 1.31, z: 0.72 }, 10, 7);
       inside.cyl(0.13, 0.135, 0.08, 0x1d2c4f, { x: cabFront - 0.42, y: deck + 1.45, z: 0.72 }, 12);
-      inside.box(0.2, 0.02, 0.14, 0x15203a, { x: cabFront - 0.32, y: deck + 1.42, z: 0.72 });
+      inside.box(0.2, 0.02, 0.14, 0x15203a, { x: cabFront - 0.32, y: deck + 1.426, z: 0.72 });
       inside.box(0.03, 0.03, 0.22, BRASS, { x: cabFront - 0.33, y: deck + 1.46, z: 0.72 });
       inside.box(0.06, 0.06, 0.3, 0x2a3f6a, { x: cabFront - 0.3, y: deck + 1.05, z: 0.85, rx: 0.4 });
     }
@@ -718,10 +754,19 @@ export class DetailedSteam extends SteamTrain {
     for (const z of [-1, 1]) {
       for (const sy of [deck - 0.35, deck - 0.7])
         b.box(0.32, 0.03, 0.22, IRON, { x: cabBack + 0.25, y: sy, z: z * 1.08 });
+      // The step's side plates, up to the cab.
+      for (const dx of [-0.15, 0.15])
+        b.box(0.02, 0.74, 0.22, IRON, { x: cabBack + 0.25 + dx, y: deck - 0.35, z: z * 1.08 });
       for (const dx of lo.driverX)
-        b.box(0.08, 0.36, 0.1, DARK, { x: dx - R - 0.05, y: R * 0.75, z: z * WHEEL_Z });
-      for (const sx of lo.smallX) b.box(0.3, 0.22, 0.16, DARK, { x: sx, y: lo.smallR, z: z * 0.9 });
+        b.box(0.08, 0.36, 0.09, DARK, { x: dx - R - 0.05, y: R * 0.75, z: z * WHEEL_Z });
+      for (const sx of lo.smallX) {
+        b.box(0.3, 0.22, 0.15, DARK, { x: sx, y: lo.smallR, z: z * 0.9 });
+        // The horn block that holds the axle box in the frame.
+        b.box(0.3, 0.2, 0.08, DARK, { x: sx, y: 0.5, z: z * 0.55 });
+      }
     }
+    // The trailing axle across, through its boxes.
+    for (const sx of lo.smallX) b.cyl(0.06, 0.06, 1.96, IRON, { x: sx, y: lo.smallR, rx: Math.PI / 2 }, 8);
     // Lamps: one on top of the smokebox front, two on the buffer beam (their lenses glow).
     const lit = new GeoBuilder();
     const lamp = (x: number, y: number, z: number) => {
@@ -753,7 +798,10 @@ export class DetailedSteam extends SteamTrain {
     g.add(new Mesh(indexed(glass.build()!), kit.glass));
     const ins = inside.build();
     this.addInside(g, ins && indexed(ins));
-    g.add(new Mesh(fire.build()!, kit.fire));
+    // The fire glows in the cab: it goes with the cab's inside when the engine is far away.
+    const fireMesh = new Mesh(fire.build()!, kit.fire);
+    const cabInside = this.insides[this.insides.length - 1];
+    (cabInside && cabInside.car === this.cars.length ? cabInside.mesh : g).add(fireMesh);
     g.add(new Mesh(lit.build()!, this.headMat));
     return { group: g, doors: null, doorX: [], pantograph: null };
   }
@@ -934,6 +982,9 @@ export class DetailedSteam extends SteamTrain {
           b.box(0.7 - k * 0.14, 0.03, 0.1, 0x55595f, { x, y: 0.66 + k * 0.035, z: z * 1.05 });
       }
       for (const sx of [-1, 1]) {
+        // The buffer beam from the frame's end out to the buffer stocks.
+        const xe = sx > 0 ? x1 : -x0;
+        if (z > 0) b.box(L - 0.27 - xe + 0.04, 0.3, 2.3, DARK, { x: (sx * (L - 0.27 + xe)) / 2, y: 0.9 });
         b.cyl(0.07, 0.07, 0.3, IRON, { x: sx * (L - 0.15), y: 0.95, z: z * 0.8, rz: Math.PI / 2 }, 8);
         b.cyl(0.17, 0.17, 0.05, STEEL, { x: sx * (L + 0.02), y: 0.95, z: z * 0.8, rz: Math.PI / 2 }, 12);
       }
@@ -977,6 +1028,9 @@ export class DetailedSteam extends SteamTrain {
     // Ladder and handrails at the back, steps at the front.
     for (const z of [-0.3, 0.3]) b.box(0.03, 1.4, 0.03, STEEL, { x: x0 - 0.04, y: (y0 + y1) / 2 + 0.1, z });
     for (let k = 0; k < 5; k++) b.box(0.03, 0.03, 0.6, STEEL, { x: x0 - 0.04, y: y0 + 0.25 + k * 0.28 });
+    // Its brackets on the tank.
+    for (const z of [-0.3, 0.3])
+      for (const k of [0, 4]) b.box(0.05, 0.025, 0.025, STEEL, { x: x0 - 0.02, y: y0 + 0.25 + k * 0.28, z });
     for (const z of [-1, 1]) b.box(0.3, 0.03, 0.24, IRON, { x: x1 - 0.1, y: 0.6, z: z * 1.05 });
     const body = new Mesh(indexed(b.build()!), kit.body);
     this.watch(body);
@@ -1008,6 +1062,7 @@ export class DetailedSteam extends SteamTrain {
     const x0 = -L + 0.15;
     const x1 = L - 0.15;
     const doorways = COACH_DOOR_X.map((d) => [d - COACH_DOORS.leafW, d + COACH_DOORS.leafW] as const);
+    const firstCoach = this.cars.length === (s.tender ? 2 : 1);
     // Underframe: solebars, truss rods under the floor, battery box, steps under the doors.
     for (const z of [-1, 1]) {
       // (Shorter than the body: their ends must not meet the end walls' faces.)
@@ -1022,6 +1077,8 @@ export class DetailedSteam extends SteamTrain {
       for (const dx of COACH_DOOR_X) b.box(0.5, 0.03, 0.22, IRON, { x: dx, y: C_FLOOR - 0.42, z: z * 1.1 });
     }
     b.box(0.8, 0.32, 0.7, DARK, { y: C_FLOOR - 0.38, z: 0.35 });
+    // The battery box's hangers up to the floor.
+    for (const x of [-0.3, 0.3]) b.box(0.04, 0.15, 0.6, IRON, { x, y: C_FLOOR - 0.16, z: 0.35 });
     b.box(x1 - x0 - 0.1, 0.08, 2.2, DARK, { y: C_FLOOR - 0.06 });
     // Buffers and the gangway bellows at the ends.
     for (const sx of [-1, 1]) {
@@ -1029,7 +1086,6 @@ export class DetailedSteam extends SteamTrain {
         b.cyl(0.07, 0.07, 0.3, IRON, { x: sx * (L - 0.05), y: 0.95, z, rz: Math.PI / 2 }, 8);
         b.cyl(0.17, 0.17, 0.05, STEEL, { x: sx * (L + 0.1), y: 0.95, z, rz: Math.PI / 2 }, 12);
       }
-      const firstCoach = this.cars.length === (s.tender ? 2 : 1);
       if (!(last && sx < 0) && !(firstCoach && sx > 0))
         for (let k = 0; k < 4; k++)
           b.box(0.05, 1.9 + (k % 2) * 0.04, 1.2 + (k % 2) * 0.04, k % 2 ? 0x3a3f47 : 0x23272e, {
@@ -1065,29 +1121,35 @@ export class DetailedSteam extends SteamTrain {
       [doorways[0]![1], doorways[1]![0]],
       [doorways[1]![1], x1],
     ];
+    // Layers on the side, each starting and ending at its own depth so no two faces share a plane:
+    // the lower colour 1-8 mm out, the gold lines 2-14 mm, the beading 3-15 mm (the lines a hair
+    // shorter than the panels).
     for (const z of [-1, 1]) {
-      const zz = z * (C_HALF + 0.004);
       for (const [a, c] of solid) {
-        b.box(c - a, C_WAIST - C_FLOOR + 0.08, 0.008, s.coachLower, {
+        b.box(c - a, C_WAIST - C_FLOOR + 0.08, 0.007, s.coachLower, {
           x: (a + c) / 2,
           y: (C_WAIST + C_FLOOR - 0.08) / 2,
-          z: zz,
+          z: z * (C_HALF + 0.0045),
         });
-        b.box(c - a, 0.04, 0.014, s.trim, { x: (a + c) / 2, y: C_WAIST, z: z * (C_HALF + 0.007) });
-        b.box(c - a, 0.025, 0.014, s.trim, { x: (a + c) / 2, y: C_FLOOR + 0.04, z: z * (C_HALF + 0.007) });
+        b.box(c - a - 0.004, 0.04, 0.012, s.trim, { x: (a + c) / 2, y: C_WAIST, z: z * (C_HALF + 0.008) });
+        b.box(c - a - 0.004, 0.025, 0.012, s.trim, {
+          x: (a + c) / 2,
+          y: C_FLOOR + 0.04,
+          z: z * (C_HALF + 0.008),
+        });
         if (s.coachBand !== undefined)
-          b.box(c - a, 0.18, 0.012, s.coachBand, {
+          b.box(c - a - 0.004, 0.18, 0.011, s.coachBand, {
             x: (a + c) / 2,
             y: C_EAVE - 0.12,
-            z: z * (C_HALF + 0.006),
+            z: z * (C_HALF + 0.0065),
           });
       }
       // Beading: the lower panels framed by thin raised strips.
       for (const x of [-1.8, -0.9, 0, 0.9, 1.8])
-        b.box(0.025, C_WAIST - C_FLOOR - 0.1, 0.014, shade(s.coachLower, 1.35), {
+        b.box(0.025, C_WAIST - C_FLOOR - 0.1, 0.012, shade(s.coachLower, 1.35), {
           x,
           y: (C_WAIST + C_FLOOR) / 2,
-          z: z * (C_HALF + 0.008),
+          z: z * (C_HALF + 0.009),
         });
       // Window frames, the drop-light bar and the glass.
       for (const wx of C_WIN_X) {
@@ -1134,27 +1196,37 @@ export class DetailedSteam extends SteamTrain {
     // End walls in the two colours, with the gangway door, two small windows and handrails.
     for (const sx of [-1, 1]) {
       const ex = sx * (x1 - 0.03);
-      const ox = sx * (x1 + 0.002);
+      // Out from the end wall: the lower colour 1-9 mm, the gold line 3-15 mm (both wrapping round
+      // onto the sides' layers), the door 4.5-24.5 mm, its window frame 8-28 mm, the glass at 31 mm.
       b.box(0.06, C_EAVE - C_FLOOR + 0.08, 2 * C_HALF, s.coach, { x: ex, y: (C_EAVE + C_FLOOR - 0.08) / 2 });
-      b.box(0.012, C_WAIST - C_FLOOR + 0.08, 2 * C_HALF, s.coachLower, {
-        x: ox,
+      b.box(0.008, C_WAIST - C_FLOOR + 0.08, 2 * (C_HALF + 0.008), s.coachLower, {
+        x: sx * (x1 + 0.005),
         y: (C_WAIST + C_FLOOR - 0.08) / 2,
       });
-      b.box(0.016, 0.04, 2 * C_HALF, s.trim, { x: ox, y: C_WAIST });
-      b.box(0.02, 1.62, 0.66, shade(s.coachLower, 0.85), { x: sx * (x1 + 0.008), y: C_FLOOR + 0.81 });
-      b.box(0.024, 0.5, 0.4, GASKET, { x: sx * (x1 + 0.01), y: C_FLOOR + 1.22 });
-      glass.addPainted(paneEnd(sx * (x1 + 0.024), -0.18, 0.18, C_FLOOR + 1.0, C_FLOOR + 1.44, sx));
-      b.box(0.04, 0.16, 0.03, BRASS, { x: sx * (x1 + 0.03), y: C_FLOOR + 0.82, z: 0.24 });
+      b.box(0.012, 0.04, 2 * (C_HALF + 0.014), s.trim, { x: sx * (x1 + 0.009), y: C_WAIST });
+      b.box(0.02, 1.62, 0.66, shade(s.coachLower, 0.85), { x: sx * (x1 + 0.0145), y: C_FLOOR + 0.81 });
+      b.box(0.02, 0.5, 0.4, GASKET, { x: sx * (x1 + 0.018), y: C_FLOOR + 1.22 });
+      glass.addPainted(paneEnd(sx * (x1 + 0.031), -0.18, 0.18, C_FLOOR + 1.0, C_FLOOR + 1.44, sx));
+      b.box(0.04, 0.16, 0.03, BRASS, { x: sx * (x1 + 0.034), y: C_FLOOR + 0.82, z: 0.24 });
+      // Handrails only on a free end (between coaches the bellows cover it).
+      const free = (last && sx < 0) || (firstCoach && sx > 0);
       for (const z of [-1, 1]) {
         b.box(0.024, 0.42, 0.34, GASKET, { x: sx * (x1 + 0.006), y: C_WIN[0] + 0.28, z: z * 0.78 });
         glass.addPainted(paneEnd(sx * (x1 + 0.02), z * 0.62, z * 0.94, C_WIN[0] + 0.1, C_WIN[0] + 0.46, sx));
-        b.box(0.03, 1.1, 0.03, STEEL, { x: sx * (x1 + 0.04), y: C_FLOOR + 0.6, z: z * 0.48 });
+        if (free) {
+          b.box(0.03, 1.1, 0.03, STEEL, { x: sx * (x1 + 0.04), y: C_FLOOR + 0.6, z: z * 0.48 });
+          for (const y of [C_FLOOR + 0.1, C_FLOOR + 1.1])
+            b.box(0.04, 0.02, 0.02, STEEL, { x: sx * (x1 + 0.025), y, z: z * 0.48 });
+        }
       }
       b.box(0.14, 0.24, 2.3, DARK, { x: sx * (x1 + 0.05), y: 0.95 });
       // The coupling hook with its screw link.
       b.box(0.16, 0.08, 0.08, IRON, { x: sx * (x1 + 0.17), y: 0.92 });
       b.torus(0.07, 0.018, IRON, { x: sx * (x1 + 0.26), y: 0.88, ry: Math.PI / 2 }, Math.PI * 2, 4, 10);
       b.box(0.36, 0.03, 0.6, IRON, { x: sx * (x1 + 0.15), y: C_FLOOR - 0.36 });
+      // Its hangers from the buffer beam.
+      for (const z of [-0.25, 0.25])
+        b.box(0.03, 0.15, 0.03, IRON, { x: sx * (x1 + 0.06), y: C_FLOOR - 0.28, z });
     }
     // Arched roof with a clerestory, its little windows and the torpedo vents; gutters along the eaves.
     {
@@ -1186,21 +1258,25 @@ export class DetailedSteam extends SteamTrain {
           );
     }
     // Inside: wooden floor, benches facing each other, luggage racks and lamps (they glow at night).
-    inside.box(x1 - x0 - 0.1, 0.03, 2.3, 0x7a5a3a, { y: C_FLOOR - 0.01 });
+    inside.box(x1 - x0 - 0.106, 0.03, 2.3, 0x7a5a3a, { y: C_FLOOR - 0.01 });
     inside.box(x1 - x0 - 0.1, 0.03, 2.3, 0xe9e2cf, { y: C_EAVE - 0.02 });
     for (const wx of C_WIN_X)
       for (const facing of [-1, 1])
         for (const z of [-1, 1]) {
           const bx = wx + facing * 0.32;
           inside.box(0.36, 0.08, 0.85, shade(s.coachLower, 0.85), { x: bx, y: C_FLOOR + 0.42, z: z * 0.72 });
-          inside.box(0.07, 0.6, 0.85, shade(s.coachLower, 0.95), {
+          inside.box(0.07, 0.6, 0.83, shade(s.coachLower, 0.95), {
             x: bx + facing * 0.17,
             y: C_FLOOR + 0.75,
             z: z * 0.72,
           });
         }
-    for (const z of [-1, 1])
+    for (const z of [-1, 1]) {
       inside.box(x1 - x0 - 1.2, 0.03, 0.3, 0x6b4a2a, { y: C_WIN[1] + 0.05, z: z * 0.95 });
+      // The racks' brackets on the wall.
+      for (const x of [-1.8, -0.9, 0.9, 1.8])
+        inside.box(0.03, 0.14, 0.08, 0x4a3420, { x, y: C_WIN[1] - 0.01, z: z * 1.11 });
+    }
     for (const wx of C_WIN_X) inside.sphere(0.07, 0xfff4d8, { x: wx, y: C_EAVE - 0.1 }, 8, 5);
     // Tail lamps on the back of the last coach (they glow red).
     let tail: Mesh | null = null;
@@ -1274,25 +1350,30 @@ export class DetailedSteam extends SteamTrain {
     const o = Math.max(0, Math.min(1, open));
     const slide = o * COACH_DOORS.leafW * 0.92;
     let k = 0;
+    let kl = 0;
+    let kr = 0;
     for (const car of this.cars) {
       if (!car.doors) continue;
       for (const dx of COACH_DOOR_X)
-        for (const z of [-1, 1]) {
-          // One leaf per doorway, sliding towards the car's end.
-          const opens = z === side;
-          const dir = dx > 0 ? 1 : -1;
-          tM.makeRotationY(z > 0 ? 0 : Math.PI).setPosition(
-            dx + (opens ? dir * slide : 0),
-            C_FLOOR + COACH_DOORS.leafH / 2,
-            z * (C_HALF + (opens ? 0.06 : 0)),
-          );
-          const m = tM2.multiplyMatrices(car.group.matrixWorld, tM);
-          this.leaves.setMatrixAt(k, m);
-          this.leafGlass.setMatrixAt(k, m);
-          k++;
-        }
+        for (const z of [-1, 1])
+          for (const lr of [-1, 1]) {
+            // Two leaves per doorway, sliding apart.
+            const opens = z === side;
+            tM.makeRotationY(z > 0 ? 0 : Math.PI).setPosition(
+              dx + lr * (COACH_DOORS.leafW / 2 + (opens ? slide : 0)),
+              C_FLOOR + COACH_DOORS.leafH / 2,
+              // Closed, the leaves sit flush; opening, they step out onto their runners first.
+              z * (C_HALF + (opens ? 0.06 * Math.min(1, o * 5) : 0)),
+            );
+            const m = tM2.multiplyMatrices(car.group.matrixWorld, tM);
+            // The leaf's handle (at its +x edge) goes where the two leaves meet.
+            if (lr * z < 0) this.leaves.setMatrixAt(kl++, m);
+            else this.leavesR.setMatrixAt(kr++, m);
+            this.leafGlass.setMatrixAt(k++, m);
+          }
     }
     this.leaves.instanceMatrix.needsUpdate = true;
+    this.leavesR.instanceMatrix.needsUpdate = true;
     this.leafGlass.instanceMatrix.needsUpdate = true;
   }
 

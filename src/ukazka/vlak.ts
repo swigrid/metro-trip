@@ -255,9 +255,21 @@ function count(t: TrainBase): { tris: number; calls: number; shadow: number } {
 // ---------- the camera's views ----------
 
 type View =
-  'cela' | 'celo' | 'zadok' | 'lavy' | 'pravy' | 'zhora' | 'podvozok' | 'strecha' | 'hra' | 'dialka';
+  | 'cela'
+  | 'vzadu'
+  | 'celo'
+  | 'zadok'
+  | 'lavy'
+  | 'pravy'
+  | 'zhora'
+  | 'podvozok'
+  | 'strecha'
+  | 'hra'
+  | 'dialka';
 const views: Record<View, () => { eye: Vector3; at: Vector3; fov: number }> = {
   cela: () => ({ eye: new Vector3(12.8, 4.4, 16.8), at: new Vector3(0.6, 1.75, 0), fov: 40 }),
+  // The whole train at an angle from behind, from the other side.
+  vzadu: () => ({ eye: new Vector3(-12.8, 4.4, -16.8), at: new Vector3(-0.6, 1.75, 0), fov: 40 }),
   celo: () => ({
     eye: new Vector3(len() / 2 + 5.4, 2.7, 4.6),
     at: new Vector3(len() / 2 + 0.2, 1.75, 0),
@@ -319,6 +331,7 @@ if (ui) app.append(panel, info);
 
 const VIEW_NAMES: Record<View, string> = {
   cela: 'Celá súprava',
+  vzadu: 'Šikmo zozadu',
   celo: 'Čelo',
   zadok: 'Zadok',
   podvozok: 'Podvozok',
@@ -576,6 +589,16 @@ document.head.append(css);
     }
     return (performance.now() - t0) / n;
   },
+  /** Any camera, for close-ups: eye and target in metres (x along the train, front at +len/2). */
+  cam: (eye: [number, number, number], at: [number, number, number], fov = 30) => {
+    camera.position.set(...eye);
+    controls.target.set(...at);
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+    controls.update();
+  },
+  /** The train's length and its cars, for placing close-ups. */
+  info: () => ({ len: len(), cars: baseSet().cars, carLength: CAR_LENGTH, gap: CAR_GAP }),
   set: (o: { model?: 'dnes' | 'novy'; view?: View; night?: boolean; doors?: number; set?: string }) => {
     if ((o.model && o.model !== model) || (o.set && o.set !== setId)) {
       if (o.model) model = o.model;
