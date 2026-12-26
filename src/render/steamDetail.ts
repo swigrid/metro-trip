@@ -11,7 +11,7 @@
  * panelled sides, a clerestory roof, benches inside and bogies that follow
  * the curves. Our own design: no real engine, livery or lettering.
  */
-import type { Group } from 'three';
+import type { Group, Object3D } from 'three';
 import {
   BufferGeometry,
   Color,
@@ -35,6 +35,7 @@ import {
 } from 'three';
 import {
   indexed,
+  LodInstances,
   mirrored,
   MovingParts,
   pane,
@@ -73,6 +74,9 @@ const T_WHEEL_R = 0.45;
 const T_AXLES = [-1.9, 0, 1.9] as const;
 const INSIDE_OUT = 34;
 const INSIDE_IN = 30;
+/** Each car's plain look beyond this far (back to the detailed one inside FAR_IN). */
+const FAR_OUT = 32;
+const FAR_IN = 28;
 
 const tA = new Vector3();
 const tB = new Vector3();
@@ -104,6 +108,9 @@ interface Gear {
   drivers: InstancedMesh;
   small: InstancedMesh;
   tender: InstancedMesh | null;
+  /** Their plain stand-ins far away (sharing their placements), and the rods' mesh. */
+  far: InstancedMesh[];
+  rods: Mesh;
   /** Main rod length, crank radius, the main (driven) wheel and where the expansion link pivots. */
   rodLen: number;
   crank: number;
@@ -200,6 +207,32 @@ function coachBogie(): BufferGeometry {
   return indexed(b.build()!);
 }
 
+/** A coach's bogie far away: side frames, bolster, axles and plain wheels in one. */
+function farCoachBogie(): BufferGeometry {
+  const b = new GeoBuilder();
+  for (const z of [-1, 1]) {
+    b.box(2.0, 0.24, 0.1, IRON, { y: 0.56, z: z * 0.98 });
+    for (const x of [-C_AXLE_X, C_AXLE_X])
+      b.cyl(C_WHEEL_R, C_WHEEL_R, 0.1, 0x4a4e55, { x, y: C_WHEEL_R, z: z * WHEEL_Z, rx: Math.PI / 2 }, 8);
+  }
+  for (const x of [-C_AXLE_X, C_AXLE_X]) {
+    b.cyl(0.06, 0.06, 2.0, IRON, { x, y: C_WHEEL_R, rx: Math.PI / 2 }, 5);
+    for (const z of [-1, 1]) b.box(0.26, 0.28, 0.17, DARK, { x, y: C_WHEEL_R, z: z * 0.98 });
+  }
+  b.box(0.3, 0.18, 1.9, IRON, { y: 0.6 });
+  // The pivot up to the coach's underframe.
+  b.box(0.4, 0.3, 0.6, IRON, { y: 0.8 });
+  return indexed(b.build()!);
+}
+
+/** A wheel far away: its steel tyre and a plain disc in the wheel colour (outer face +z). */
+function farWheel(r: number, color: number): BufferGeometry {
+  const b = new GeoBuilder();
+  b.cyl(r, r, 0.12, STEEL, { z: -0.01, rx: Math.PI / 2 }, 12);
+  b.cyl(r - 0.07, r - 0.07, 0.124, color, { z: -0.01, rx: Math.PI / 2 }, 12);
+  return indexed(b.build()!);
+}
+
 /** A coach's wheelset: two small disc wheels with flanges on their axle. */
 function coachWheels(): BufferGeometry {
   const b = new GeoBuilder();
@@ -262,13 +295,20 @@ function paneEnd(
 export class DetailedSteam extends SteamTrain {
   declare private kit: Kit;
   declare private gear: Gear;
-  /** Coach door leaves in pairs: the left leaf of each pair, the right one (mirrored), their glass. */
-  declare private leaves: InstancedMesh;
-  declare private leavesR: InstancedMesh;
+  /**
+   * Coach door leaves in pairs: the left leaf of each pair, the right one (mirrored), their glass;
+   * each in its near or far look by its coach's distance.
+   */
+  declare private leaves: LodInstances;
+  declare private leavesR: LodInstances;
   declare private leafGlass: InstancedMesh;
-  declare private bogies: InstancedMesh;
-  declare private bogieWheels: InstancedMesh;
+  declare private bogies: LodInstances;
+  declare private bogieWheels: LodInstances;
   declare private insides: { mesh: Mesh; car: number; shown: boolean }[];
+  /** Each car's detailed parts and their plain stand-ins far away (or on a weak device). */
+  declare private lods: { car: number; near: Object3D[]; far: Object3D[] }[];
+  /** Whether each car is drawn in its near look now. */
+  declare private carNear: boolean[];
   declare private cam: Vector3;
 
   constructor(set: SteamSet, look: TrainLook = {}) {
@@ -286,15 +326,17 @@ export class DetailedSteam extends SteamTrain {
     const leaf = this.leafGeometry();
     const right = indexed(mirrored(leaf.body.clone(), 'x'));
     this.owned.push(right);
-    this.leaves = this.instanced(leaf.body, kit.body, coaches * 4);
-    this.leavesR = this.instanced(right, kit.body, coaches * 4);
+    const farLeaf = this.farLeafGeometry();
+    this.leaves = this.lodInstanced(leaf.body, farLeaf, kit.body, coaches * 4);
+    this.leavesR = this.lodInstanced(right, farLeaf, kit.body, coaches * 4);
     this.leafGlass = this.instanced(leaf.glass, kit.glass, coaches * 8);
-    for (const c of this.cars) if (c.doors) c.doors = this.leaves;
+    for (const c of this.cars) if (c.doors) c.doors = this.leaves.near;
     const bg = coachBogie();
     const bw = coachWheels();
-    this.owned.push(bg, bw);
-    this.bogies = this.instanced(bg, kit.body, coaches * 2);
-    this.bogieWheels = this.instanced(bw, kit.body, coaches * 4);
+    const bf = farCoachBogie();
+    this.owned.push(bg, bw, bf);
+    this.bogies = this.lodInstanced(bg, bf, kit.body, coaches * 2);
+    this.bogieWheels = this.lodInstanced(bw, null, kit.body, coaches * 4);
     this.cam = new Vector3(Infinity, 0, 0);
     this.animateWheels();
     this.setDoors(0, 0);
@@ -322,7 +364,50 @@ export class DetailedSteam extends SteamTrain {
     this.owned.push(kit.body, kit.glass, kit.inside, kit.fire);
     this.kit = kit;
     this.insides = [];
+    this.lods = [];
+    this.carNear = [];
     return kit;
+  }
+
+  private lodInstanced(
+    near: BufferGeometry,
+    far: BufferGeometry | null,
+    mat: MeshPhongMaterial,
+    n: number,
+  ): LodInstances {
+    const l = new LodInstances(near, far, mat, n);
+    this.group.add(l.near, l.far);
+    return l;
+  }
+
+  /**
+   * A car's plain look for far away: its body in simple shapes (`far`) and its windows (`win`, lit
+   * at night like today's); shown instead of the detailed `near` parts (see animate).
+   */
+  private addFar(g: Group, near: Object3D[], far: GeoBuilder, win: GeoBuilder | null): void {
+    const show: Object3D[] = [];
+    const fb = new Mesh(indexed(far.build()!), this.mats().body);
+    this.watch(fb);
+    show.push(fb);
+    const wg = win?.build();
+    if (wg) show.push(new Mesh(wg, this.windowMat));
+    for (const m of show) {
+      m.visible = false;
+      g.add(m);
+    }
+    this.lods.push({ car: this.cars.length, near, far: show });
+  }
+
+  /** A coach door leaf far away: a plain leaf with its dark window, a hair proud of the body. */
+  private farLeafGeometry(): BufferGeometry {
+    const w = COACH_DOORS.leafW;
+    const h = COACH_DOORS.leafH;
+    const b = new GeoBuilder();
+    b.box(w - 0.004, h - 0.004, 0.05, this.steam.coachLower, { z: -0.019 });
+    b.box(w - 0.16, 0.6, 0.003, 0x1e3346, { y: h / 2 - 0.42, z: 0.0075 });
+    const g = indexed(b.build()!);
+    this.owned.push(g);
+    return g;
   }
 
   /** Coach windows: blue-grey glass, or warm lit glass on the Christmas express. */
@@ -1029,6 +1114,121 @@ export class DetailedSteam extends SteamTrain {
     } else lamp(smokeX1 - 0.05, top + 0.12, 0);
     for (const z of [-0.6, 0.6]) lamp(L - 0.1, deck + 0.13, z);
 
+    // The plain look far away: the same engine in simple shapes, its cab windows lit at night.
+    const fb = new GeoBuilder();
+    const fw = new GeoBuilder();
+    {
+      const rz = Math.PI / 2;
+      fb.box(CAR_LENGTH - 0.5, deck - 0.55, 1.2, DARK, { x: 0.05, y: (deck + 0.45) / 2 + 0.05 });
+      fb.box(L - 0.05 - cabFront, 0.1, 2.3, DARK, { x: (L - 0.05 + cabFront) / 2, y: deck - 0.05 });
+      fb.box(0.18, 0.44, 2.36, BEAM, { x: L - 0.12, y: deck - 0.3 });
+      for (const z of [-0.8, 0.8]) fb.cyl(0.18, 0.18, 0.36, STEEL, { x: L + 0.12, y: deck - 0.32, z, rz }, 6);
+      for (const z of [-1, 1]) {
+        fb.cyl(0.3, 0.3, 0.84, s.boiler, { x: cx, y: lo.cylinderY, z: z * zc, rz }, 8);
+        // The valve chest up to the running board.
+        fb.box(0.6, deck - 0.1 - lo.cylinderY, 0.3, s.boiler, {
+          x: cx,
+          y: (deck - 0.1 + lo.cylinderY) / 2,
+          z: z * (zc - 0.12),
+        });
+      }
+      for (const sx of lo.smallX) fb.box(0.3, 0.26, 1.1, DARK, { x: sx, y: 0.48 });
+      if (lead.length > 1)
+        fb.box(0.3, 0.12, 1.7, DARK, { x: (lead[0]! + lead[lead.length - 1]!) / 2, y: 0.52 });
+      for (const dx of lo.driverX) fb.cyl(0.08, 0.08, 1.5, IRON, { x: dx, y: R, rx: rz }, 5);
+      for (const sx of lo.smallX) fb.cyl(0.06, 0.06, 1.96, IRON, { x: sx, y: lo.smallR, rx: rz }, 5);
+      fb.box(fireX1 - cabFront, by - deck, 2 * FR, s.boiler, {
+        x: (fireX1 + cabFront) / 2,
+        y: (deck + by) / 2,
+      });
+      fb.cyl(FR, FR, fireX1 - cabFront, s.boiler, { x: (fireX1 + cabFront) / 2, y: by, rz }, 12);
+      fb.cyl(BOILER_R, BOILER_R, smokeX0 - fireX1, s.boiler, { x: (smokeX0 + fireX1) / 2, y: by, rz }, 12);
+      for (const bx of [0.3, 1.25])
+        fb.cyl(BOILER_R + 0.02, BOILER_R + 0.02, 0.07, s.trim, { x: bx, y: by, rz }, 12);
+      fb.cyl(
+        BOILER_R + 0.045,
+        BOILER_R + 0.045,
+        smokeX1 - smokeX0,
+        s.smokebox,
+        {
+          x: (smokeX0 + smokeX1) / 2,
+          y: by,
+          rz,
+        },
+        12,
+      );
+      fb.cyl(0.6, 0.72, 0.12, shade(s.smokebox, 1.15), { x: smokeX1 + 0.06, y: by, rz }, 12);
+      if (!s.express) {
+        // [body radius at the bottom and top, its height, the rim's radius and height]
+        const c: Record<SteamSet['chimney'], [number, number, number, number, number]> = {
+          stack: [0.3, 0.26, 0.84, 0.37, 0.21],
+          balloon: [0.3, 0.6, 0.94, 0.66, 0.12],
+          capped: [0.36, 0.3, 0.44, 0.43, 0.17],
+          bell: [0.3, 0.43, 0.8, 0.47, 0.12],
+        };
+        const [r0, r1, h, rr, hr] = c[s.chimney];
+        const y0 = top - 0.08;
+        fb.cyl(r1, r0, h, s.smokebox, { x: lo.chimney.x, y: y0 + h / 2 }, 10);
+        fb.cyl(rr, rr, hr, s.trim, { x: lo.chimney.x, y: y0 + h + hr / 2 }, 10);
+        fb.cyl(rr - 0.05, rr - 0.05, 0.01, 0x111214, { x: lo.chimney.x, y: y0 + h + hr + 0.004 }, 10);
+      }
+      fb.cyl(0.33, 0.4, 0.42, s.trim, { x: 0.75, y: top + 0.13 }, 10);
+      fb.cyl(0.25, 0.32, 0.3, s.boiler, { x: 0.02, y: top + 0.07 }, 8);
+      fb.box(cabLen, cabH, 2.3, s.cab, { x: (cabFront + cabBack) / 2, y: deck + cabH / 2 });
+      fb.box(cabLen + 0.35, 0.12, 2.6, s.roof, { x: (cabFront + cabBack) / 2 + 0.025, y: cabTop + 0.06 });
+      for (const z of [-1, 1]) {
+        fw.box(0.6, 0.62, 0.01, 0xffffff, { x: cabFront - 0.42, y: deck + 1.375, z: z * 1.157 });
+        fw.box(0.01, 0.36, 0.36, 0xffffff, { x: cabFront + 0.007, y: deck + 1.45, z: z * 0.72 });
+        fb.box(L - 0.05 - cabFront, 0.04, 0.012, s.trim, {
+          x: (L - 0.05 + cabFront) / 2,
+          y: deck - 0.14,
+          z: z * 1.156,
+        });
+      }
+      if (tank) {
+        const ytop = deck + 1.08;
+        const x0 = cabFront + 0.03;
+        for (const z of [-1, 1])
+          fb.box(1.5 - x0, ytop - deck - 0.003, 0.3, s.boiler, {
+            x: (1.5 + x0) / 2,
+            y: (deck + ytop) / 2 + 0.0015,
+            z: z * 1.01,
+          });
+        const bx0 = -L + 0.14;
+        const bx1 = cabBack - 0.03;
+        fb.box(bx1 - bx0, 1.02, 2.2, s.boiler, { x: (bx0 + bx1) / 2, y: deck + 0.513 });
+        fb.box(bx1 - bx0 - 0.1, 0.12, 1.9, 0x17181b, { x: (bx0 + bx1) / 2, y: deck + 1.08 });
+        fb.box(0.28, 0.44, 2.36, BEAM, { x: -L + 0.17, y: deck - 0.3 });
+        for (const z of [-0.8, 0.8])
+          fb.cyl(0.18, 0.18, 0.36, STEEL, { x: -L - 0.14, y: deck - 0.32, z, rz }, 6);
+      }
+      if (s.cowcatcher) {
+        const yt = deck - 0.53;
+        const topTip = new Vector3(L + 0.06, yt, 0);
+        const botTip = new Vector3(L + 0.88, 0.13, 0);
+        for (const z of [-1, 1]) {
+          const topBack = new Vector3(L - 0.04, yt, z * 1.0);
+          const botBack = new Vector3(L + 0.46, 0.13, z * 0.82);
+          fb.rod(topBack, topTip, 0.05, s.trim);
+          fb.rod(botBack, botTip, 0.045, s.trim);
+          fb.rod(topBack, botBack, 0.04, s.trim);
+          fb.rod(
+            new Vector3().lerpVectors(topBack, topTip, 0.5),
+            new Vector3().lerpVectors(botBack, botTip, 0.5),
+            0.04,
+            s.trim,
+          );
+        }
+        fb.rod(topTip, botTip, 0.045, s.trim);
+        fb.box(0.1, 0.06, 2.0, DARK, { x: L - 0.1, y: yt + 0.02 });
+      }
+      if (s.express) {
+        fb.cyl(0.3, 0.34, 0.4, s.smokebox, { x: smokeX1 + 0.05, y: top + 0.36, rz }, 10);
+        fb.cyl(0.36, 0.36, 0.06, s.trim, { x: smokeX1 + 0.28, y: top + 0.36, rz }, 10);
+      } else fb.box(0.2, 0.22, 0.2, DARK, { x: smokeX1 - 0.05, y: top + 0.12 });
+      for (const z of [-0.6, 0.6]) fb.box(0.2, 0.22, 0.2, DARK, { x: L - 0.1, y: deck + 0.13, z });
+    }
+
     const body = new Mesh(indexed(b.build()!), kit.body);
     this.watch(body);
     g.add(body);
@@ -1046,7 +1246,9 @@ export class DetailedSteam extends SteamTrain {
         L - 0.1,
       ),
     );
-    g.add(new Mesh(indexed(glass.build()!), kit.glass));
+    const glassMesh = new Mesh(indexed(glass.build()!), kit.glass);
+    g.add(glassMesh);
+    this.addFar(g, [body, glassMesh], fb, fw);
     const ins = inside.build();
     this.addInside(g, ins && indexed(ins));
     // The fire glows in the cab: it goes with the cab's inside when the engine is far away.
@@ -1132,7 +1334,23 @@ export class DetailedSteam extends SteamTrain {
     const rods = new Mesh(parts.geometry, kit.body);
     rods.raycast = () => undefined;
     loco.add(rods);
-    this.gear = { parts, drivers, small, tender, rodLen, crank, main, link, ecc, zRod };
+    // Far away the wheels are plain discs (placed with the detailed ones) and the rods are left out.
+    const twin = (m: InstancedMesh, geo: BufferGeometry): InstancedMesh => {
+      const t = new InstancedMesh(geo, kit.body, m.count);
+      t.instanceMatrix = m.instanceMatrix;
+      t.frustumCulled = false;
+      t.raycast = () => undefined;
+      t.visible = false;
+      m.parent!.add(t);
+      this.owned.push(geo);
+      return t;
+    };
+    const far = [
+      twin(drivers, farWheel(R, this.steam.wheels)),
+      twin(small, farWheel(lo.smallR, this.steam.wheels)),
+    ];
+    if (tender) far.push(twin(tender, farWheel(T_WHEEL_R, this.steam.wheels)));
+    this.gear = { parts, drivers, small, tender, far, rods, rodLen, crank, main, link, ecc, zRod };
     this.wheels = drivers;
   }
 
@@ -1283,9 +1501,31 @@ export class DetailedSteam extends SteamTrain {
     for (const z of [-0.3, 0.3])
       for (const k of [0, 4]) b.box(0.05, 0.025, 0.025, STEEL, { x: x0 - 0.02, y: y0 + 0.25 + k * 0.28, z });
     for (const z of [-1, 1]) b.box(0.3, 0.03, 0.24, IRON, { x: x1 - 0.1, y: 0.6, z: z * 1.05 });
+    // The plain look far away.
+    const fb = new GeoBuilder();
+    {
+      const xm = (x0 + x1) / 2;
+      for (const z of [-1, 1]) {
+        fb.box(x1 - x0, 0.42, 0.08, DARK, { x: xm, y: 0.72, z: z * 1.0 });
+        fb.box(x1 - x0 - 0.6, 0.03, 0.012, s.trim, { x: xm, y: y0 + 0.2, z: z * 1.156 });
+        fb.box(x1 - x0 - 0.6, 0.03, 0.012, s.trim, { x: xm, y: y1 - 0.22, z: z * 1.156 });
+      }
+      for (const x of T_AXLES) {
+        fb.cyl(0.06, 0.06, 2.0, IRON, { x, y: T_WHEEL_R, rx: Math.PI / 2 }, 5);
+        for (const z of [-1, 1]) fb.box(0.3, 0.3, 0.16, IRON, { x, y: T_WHEEL_R, z: z * 1.05 });
+      }
+      fb.box(x1 - x0, 0.1, 2.2, DARK, { x: xm, y: y0 - 0.05 });
+      fb.box(x1 - x0, y1 - y0, 2.3, s.boiler, { x: xm, y: (y0 + y1) / 2 });
+      fb.box(x1 - x0 - 1.0, 0.25, 1.8, 0x17181b, { x: xm + 0.3, y: y1 + 0.12 });
+      for (const sx of [-1, 1]) {
+        const xe = sx > 0 ? x1 : -x0;
+        fb.box(L - 0.27 - xe + 0.04, 0.3, 2.28, DARK, { x: (sx * (L - 0.27 + xe)) / 2, y: 0.9 });
+      }
+    }
     const body = new Mesh(indexed(b.build()!), kit.body);
     this.watch(body);
     g.add(body);
+    this.addFar(g, [body], fb, null);
     g.add(
       shadowProxy(
         [
@@ -1596,7 +1836,55 @@ export class DetailedSteam extends SteamTrain {
         x1,
       ),
     );
-    g.add(new Mesh(indexed(glass.build()!), kit.glass));
+    const glassMesh = new Mesh(indexed(glass.build()!), kit.glass);
+    g.add(glassMesh);
+    // The plain look far away: two-tone boxes, gold lines, roof, windows lit at night.
+    const fb = new GeoBuilder();
+    const fw = new GeoBuilder();
+    {
+      const segs: [number, number][] = [
+        [x0, doorways[0]![0]],
+        [doorways[0]![1], doorways[1]![0]],
+        [doorways[1]![1], x1],
+      ];
+      fb.box(x1 - x0 - 0.1, 0.16, 2.24, DARK, { y: C_FLOOR - 0.14 });
+      fb.box(x1 - x0, C_WAIST - C_FLOOR + 0.08, 2 * C_HALF, s.coachLower, {
+        y: (C_WAIST + C_FLOOR - 0.08) / 2,
+      });
+      fb.box(x1 - x0, C_EAVE - C_WAIST, 2 * C_HALF, s.coach, { y: (C_EAVE + C_WAIST) / 2 });
+      for (const z of [-1, 1]) {
+        for (const [a, c] of segs) {
+          fb.box(c - a - 0.004, 0.04, 0.012, s.trim, { x: (a + c) / 2, y: C_WAIST, z: z * (C_HALF + 0.006) });
+          if (s.coachBand !== undefined)
+            fb.box(c - a - 0.004, 0.18, 0.011, s.coachBand, {
+              x: (a + c) / 2,
+              y: C_EAVE - 0.12,
+              z: z * (C_HALF + 0.0055),
+            });
+        }
+        for (const wx of C_WIN_X)
+          fw.box(C_WIN_W, C_WIN[1] - C_WIN[0], 0.006, 0xffffff, {
+            x: wx,
+            y: (C_WIN[0] + C_WIN[1]) / 2,
+            z: z * (C_HALF + 0.004),
+          });
+      }
+      fb.box(x1 - x0 + 0.12, 0.2, 2 * C_HALF + 0.12, s.coachRoof, { y: C_EAVE + 0.1 });
+      fb.box(x1 - x0 - 1.0, 0.24, 1.18, s.coachRoof, { y: C_EAVE + 0.31 });
+      if (last)
+        for (const z of [-0.7, 0.7]) {
+          fb.box(0.14, 0.24, 0.2, DARK, { x: x0 - 0.1, y: 1.55, z });
+          fb.box(0.18, 0.03, 0.24, DARK, { x: x0 - 0.1, y: 1.68, z });
+        }
+      for (const sx of [-1, 1]) {
+        fb.box(0.14, 0.24, 2.3, DARK, { x: sx * (x1 + 0.05), y: 0.95 });
+        for (const z of [-0.8, 0.8])
+          fb.cyl(0.17, 0.17, 0.36, STEEL, { x: sx * (L - 0.04), y: 0.95, z, rz: Math.PI / 2 }, 6);
+        if (!(last && sx < 0) && !(firstCoach && sx > 0))
+          fb.box(0.2, 1.9, 1.2, 0x2a2e35, { x: sx * (x1 + 0.1), y: C_FLOOR + 0.98 });
+      }
+    }
+    this.addFar(g, [body, glassMesh], fb, fw);
     const ins = inside.build();
     this.addInside(g, ins && indexed(ins));
     if (tail) g.add(tail);
@@ -1643,10 +1931,12 @@ export class DetailedSteam extends SteamTrain {
     const o = Math.max(0, Math.min(1, open));
     const slide = o * COACH_DOORS.leafW * 0.92;
     let k = 0;
-    let kl = 0;
-    let kr = 0;
-    for (const car of this.cars) {
+    this.leaves.begin();
+    this.leavesR.begin();
+    for (let ci = 0; ci < this.cars.length; ci++) {
+      const car = this.cars[ci]!;
       if (!car.doors) continue;
+      const near = this.carNear[ci] ?? true;
       for (const dx of COACH_DOOR_X)
         for (const z of [-1, 1])
           for (const lr of [-1, 1]) {
@@ -1660,13 +1950,14 @@ export class DetailedSteam extends SteamTrain {
             );
             const m = tM2.multiplyMatrices(car.group.matrixWorld, tM);
             // The leaf's handle (at its +x edge) goes where the two leaves meet.
-            if (lr * z < 0) this.leaves.setMatrixAt(kl++, m);
-            else this.leavesR.setMatrixAt(kr++, m);
-            this.leafGlass.setMatrixAt(k++, m);
+            (lr * z < 0 ? this.leaves : this.leavesR).put(m, near);
+            if (near) this.leafGlass.setMatrixAt(k++, m);
           }
     }
-    this.leaves.instanceMatrix.needsUpdate = true;
-    this.leavesR.instanceMatrix.needsUpdate = true;
+    this.leaves.end();
+    this.leavesR.end();
+    this.leafGlass.count = k;
+    this.leafGlass.visible = k > 0;
     this.leafGlass.instanceMatrix.needsUpdate = true;
   }
 
@@ -1682,12 +1973,38 @@ export class DetailedSteam extends SteamTrain {
       if (show !== it.shown) it.mesh.visible = show;
       it.shown = show;
     }
+    // Each car in its detailed look near the camera, in plain shapes far away or on a weak device.
+    const simple = simpleLook();
+    for (let i = 0; i < this.cars.length; i++) {
+      const d = this.cam.distanceTo(this.cars[i]!.group.position);
+      const was = this.carNear[i] ?? true;
+      this.carNear[i] = !simple && (!isFinite(d) || (was ? d < FAR_OUT : d < FAR_IN));
+    }
+    for (const l of this.lods) {
+      const near = this.carNear[l.car]!;
+      if (l.near[0]!.visible === near) continue;
+      for (const m of l.near) m.visible = near;
+      for (const m of l.far) m.visible = !near;
+    }
+    {
+      const gear = this.gear;
+      const locoNear = this.carNear[0]!;
+      const tenderNear = this.carNear[1] ?? true;
+      gear.drivers.visible = gear.small.visible = gear.rods.visible = locoNear;
+      gear.far[0]!.visible = gear.far[1]!.visible = !locoNear;
+      if (gear.tender) {
+        gear.tender.visible = tenderNear;
+        gear.far[2]!.visible = !tenderNear;
+      }
+    }
     // Coach bogies turn under the coaches; their wheels roll.
     const spin = -this.travelled / C_WHEEL_R;
-    let n = 0;
+    this.bogies.begin();
+    this.bogieWheels.begin();
     for (let i = 0; i < this.cars.length; i++) {
       const car = this.cars[i]!;
       if (!car.doors) continue;
+      const near = this.carNear[i]!;
       const sc = u.sFront - L - i * (CAR_LENGTH + CAR_GAP);
       const inv = tQ.copy(car.group.quaternion).invert();
       for (const bx of [BOGIE, -BOGIE]) {
@@ -1702,16 +2019,17 @@ export class DetailedSteam extends SteamTrain {
         tM2.makeRotationZ(Math.asin(Math.max(-1, Math.min(1, ahead.y))));
         tM.multiply(tM2).setPosition(local.x, local.y, local.z);
         const bogie = tM2.multiplyMatrices(car.group.matrixWorld, tM);
-        this.bogies.setMatrixAt(n, bogie);
-        for (let a = 0; a < 2; a++) {
-          tM3.makeRotationZ(spin).setPosition(a === 0 ? C_AXLE_X : -C_AXLE_X, C_WHEEL_R, 0);
-          this.bogieWheels.setMatrixAt(n * 2 + a, tM3.premultiply(bogie));
-        }
-        n++;
+        this.bogies.put(bogie, near);
+        // (Far away the bogie's own plain wheels stand in for these.)
+        if (near)
+          for (let a = 0; a < 2; a++) {
+            tM3.makeRotationZ(spin).setPosition(a === 0 ? C_AXLE_X : -C_AXLE_X, C_WHEEL_R, 0);
+            this.bogieWheels.put(tM3.premultiply(bogie), true);
+          }
       }
     }
-    this.bogies.instanceMatrix.needsUpdate = true;
-    this.bogieWheels.instanceMatrix.needsUpdate = true;
+    this.bogies.end();
+    this.bogieWheels.end();
   }
 
   override update(u: TrainUpdate): void {

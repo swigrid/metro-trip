@@ -5,8 +5,8 @@
  * drawn as one mesh, and the shadow stand-in of a car.
  */
 import type { Path, Sphere } from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
+  BufferAttribute,
   BufferGeometry,
   Color,
   ExtrudeGeometry,
@@ -371,8 +371,61 @@ export class LodInstances {
  * detailed models. Consumes `geo`.
  */
 export function indexed(geo: BufferGeometry): BufferGeometry {
-  const g = mergeVertices(geo, 1e-4);
-  if (g !== geo) geo.dispose();
+  // (Like three's mergeVertices with a tolerance of 1e-4, but with numeric keys instead of
+  // strings: about ten times faster, which matters for how quickly a train is built.)
+  const src = geo.index ? geo.toNonIndexed() : geo;
+  const names = ['position', 'normal', 'color'].filter((n) => src.attributes[n]);
+  const attrs = names.map((n) => src.attributes[n] as BufferAttribute);
+  const n = attrs[0]!.count;
+  const width = attrs.reduce((w, a) => w + a.itemSize, 0);
+  const q = new Int32Array(n * width);
+  let size = 1;
+  while (size < n * 2) size <<= 1;
+  const mask = size - 1;
+  const table = new Int32Array(size).fill(-1);
+  const first: number[] = [];
+  const index = new Uint32Array(n);
+  for (let i = 0; i < n; i++) {
+    const o = i * width;
+    let k = 0;
+    let h = 0x811c9dc5;
+    for (const a of attrs)
+      for (let c = 0; c < a.itemSize; c++) {
+        const v = Math.round(a.getComponent(i, c) * 1e4);
+        q[o + k++] = v;
+        h = Math.imul(h ^ v, 0x01000193);
+      }
+    let slot = (h >>> 0) & mask;
+    for (;;) {
+      const j = table[slot]!;
+      if (j < 0) {
+        table[slot] = i;
+        index[i] = first.length;
+        first.push(i);
+        break;
+      }
+      const oj = j * width;
+      let same = true;
+      for (let c = 0; c < width && same; c++) same = q[o + c] === q[oj + c];
+      if (same) {
+        index[i] = index[j]!;
+        break;
+      }
+      slot = (slot + 1) & mask;
+    }
+  }
+  const g = new BufferGeometry();
+  names.forEach((name, ai) => {
+    const a = attrs[ai]!;
+    const out = new Float32Array(first.length * a.itemSize);
+    first.forEach((v, u) => {
+      for (let c = 0; c < a.itemSize; c++) out[u * a.itemSize + c] = a.getComponent(v, c);
+    });
+    g.setAttribute(name, new Float32BufferAttribute(out, a.itemSize));
+  });
+  g.setIndex(new BufferAttribute(first.length < 65536 ? Uint16Array.from(index) : index, 1));
+  if (src !== geo) src.dispose();
+  geo.dispose();
   g.computeBoundingSphere();
   return g;
 }

@@ -121,7 +121,7 @@ import {
   type TrainTrack,
 } from '../render/train';
 import { SteamTrain } from '../render/steamTrain';
-import { DetailedMetro } from '../render/metroDetail';
+import { DetailedMetro, NEW_TRAIN } from '../render/metroDetail';
 import { gameTrain } from '../render/detailTrains';
 import { DETAIL, SHADOW_LAYER } from '../render/detailKit';
 import type { SignalView } from '../render/signalView';
@@ -214,6 +214,8 @@ const STEAM_IDS = TRAIN_SETS.filter((t) => t.kind === 'steam').map((t) => t.id);
 const ONCOMING_POOL = TRAIN_SETS.length;
 /** The model of the next train coming the other way is built this many seconds before it is due. */
 const ONCOMING_PREPARE_S = 12;
+/** The child's trains kept built (the last ones ridden, and those made ready while the depot is open). */
+const OWN_POOL = 12;
 /** Sparks of a train coming the other way are heard only this close (metres). */
 const ONCOMING_SPARK_HEARD_M = 35;
 /** The bubble with a traveller's destination floats this high over their feet (metres). */
@@ -558,6 +560,14 @@ export class Game {
   private traffic!: OncomingTraffic;
   private readonly oncoming = new Map<number, OncomingView>();
   private readonly oncomingPool = new ModelPool<TrainBase>(ONCOMING_POOL, (m) => m.dispose());
+  /**
+   * The child's trains built before, by train and paint: picking one in the depot again takes it
+   * from here instead of building it (a detailed train takes a moment to build).
+   */
+  private readonly ownPool = new ModelPool<TrainBase>(OWN_POOL, (m) => m.dispose());
+  private readonly ownKeys = new WeakMap<TrainBase, string>();
+  /** While the depot is open, the child's other trains are got ready one by one when nothing else is going on. */
+  private depotOpen = false;
   /** Pieces the train has passed that are still in the scene (a train coming the other way runs on along them). */
   private readonly behind: Piece[] = [];
   /** Every piece whose track is in the scene. */
@@ -834,8 +844,13 @@ export class Game {
           this.unlockAudio();
           this.save.seenTrains();
           this.album.close();
+          this.depotOpen = true;
+          this.prepareOwnTrains();
         },
-        closed: () => this.navs.depot.clear(),
+        closed: () => {
+          this.depotOpen = false;
+          this.navs.depot.clear();
+        },
       },
     );
     this.workshop = new Workshop(this.hud.root, {
@@ -1402,17 +1417,68 @@ export class Game {
     if (this.traffic) this.traffic.avoid = id;
     // In the Christmas world the express stays on the track: the new train waits until the way out.
     if (this.train && this.train === this.expressModel) {
-      this.ownTrain?.dispose();
+      if (this.ownTrain) this.retireOwn(this.ownTrain);
       this.ownTrain = model;
       return;
     }
-    this.train?.dispose();
+    if (this.train) this.retireOwn(this.train);
     this.ownTrain = null;
     this.showModel(model);
   }
 
+  /** What a child's train looks like (its set and paint): built models are kept by this. */
+  private ownKey(id: string): string {
+    const paint = this.save.data.settings.features.workshop ? this.save.data.paint[id] : undefined;
+    return `${id}|${NEW_TRAIN.on ? 'new' : 'old'}|${JSON.stringify(paint ?? null)}`;
+  }
+
+  /** A child's train off the track: kept for later (the express is kept anyway). */
+  private retireOwn(m: TrainBase): void {
+    const key = this.ownKeys.get(m);
+    if (!key || m === this.expressModel) {
+      if (m !== this.expressModel) m.dispose();
+      return;
+    }
+    m.group.removeFromParent();
+    m.effects.removeFromParent();
+    this.ownPool.give(key, m);
+  }
+
+  /** While the depot is open: build the child's other trains one at a time, in idle moments. */
+  private prepareOwnTrains(): void {
+    const next = () => {
+      if (!this.depotOpen) return;
+      const id = ALL_SETS.map((t) => t.id).find(
+        (t) =>
+          this.save.hasTrain(t) &&
+          t !== this.save.data.trainId &&
+          t !== EXPRESS.id &&
+          !this.ownPool.has(this.ownKey(t)),
+      );
+      if (!id || this.ownPool.size >= OWN_POOL - 1) return;
+      const m = this.buildOwn(id);
+      this.ownPool.give(this.ownKeys.get(m)!, m);
+      later();
+    };
+    const later = () => {
+      const w = window as Window & {
+        requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number;
+      };
+      if (w.requestIdleCallback) w.requestIdleCallback(next, { timeout: 400 });
+      else setTimeout(next, 60);
+    };
+    later();
+  }
+
   /** The child's train: in the colours the child painted it, with the child's stickers (unless the workshop is off). */
   private buildOwn(id: string): TrainBase {
+    const key = this.ownKey(id);
+    const kept = this.ownPool.take(key);
+    if (kept) {
+      kept.group.visible = kept.effects.visible = true;
+      kept.flashes = kept.peakGlow = 0;
+      return kept;
+    }
     const own = trainSet(id);
     const paint = this.save.data.settings.features.workshop ? this.save.data.paint[id] : undefined;
     const set = paintedSet(
@@ -1422,6 +1488,7 @@ export class Game {
     );
     const model = gameTrain(set);
     if (paint?.stickers.length) model.putStickers(paint.stickers);
+    this.ownKeys.set(model, key);
     return model;
   }
 
