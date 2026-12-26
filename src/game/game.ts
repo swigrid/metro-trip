@@ -123,7 +123,7 @@ import {
 import { SteamTrain } from '../render/steamTrain';
 import { DetailedMetro } from '../render/metroDetail';
 import { gameTrain } from '../render/detailTrains';
-import { SHADOW_LAYER } from '../render/detailKit';
+import { DETAIL, SHADOW_LAYER } from '../render/detailKit';
 import type { SignalView } from '../render/signalView';
 import { ALL_SETS, paintedSet, TRAIN_IDS, TRAIN_SETS, trainSet } from '../render/trainSets';
 import { Weather } from '../render/weather';
@@ -760,6 +760,7 @@ export class Game {
     this.pixelRatio = this.maxPixelRatio;
     this.renderer.setPixelRatio(this.pixelRatio);
     this.renderer.shadowMap.enabled = !opts.e2e && this.save.data.settings.quality !== 'low';
+    DETAIL.simple = this.save.data.settings.quality === 'low';
     this.renderer.shadowMap.type = PCFShadowMap;
     container.prepend(this.renderer.domElement);
 
@@ -1095,6 +1096,7 @@ export class Game {
     this.maxPixelRatio = this.qualityCap(q, window.devicePixelRatio || 1);
     this.setPixelRatio(this.maxPixelRatio);
     const shadows = !this.opts.e2e && q !== 'low';
+    DETAIL.simple = q === 'low';
     if (shadows !== this.renderer.shadowMap.enabled) {
       this.renderer.shadowMap.enabled = shadows;
       this.refreshMaterials();
@@ -3771,6 +3773,8 @@ export class Game {
           if (m) m.needsUpdate = true;
         });
       }
+      // Still slow: the detailed trains of the design preview take their simpler look.
+      else DETAIL.simple = true;
     }
   }
 

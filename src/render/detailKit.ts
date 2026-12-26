@@ -5,6 +5,7 @@
  * drawn as one mesh, and the shadow stand-in of a car.
  */
 import type { Path, Sphere } from 'three';
+import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import {
   BufferGeometry,
   Color,
@@ -362,3 +363,25 @@ export class LodInstances {
     return { near: this.nNear, far: this.nFar };
   }
 }
+
+/**
+ * The same triangles with shared corners (vertices that agree in position,
+ * normal and colour become one): the graphics chip then shades each corner
+ * once instead of once per triangle, two to three times fewer for the
+ * detailed models. Consumes `geo`.
+ */
+export function indexed(geo: BufferGeometry): BufferGeometry {
+  const g = mergeVertices(geo, 1e-4);
+  if (g !== geo) geo.dispose();
+  g.computeBoundingSphere();
+  return g;
+}
+
+/**
+ * The detailed trains in their simpler look everywhere (no insides, plain
+ * bogies and doors): on the low quality setting, or when the game has
+ * already gone down to the lowest resolution without shadows and is still
+ * slow (an older device). `force` is the preview page's switch.
+ */
+export const DETAIL = { simple: false, force: false };
+export const simpleLook = (): boolean => DETAIL.simple || DETAIL.force;

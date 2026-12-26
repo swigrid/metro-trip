@@ -5,6 +5,7 @@ import { isWorldId } from './core/types';
 import { PREVIEW } from './core/edition';
 import { showPreviewBadge } from './ui/previewBadge';
 import { NEW_TRAIN } from './render/metroDetail';
+import { DETAIL } from './render/detailKit';
 import { showTrainToggle } from './ukazka/trainToggle';
 import { PREVIEW_SETS } from './ukazka/sets';
 
@@ -33,6 +34,8 @@ else {
   // The design preview of the new trains (see ukazka-vlak.html): `?vlak=novy` rides them, `?vlak=dnes` today's.
   const vlak = params.get('vlak');
   NEW_TRAIN.on = vlak === 'novy';
+  // `&detail=simple`: the new trains in their simpler look (measuring what older devices get).
+  DETAIL.force = params.get('detail') === 'simple';
   const game = new Game(app, {
     e2e: params.has('e2e'),
     // The e2e tests keep the flat land and the line their seeds were written for, unless they ask

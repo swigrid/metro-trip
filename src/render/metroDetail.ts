@@ -39,6 +39,7 @@ import type { StickerId } from '../core/album';
 import { DECAL_GEO, decalMaterial } from './decals';
 import {
   col,
+  indexed,
   LodInstances,
   mirrored,
   MovingParts,
@@ -46,6 +47,7 @@ import {
   paneAcross,
   roundRect,
   shadowProxy,
+  simpleLook,
   smooth,
   Tris,
   turned,
@@ -543,7 +545,7 @@ class DetailPantograph implements PantographLike {
       new Sphere(new Vector3(0.2, 1.2, 0), 2.6),
     );
     owned.push(this.parts.geometry);
-    this.group.add(new Mesh(this.parts.geometry, mat));
+    this.group.add(Object.assign(new Mesh(this.parts.geometry, mat), { userData: { part: 'panto' } }));
     this.setHeight(this.height);
   }
 
@@ -552,7 +554,7 @@ class DetailPantograph implements PantographLike {
     for (const x of [-0.62, 0.62])
       for (const z of [-0.42, 0.42]) {
         b.cyl(0.04, 0.05, 0.22, insulator, { x, y: 0.11, z }, 6);
-        for (const y of [0.05, 0.1, 0.15]) b.cyl(0.09, 0.09, 0.022, insulator, { x, y, z }, 8);
+        for (const y of [0.07, 0.15]) b.cyl(0.09, 0.09, 0.022, insulator, { x, y, z }, 7);
       }
     for (const z of [-0.42, 0.42]) b.box(1.9, 0.07, 0.07, GREY, { y: 0.27, z });
     for (const x of [-0.62, 0.62, -0.75]) b.box(0.07, 0.07, 0.84, GREY, { x, y: 0.27 });
@@ -680,17 +682,20 @@ export class DetailedMetro extends TrainBase {
       this.buildInterior(interior, plan);
       if (plan.noseFront) this.buildNose(body, glass, interior, color, 1, true);
       if (plan.noseBack) this.buildNose(body, glass, interior, color, -1, false);
-      const shell = new Mesh(body.build()!, this.bodyMat);
+      const shell = new Mesh(indexed(body.build()!), this.bodyMat);
+      shell.userData.part = 'body';
       shell.onBeforeRender = watch as unknown as Mesh['onBeforeRender'];
       g.add(shell);
       // The shadow comes from a plain prism, not from the detailed body.
       const tip = (front: boolean) => (front ? this.look.nose.depth(1.1) * 0.6 : 0);
       g.add(shadowProxy(SHADOW_SECTION, plan.xa - tip(plan.noseBack), plan.xb + tip(plan.noseFront)));
-      const gl = glass.build();
-      if (gl) g.add(new Mesh(gl, this.glassMat));
-      const inner = interior.build();
+      const gl0 = glass.build();
+      const gl = gl0 && indexed(gl0);
+      if (gl) g.add(Object.assign(new Mesh(gl, this.glassMat), { userData: { part: 'glass' } }));
+      const inner0 = interior.build();
+      const inner = inner0 && indexed(inner0);
       const inside = inner ? new Mesh(inner, this.interiorMat) : null;
-      if (inside) g.add(inside);
+      if (inside) g.add(Object.assign(inside, { userData: { part: 'inside' } }));
       this.carParts.push({ inside, insideShown: true, near: true });
       const lit = this.buildLamps(g, plan);
       if (lit) g.add(lit);
@@ -708,6 +713,7 @@ export class DetailedMetro extends TrainBase {
     const leaf = this.leafGeometry(set.doors);
     const lod = (near: BufferGeometry, far: BufferGeometry, n: number) => {
       const l = new LodInstances(near, far, this.bodyMat, n);
+      l.near.userData.part = l.far.userData.part = 'gear';
       this.owned.push(near, far);
       this.group.add(l.near, l.far);
       return l;
@@ -1004,7 +1010,7 @@ export class DetailedMetro extends TrainBase {
     const DISP = spec.display;
     const [B0, B1] = look.band;
     const ths = new Set<number>();
-    for (let k = 0; k <= 20; k++) ths.add(-Math.PI / 2 + (k / 20) * Math.PI);
+    for (let k = 0; k <= 16; k++) ths.add(-Math.PI / 2 + (k / 16) * Math.PI);
     for (const t of [WS.th, MASK.th, SIDE.th0, SIDE.th1, DISP?.th ?? 0.4]) {
       ths.add(t);
       ths.add(-t);
@@ -1122,7 +1128,8 @@ export class DetailedMetro extends TrainBase {
           k,
         );
         // Inside the cab its walls are lined (seen through the windows).
-        if (y0 >= 0.66 && y1 <= 2.62)
+        // (Below the desk nobody sees it.)
+        if (y0 >= 1.3 && y1 <= 2.62)
           lining.quad(
             corners.map(([t, y]) => inset(t, y, 0.04)),
             ns.map((n) => n.clone().negate()),
@@ -1215,8 +1222,8 @@ export class DetailedMetro extends TrainBase {
     }
     for (const lamp of look.lamps) {
       const h = new GeoBuilder();
-      h.cyl(lamp.r + 0.016, lamp.r + 0.016, 0.04, 0xd5dbe1, { z: 0.03, rx: Math.PI / 2 }, 12);
-      h.cyl(lamp.r, lamp.r, 0.045, lamp.tail ? 0x5a1d18 : 0xc9d0d6, { z: 0.035, rx: Math.PI / 2 }, 12);
+      h.cyl(lamp.r + 0.016, lamp.r + 0.016, 0.04, 0xd5dbe1, { z: 0.03, rx: Math.PI / 2 }, 10);
+      h.cyl(lamp.r, lamp.r, 0.045, lamp.tail ? 0x5a1d18 : 0xc9d0d6, { z: 0.035, rx: Math.PI / 2 }, 10);
       put(h, nose.frame(lamp.th, lamp.y));
     }
     // Bars across the old tram's windscreen, and a wiper on every windscreen.
@@ -1411,8 +1418,8 @@ export class DetailedMetro extends TrainBase {
     b.box(LEAF_W - 0.06, 0.18, 0.006, shade(color, 0.8), { y: -h + 0.12, z: 0.003 });
     const g = new GeoBuilder();
     g.addPainted(pane(win.x0 + 0.02, win.x1 - 0.02, win.y0 + 0.02, win.y1 - 0.02, -0.03, 1));
-    const body = b.build()!;
-    const glass = g.build()!;
+    const body = indexed(b.build()!);
+    const glass = indexed(g.build()!);
     this.owned.push(body, glass);
     return { body, glass };
   }
@@ -1429,11 +1436,12 @@ export class DetailedMetro extends TrainBase {
     for (let i = 0; i < this.cars.length; i++) {
       const d = this.cam.distanceTo(this.cars[i]!.group.position);
       const cp = this.carParts[i]!;
-      const show = cp.insideShown ? d < INSIDE_OUT : d < INSIDE_IN;
+      const simple = simpleLook();
+      const show = !simple && (cp.insideShown ? d < INSIDE_OUT : d < INSIDE_IN);
       if (cp.inside && show !== cp.insideShown) cp.inside.visible = show;
       cp.insideShown = show;
       // Until the camera has been seen, everything near.
-      cp.near = !isFinite(d) || (cp.near ? d < FAR_OUT : d < FAR_IN);
+      cp.near = !simple && (!isFinite(d) || (cp.near ? d < FAR_OUT : d < FAR_IN));
     }
     if (this.beacon) this.beacon.color.set(Math.sin(u.time * 9) > 0 ? 0xffc43d : 0x8a4a10);
     this.travelled += u.speed * u.dt;
@@ -1615,8 +1623,8 @@ function endWall(x: number, c: Color): BufferGeometry | null {
 /** Half the rubber bellows between two cars, at the end `end` (-1 back, 1 front). */
 function bellows(b: GeoBuilder, end: number): void {
   const x0 = end * L;
-  for (let k = 0; k < 5; k++) {
-    const x = x0 + end * (0.025 + k * 0.042);
+  for (let k = 0; k < 4; k++) {
+    const x = x0 + end * (0.03 + k * 0.05);
     const c = k % 2 ? 0x3a3f47 : 0x23272e;
     const w = 1.42 + (k % 2) * 0.04;
     const h = 2.16 + (k % 2) * 0.04;
@@ -1645,8 +1653,8 @@ function airCon(b: GeoBuilder, xc: number, len: number, color: number): void {
       y: top + 0.008,
     });
   for (const fx of [-len * 0.25, len * 0.25]) {
-    b.cyl(0.25, 0.25, 0.03, 0x1f2329, { x: xc + fx, y: top + 0.012 }, 12);
-    b.cyl(0.27, 0.27, 0.02, shade(color, 0.85), { x: xc + fx, y: top + 0.004 }, 12);
+    b.cyl(0.25, 0.25, 0.03, 0x1f2329, { x: xc + fx, y: top + 0.012 }, 10);
+    b.cyl(0.27, 0.27, 0.02, shade(color, 0.85), { x: xc + fx, y: top + 0.004 }, 10);
     for (let k = 0; k < 3; k++)
       b.box(0.48, 0.012, 0.035, 0x9aa3ad, { x: xc + fx, y: top + 0.03, ry: (k * Math.PI) / 3 });
   }
@@ -1686,7 +1694,7 @@ function farLeaf(color: number): BufferGeometry {
   const b = new GeoBuilder();
   b.box(LEAF_W, LEAF_H, LEAF_T, color, { z: -LEAF_T / 2 });
   b.box(0.38, 1.0, 0.004, 0x1e3346, { y: 0.305, z: 0.002 });
-  return b.build()!;
+  return indexed(b.build()!);
 }
 
 /** A bogie: side frames outside the wheels with axle boxes, coil springs, dampers and a bolster. */
@@ -1699,7 +1707,7 @@ function bogieGeometry(skirt: number, simple = false): BufferGeometry {
       for (const x of [-AXLE_X, AXLE_X]) b.box(0.26, 0.2, 0.16, 0x30353d, { x, y: WHEEL_R, z: z * 0.9 });
     }
     b.box(0.3, 0.14, 1.75, frame, { y: 0.5 });
-    return b.build()!;
+    return indexed(b.build()!);
   }
   for (const z of [-1, 1]) {
     const zf = z * 0.9;
@@ -1720,7 +1728,7 @@ function bogieGeometry(skirt: number, simple = false): BufferGeometry {
     b.cyl(0.15, 0.17, 0.09, 0x1c1e22, { y: 0.585, z: z * 0.78 }, 10);
   }
   b.box(0.3, 0.14, 1.75, frame, { y: 0.5 });
-  return b.build()!;
+  return indexed(b.build()!);
 }
 
 /** A wheelset: the axle and two disc wheels with flanges and hubs, turning about z. */
@@ -1728,7 +1736,7 @@ function wheelsetGeometry(simple = false): BufferGeometry {
   const b = new GeoBuilder();
   if (simple) {
     for (const z of [-1, 1]) b.cyl(WHEEL_R, WHEEL_R, 0.12, 0x5a616b, { z: z * GAUGE_Z, rx: Math.PI / 2 }, 8);
-    return b.build()!;
+    return indexed(b.build()!);
   }
   b.cyl(0.06, 0.06, 1.5, 0x5a616b, { rx: Math.PI / 2 }, 6);
   const R = WHEEL_R;
@@ -1782,7 +1790,7 @@ function wheelsetGeometry(simple = false): BufferGeometry {
     else b.addPainted(w, new Matrix4().makeTranslation(0, 0, GAUGE_Z));
   }
   g.dispose();
-  return b.build()!;
+  return indexed(b.build()!);
 }
 
 /** The detailed designs are used when the preview flag is on (`?vlak=novy`). */

@@ -32,7 +32,7 @@ import { SECOND_LAT } from '../core/doubleTrack';
 import { WIRE_HEIGHT } from '../core/catenary';
 import { MAT } from '../render/materials';
 import { DetailedMetro } from '../render/metroDetail';
-import { SHADOW_LAYER } from '../render/detailKit';
+import { DETAIL, SHADOW_LAYER } from '../render/detailKit';
 import { BOGIE, CAR_GAP, CAR_LENGTH, type TrainBase, type TrainTrack } from '../render/train';
 import { RAIL_TOP, GAUGE_HALF } from '../render/trackView';
 import { paintedSet, trainSet } from '../render/trainSets';
@@ -254,7 +254,8 @@ function count(t: TrainBase): { tris: number; calls: number; shadow: number } {
 
 // ---------- the camera's views ----------
 
-type View = 'cela' | 'celo' | 'zadok' | 'lavy' | 'pravy' | 'zhora' | 'podvozok' | 'strecha' | 'hra' | 'dialka';
+type View =
+  'cela' | 'celo' | 'zadok' | 'lavy' | 'pravy' | 'zhora' | 'podvozok' | 'strecha' | 'hra' | 'dialka';
 const views: Record<View, () => { eye: Vector3; at: Vector3; fov: number }> = {
   cela: () => ({ eye: new Vector3(12.8, 4.4, 16.8), at: new Vector3(0.6, 1.75, 0), fov: 40 }),
   celo: () => ({
@@ -342,6 +343,7 @@ function paintUi(): void {
       <button data-a="ride" class="${on(riding)}">Jazda</button>
       <button data-a="curve" class="${on(isFinite(radius))}">Oblúk</button>
       <button data-a="stickers" class="${on(stickers)}">Nálepky</button>
+      <button data-a="simple" class="${on(DETAIL.force)}">Jednoduchší (slabé zariadenie)</button>
     </div>
     <div class="row paint"><span>Telo</span>${(['white', 'red', 'blue', 'yellow', 'purple'] as PaintColor[]).map((c) => `<button data-a="body:${c}" class="dot${on(body === c)}" style="background:#${PAINT[c].toString(16).padStart(6, '0')}"></button>`).join('')}
       <span>Pruh</span>${(['green', 'orange', 'red', 'blue', 'black'] as PaintColor[]).map((c) => `<button data-a="stripe:${c}" class="dot${on(stripe === c)}" style="background:#${PAINT[c].toString(16).padStart(6, '0')}"></button>`).join('')}
@@ -379,6 +381,9 @@ panel.addEventListener('click', (e) => {
     case 'curve':
       radius = isFinite(radius) ? Infinity : 38;
       layTrack(shiftNow);
+      break;
+    case 'simple':
+      DETAIL.force = !DETAIL.force;
       break;
     case 'stickers':
       stickers = !stickers;
@@ -531,6 +536,7 @@ document.head.append(css);
     noShadow?: boolean;
     noInside?: boolean;
     noGlass?: boolean;
+    hide?: string[];
   }) => {
     const swapped = new Map<object, MeshLambertMaterial>();
     train.group.traverse((obj: Object3D) => {
@@ -542,6 +548,7 @@ document.head.append(css);
         vertexColors: boolean;
       };
       if (o.noShadow) m.castShadow = false;
+      if (o.hide?.includes(m.userData.part as string)) m.visible = false;
       if (o.noGlass && mat.transparent) m.visible = false;
       if (o.noInside && mat.type === 'MeshLambertMaterial') m.visible = false;
       if (o.lambert && mat.type === 'MeshPhongMaterial' && !mat.transparent) {
