@@ -165,22 +165,27 @@ function spokedWheel(
   return b.build()!;
 }
 
-/** A coach bogie of the old style: plate frames, axle boxes and leaf springs. */
+/** A coach bogie of the old style: plate frames, axle boxes, leaf springs, end beams and brakes. */
 function coachBogie(): BufferGeometry {
   const b = new GeoBuilder();
   for (const z of [-1, 1]) {
     const zf = z * 0.98;
-    b.box(1.9, 0.14, 0.08, IRON, { y: 0.62, z: zf });
-    b.box(0.9, 0.12, 0.08, IRON, { y: 0.46, z: zf });
+    b.box(2.0, 0.16, 0.09, IRON, { y: 0.62, z: zf });
+    b.box(1.0, 0.14, 0.09, IRON, { y: 0.45, z: zf });
+    for (const sx of [-1, 1]) b.rod(new Vector3(sx * 0.5, 0.4, zf), new Vector3(sx * 0.95, 0.6, zf), 0.07, IRON);
     for (const x of [-C_AXLE_X, C_AXLE_X]) {
-      b.box(0.26, 0.26, 0.16, DARK, { x, y: C_WHEEL_R, z: zf });
-      b.cyl(0.07, 0.07, 0.05, STEEL, { x, y: C_WHEEL_R, z: z * 1.07, rx: Math.PI / 2 }, 8);
+      b.box(0.26, 0.28, 0.17, DARK, { x, y: C_WHEEL_R, z: zf });
+      b.cyl(0.07, 0.07, 0.05, STEEL, { x, y: C_WHEEL_R, z: z * 1.08, rx: Math.PI / 2 }, 8);
       // Leaf spring over the axle box.
       for (let k = 0; k < 4; k++)
-        b.box(0.62 - k * 0.12, 0.025, 0.1, 0x55595f, { x, y: 0.53 + k * 0.03, z: zf });
+        b.box(0.66 - k * 0.12, 0.028, 0.1, 0x55595f, { x, y: 0.54 + k * 0.032, z: zf });
+      // Brake block on the wheel.
+      b.box(0.08, 0.2, 0.08, 0x2a2b30, { x: x + (x > 0 ? 0.36 : -0.36), y: 0.3, z: z * 0.72 });
     }
   }
-  b.box(0.3, 0.16, 1.9, IRON, { y: 0.6 });
+  // End beams and the bolster across.
+  for (const sx of [-1, 1]) b.box(0.1, 0.16, 2.06, IRON, { x: sx * 1.0, y: 0.6 });
+  b.box(0.3, 0.18, 1.9, IRON, { y: 0.6 });
   return b.build()!;
 }
 
@@ -402,8 +407,56 @@ export class DetailedSteam extends SteamTrain {
       b.box(0.05, 0.12, 0.05, BRASS, { x: cx + 0.3, y: lo.cylinderY - 0.33, z: z * zc });
     }
 
-    // Boiler and firebox with brass bands and handrails; the smokebox with rivets and its round door.
-    const boilerX0 = cabFront - 0.1;
+    // The firebox behind the barrel: a round top that carries the boiler on, straight sides down to
+    // the running board, a brass flange where the barrel meets it, rivets and the lining of the cab.
+    const fireX1 = -0.3;
+    const FR = BOILER_R + 0.03;
+    {
+      const sec = (r: number) => {
+        const sh = new Shape();
+        sh.moveTo(-r, deck);
+        sh.lineTo(-r, by);
+        sh.absarc(0, by, r, Math.PI, 0, true);
+        sh.lineTo(r, deck);
+        sh.closePath();
+        return sh;
+      };
+      const along = (g: ExtrudeGeometry, x0: number) =>
+        g.applyMatrix4(new Matrix4().makeRotationY(Math.PI / 2).setPosition(x0, 0, 0));
+      const fb = new ExtrudeGeometry(sec(FR), { depth: fireX1 - cabFront, bevelEnabled: false, curveSegments: 14 });
+      b.add(along(fb, cabFront), s.boiler);
+      const fl = new ExtrudeGeometry(sec(FR + 0.03), { depth: 0.07, bevelEnabled: false, curveSegments: 14 });
+      b.add(along(fl, fireX1 - 0.07), s.trim);
+      // Rivets along the flange and the bottom edges, washout plugs on the shoulders.
+      for (let k = 0; k <= 16; k++) {
+        const a = (k / 16) * Math.PI;
+        b.box(0.03, 0.03, 0.03, shade(s.boiler, 1.5), {
+          x: fireX1 - 0.12,
+          y: by + Math.sin(a) * (FR + 0.01),
+          z: Math.cos(a) * (FR + 0.01),
+        });
+      }
+      for (const z of [-1, 1]) {
+        for (let x = cabFront + 0.1; x < fireX1 - 0.1; x += 0.13)
+          b.box(0.03, 0.03, 0.03, shade(s.boiler, 1.5), { x, y: deck + 0.08, z: z * (FR + 0.01) });
+        for (let k = 0; k < 3; k++)
+          b.cyl(0.035, 0.035, 0.04, BRASS, {
+            x: cabFront + 0.22 + k * 0.26,
+            y: by + Math.sin(0.85) * (FR + 0.01),
+            z: z * Math.cos(0.85) * (FR + 0.01),
+            rx: (z * Math.PI) / 2 - z * 0.85,
+          }, 6);
+        // Lining: a gold panel on each side, like the cab's.
+        const zz = z * (FR + 0.004);
+        const lx0 = cabFront + 0.08;
+        const lx1 = fireX1 - 0.16;
+        b.box(lx1 - lx0, 0.025, 0.01, s.trim, { x: (lx0 + lx1) / 2, y: deck + 0.18, z: zz });
+        b.box(lx1 - lx0, 0.025, 0.01, s.trim, { x: (lx0 + lx1) / 2, y: by - 0.05, z: zz });
+        for (const x of [lx0, lx1]) b.box(0.025, by - deck - 0.23, 0.01, s.trim, { x, y: (by + deck + 0.13) / 2, z: zz });
+      }
+    }
+    // The barrel with brass bands and handrails; the smokebox with rivets and its round door.
+    const boilerX0 = fireX1;
     b.cyl(
       BOILER_R,
       BOILER_R,
@@ -412,7 +465,7 @@ export class DetailedSteam extends SteamTrain {
       { x: (smokeX0 + boilerX0) / 2, y: by, rz: Math.PI / 2 },
       28,
     );
-    for (const bx of [-0.95, -0.1, 0.75, 1.62])
+    for (const bx of [0.3, 1.25])
       b.cyl(BOILER_R + 0.022, BOILER_R + 0.022, 0.07, s.trim, { x: bx, y: by, rz: Math.PI / 2 }, 28);
     b.cyl(
       BOILER_R + 0.045,
@@ -453,7 +506,7 @@ export class DetailedSteam extends SteamTrain {
       );
       door.applyMatrix4(new Matrix4().makeRotationZ(-Math.PI / 2).setPosition(smokeX1 + 0.01, by, 0));
       b.add(door, shade(s.smokebox, 1.15));
-      for (const dy of [-0.28, 0.28]) b.box(0.03, 0.06, 0.9, STEEL, { x: smokeX1 + 0.14, y: by + dy });
+      for (const dy of [-0.28, 0.28]) b.box(0.03, 0.06, 0.9, 0x8b939c, { x: smokeX1 + 0.14, y: by + dy });
       b.cyl(0.06, 0.06, 0.1, STEEL, { x: smokeX1 + 0.2, y: by, rz: Math.PI / 2 }, 10);
       b.box(0.03, 0.04, 0.32, STEEL, { x: smokeX1 + 0.25, y: by, rx: 0.6 });
     }
@@ -464,24 +517,11 @@ export class DetailedSteam extends SteamTrain {
         y: by + 0.36,
         z: hr,
       });
-      for (let hx = boilerX0 + 0.3; hx < smokeX1 - 0.2; hx += 0.62)
+      for (let hx = boilerX0 + 0.25; hx < smokeX1 - 0.2; hx += 0.62)
         b.box(0.025, 0.025, 0.1, STEEL, { x: hx, y: by + 0.36, z: z * (BOILER_R + 0.05) });
       // Clack valve and its pipe.
       b.cyl(0.07, 0.07, 0.12, BRASS, { x: 0.95, y: by + 0.55, z: z * 0.5, rx: z * 0.6 }, 8);
     }
-    // Firebox sides down between the frames, washout plugs.
-    for (const z of [-1, 1])
-      b.box(0.95, 1.0, 0.06, s.boiler, { x: boilerX0 + 0.45, y: by - 0.55, z: z * 0.76 });
-    for (let k = 0; k < 3; k++)
-      for (const z of [-1, 1])
-        b.cyl(
-          0.035,
-          0.035,
-          0.03,
-          BRASS,
-          { x: boilerX0 + 0.2 + k * 0.28, y: by + 0.48, z: z * 0.63, rx: (z * Math.PI) / 2 },
-          6,
-        );
 
     // Chimney, dome, sand box, safety valves and the whistle in front of the cab.
     {
@@ -523,7 +563,7 @@ export class DetailedSteam extends SteamTrain {
         [0.2, 0.3],
         [0, 0.32],
       ]);
-      sand.translate(-0.25, top - 0.06, 0);
+      sand.translate(0.02, top - 0.06, 0);
       b.add(sand, s.boiler);
       for (const z of [-0.12, 0.12]) b.cyl(0.05, 0.06, 0.22, BRASS, { x: -0.72, y: top + 0.08, z }, 8);
       b.cyl(0.035, 0.035, 0.32, STEEL, { x: lo.whistle.x, y: top + 0.14 }, 6);
@@ -947,7 +987,8 @@ export class DetailedSteam extends SteamTrain {
     const doorways = COACH_DOOR_X.map((d) => [d - COACH_DOORS.leafW, d + COACH_DOORS.leafW] as const);
     // Underframe: solebars, truss rods under the floor, battery box, steps under the doors.
     for (const z of [-1, 1]) {
-      b.box(x1 - x0, 0.16, 0.06, DARK, { x: 0, y: C_FLOOR - 0.14, z: z * 1.12 });
+      // (Shorter than the body: their ends must not meet the end walls' faces.)
+      b.box(x1 - x0 - 0.1, 0.16, 0.06, DARK, { x: 0, y: C_FLOOR - 0.14, z: z * 1.12 });
       for (const sx of [-1, 1]) {
         const a = new Vector3(sx * 2.6, C_FLOOR - 0.2, z * 0.75);
         const p = new Vector3(sx * 0.9, 0.62, z * 0.75);
@@ -958,7 +999,7 @@ export class DetailedSteam extends SteamTrain {
       for (const dx of COACH_DOOR_X) b.box(0.5, 0.03, 0.22, IRON, { x: dx, y: C_FLOOR - 0.42, z: z * 1.1 });
     }
     b.box(0.8, 0.32, 0.7, DARK, { y: C_FLOOR - 0.38, z: 0.35 });
-    b.box(x1 - x0, 0.08, 2.2, DARK, { y: C_FLOOR - 0.06 });
+    b.box(x1 - x0 - 0.1, 0.08, 2.2, DARK, { y: C_FLOOR - 0.06 });
     // Buffers and the gangway bellows at the ends.
     for (const sx of [-1, 1]) {
       for (const z of [-0.8, 0.8]) {
@@ -1087,6 +1128,9 @@ export class DetailedSteam extends SteamTrain {
         b.box(0.03, 1.1, 0.03, STEEL, { x: sx * (x1 + 0.04), y: C_FLOOR + 0.6, z: z * 0.48 });
       }
       b.box(0.14, 0.24, 2.3, DARK, { x: sx * (x1 + 0.05), y: 0.95 });
+      // The coupling hook with its screw link.
+      b.box(0.16, 0.08, 0.08, IRON, { x: sx * (x1 + 0.17), y: 0.92 });
+      b.torus(0.07, 0.018, IRON, { x: sx * (x1 + 0.26), y: 0.88, ry: Math.PI / 2 }, Math.PI * 2, 4, 10);
       b.box(0.36, 0.03, 0.6, IRON, { x: sx * (x1 + 0.15), y: C_FLOOR - 0.36 });
     }
     // Arched roof with a clerestory, its little windows and the torpedo vents; gutters along the eaves.

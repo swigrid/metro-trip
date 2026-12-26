@@ -1270,7 +1270,7 @@ export class DetailedMetro extends TrainBase {
       c.cone(0.06, 0.12, 0x9aa3ad, { x: tip + 0.36, y: 0.5, z: 0.08, rz: -Math.PI / 2 }, 6);
       c.box(0.02, 0.1, 0.1, 0x15171a, { x: tip + 0.315, y: 0.5, z: -0.08 });
       // The snowplough's blade: a yellow V low in front with black chevrons.
-      if (set.style === 'plough') {
+      if (set.style === 'plough' && front) {
         const a = 0.68;
         const half = 0.82;
         const bx = tip + 0.22;

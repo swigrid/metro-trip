@@ -254,7 +254,7 @@ function count(t: TrainBase): { tris: number; calls: number; shadow: number } {
 
 // ---------- the camera's views ----------
 
-type View = 'cela' | 'celo' | 'zadok' | 'podvozok' | 'strecha' | 'hra' | 'dialka';
+type View = 'cela' | 'celo' | 'zadok' | 'lavy' | 'pravy' | 'zhora' | 'podvozok' | 'strecha' | 'hra' | 'dialka';
 const views: Record<View, () => { eye: Vector3; at: Vector3; fov: number }> = {
   cela: () => ({ eye: new Vector3(12.8, 4.4, 16.8), at: new Vector3(0.6, 1.75, 0), fov: 40 }),
   celo: () => ({
@@ -262,6 +262,10 @@ const views: Record<View, () => { eye: Vector3; at: Vector3; fov: number }> = {
     at: new Vector3(len() / 2 + 0.2, 1.75, 0),
     fov: 40,
   }),
+  // Square from each side, and from above.
+  pravy: () => ({ eye: new Vector3(0, 2.2, 24), at: new Vector3(0, 1.7, 0), fov: 44 }),
+  lavy: () => ({ eye: new Vector3(0, 2.2, -24), at: new Vector3(0, 1.7, 0), fov: 44 }),
+  zhora: () => ({ eye: new Vector3(0.01, 30, 0.5), at: new Vector3(0, 1.5, 0), fov: 42 }),
   zadok: () => ({
     eye: new Vector3(-len() / 2 - 6.2, 3.6, 3.2),
     at: new Vector3(-len() / 2 + 0.6, 1.8, 0),
@@ -319,6 +323,9 @@ const VIEW_NAMES: Record<View, string> = {
   podvozok: 'Podvozok',
   strecha: 'Strecha a zberač',
   hra: 'Ako v hre',
+  lavy: 'Ľavý bok',
+  pravy: 'Pravý bok',
+  zhora: 'Zhora',
   dialka: 'Z diaľky',
 };
 
