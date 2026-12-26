@@ -108,6 +108,41 @@ test('train picker changes the train and remembers it', async ({ page }) => {
   await expect.poll(async () => ((await state(page)) as unknown as { train: string }).train).toBe('red');
 });
 
+/**
+ * The trains' pictures (the train button, the depot, the album) and the clips
+ * that cut their bands and aprons to the shape of the train: no clip id twice
+ * on the page, every picture clipped by the clip inside it.
+ */
+const trainClips = (page: Page) =>
+  page.evaluate(() => {
+    const pics = [...document.querySelectorAll('.train-btn svg, .pick > svg, .album-train svg, .ws-picture svg')];
+    const ids = pics.flatMap((p) => [...p.querySelectorAll('clipPath')].map((c) => c.id));
+    const twice = ids.filter((id) => document.querySelectorAll(`[id="${id}"]`).length !== 1);
+    const elsewhere = pics.flatMap((p) =>
+      [...p.querySelectorAll('[clip-path]')]
+        .map((e) => /url\(#(.+)\)/.exec(e.getAttribute('clip-path') ?? '')?.[1] ?? '')
+        .filter((id) => !p.contains(document.getElementById(id))),
+    );
+    return { count: ids.length, twice, elsewhere };
+  });
+
+test('every train picture has its own clip, also in the album while the depot is closed', async ({
+  page,
+}) => {
+  await page.goto('./?e2e&mode=trip&nosw&seed=3');
+  await page.locator('.train-btn').tap();
+  await expect(page.locator('.picker')).toBeVisible();
+  await page.locator('.pick[data-train="green"]').tap();
+  await expect(page.locator('.picker')).toBeHidden();
+  await page.locator('.album-btn').dispatchEvent('pointerdown');
+  // The meadow's page waits for the tram, a metro picture with a clip, like the depot's.
+  await expect(page.locator('.album-train svg')).toBeVisible();
+  const clips = await trainClips(page);
+  expect(clips.count).toBeGreaterThan(8);
+  expect(clips.twice).toEqual([]);
+  expect(clips.elsewhere).toEqual([]);
+});
+
 test('steam trains: picked like the metro, they smoke, whistle and need no wire', async ({ page }) => {
   const errors: string[] = [];
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));

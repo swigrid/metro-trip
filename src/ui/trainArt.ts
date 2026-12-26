@@ -28,7 +28,7 @@ const star = (x: number, y: number, r: number, fill: string) => {
 };
 /** A crescent moon at (x, y), radius r. */
 const moon = (x: number, y: number, r: number, fill: string) =>
-  `<path d="M${x + r * 0.35} ${y - r} a${r} ${r} 0 1 0 ${r * 0.65} ${r * 1.75} a${r * 0.8} ${r * 0.8} 0 0 1 ${-r * 0.65} ${-r * 1.75}Z" fill="${fill}"/>`;
+  `<path d="M${x + r * 0.35} ${y - r} a${r} ${r} 0 1 0 ${r * 0.65} ${r * 1.75} a${r * 1.25} ${r * 1.25} 0 0 1 ${-r * 0.65} ${-r * 1.75}Z" fill="${fill}"/>`;
 
 // ---------- the depot and the album ----------
 
@@ -61,14 +61,24 @@ const FRONT: Record<string, { body: string; ws: string; display: boolean }> = {
   },
 };
 
+/**
+ * Each picture's clip gets its own id: the same picture is on the page more than
+ * once (the train button, the depot, the album), and url(#id) takes the first
+ * element with that id, which may sit in a hidden depot and clip nothing.
+ */
+let clipSeq = 0;
+
 /** A metro train's front, coloured and shaped like its model (its nose, lamps, band and extras). */
 export function metroFront(t: MetroSet): string {
   const shape = t.style === 'tram' ? 'tram' : t.style === 'plough' ? 'flat' : t.nose;
   const f = FRONT[shape]!;
-  const id = `mf-${t.id}`;
+  const id = `mf-${t.id}-${++clipSeq}`;
   const body = hex(t.carBodies?.[0] ?? t.body);
   const stripe = hex(t.stripe);
   const warm = t.style === 'night';
+  // The night train's windscreen sits a little higher and smaller and its band
+  // lower, to make room for a whole moon and star between them.
+  const band = warm ? 29.2 : 27.5;
   let s = `<defs><clipPath id="${id}">${f.body}</clipPath></defs>`;
   // Pantograph on the roof (the snowplough's amber beacon beside it).
   s += `<path d="M17.5 2.2 H30.5 M24 2.2 L20.5 4.8 L24 7.5" stroke="${INK}" stroke-width="2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>`;
@@ -86,14 +96,16 @@ export function metroFront(t: MetroSet): string {
     ['#f39c12', '#f6c218', '#2ea84f', '#2e86de'].forEach((c, k) => {
       s += `<rect x="0" y="${27.5 + k * 1.2}" width="48" height="1.25" fill="${c}"/>`;
     });
-  else if (t.style !== 'tram') s += `<rect x="0" y="27.5" width="48" height="4.8" fill="${stripe}"/>`;
+  else if (t.style !== 'tram') s += `<rect x="0" y="${band}" width="48" height="4.8" fill="${stripe}"/>`;
   else s += `<rect x="0" y="27" width="48" height="1.2" fill="${body}"/>`;
   s += '</g>';
   // The windscreen in its dark frame, the driver inside.
   const frame = t.style === 'tram' ? body : MASK;
+  if (warm) s += '<g transform="translate(0 0.3) scale(1 0.88)">';
   s += `<path d="${f.ws}" fill="${warm ? WARM : GLASS}" stroke="${frame}" stroke-width="2.6" stroke-linejoin="round"/>`;
   if (t.style === 'tram') s += `<path d="M20 11.5 V24 M28 11.5 V24" stroke="${INK}" stroke-width="1.4"/>`;
   s += `<path d="M19.5 23.4 Q24 19.6 28.5 23.4Z" fill="${CAP}"/><circle cx="24" cy="18.6" r="2.5" fill="${SKIN}"/><path d="M21.3 17.4 Q24 14.4 26.7 17.4Z" fill="${CAP}"/>`;
+  if (warm) s += '</g>';
   if (f.display)
     s += `<rect x="17" y="7.9" width="14" height="2.4" rx="0.8" fill="${MASK}"/><rect x="21" y="8.6" width="8" height="1" fill="${hex(t.accent)}"/>`;
   // Lamps: a cluster on each side (tail lamp, head lamp, small lamp), the tram's one big lamp.
@@ -103,16 +115,17 @@ export function metroFront(t: MetroSet): string {
   } else
     for (const side of [-1, 1]) {
       const cx = 24 + side * 10.4;
-      s += `<rect x="${cx - 4.6}" y="27.8" width="9.2" height="4.2" rx="1.8" fill="${MASK}"/>`;
-      s += `<circle cx="${cx + side * 2.6}" cy="29.9" r="1" fill="${TAIL}"/>`;
-      s += `<circle cx="${cx - side * 0.1}" cy="29.9" r="1.6" fill="${LAMP}"/>`;
-      s += `<circle cx="${cx - side * 2.6}" cy="29.9" r="0.85" fill="${LAMP}"/>`;
+      const ly = band + 2.4;
+      s += `<rect x="${cx - 4.6}" y="${ly - 2.1}" width="9.2" height="4.2" rx="1.8" fill="${MASK}"/>`;
+      s += `<circle cx="${cx + side * 2.6}" cy="${ly}" r="1" fill="${TAIL}"/>`;
+      s += `<circle cx="${cx - side * 0.1}" cy="${ly}" r="1.6" fill="${LAMP}"/>`;
+      s += `<circle cx="${cx - side * 2.6}" cy="${ly}" r="0.85" fill="${LAMP}"/>`;
     }
   // The snowplough's hazard bars between its lamps, the night train's moon and star by its windscreen.
   if (t.style === 'plough')
     for (let x = 18.4; x < 29; x += 2.6)
       s += `<path d="M${x} 32.2 L${x + 2} 27.6" stroke="${INK}" stroke-width="1.2"/>`;
-  if (t.style === 'night') s += moon(14.5, 25.6, 1.9, stripe) + star(33.5, 25.6, 2.1, stripe);
+  if (warm) s += moon(13.6, 25.7, 2.7, stripe) + star(34.4, 25.7, 3.1, stripe);
   s += f.body.replace('/>', ` fill="none" stroke="${INK}" stroke-width="2"/>`);
   // Coupler and bogies; the snowplough's blade in front.
   s += `<rect x="21" y="40.5" width="6" height="2.6" rx="1" fill="#30353d" stroke="${INK}" stroke-width="1"/>`;
@@ -190,7 +203,7 @@ export function steamSide(t: SteamSet): string {
   // Cab, its window and roof.
   s += `<rect x="${cab0}" y="12.5" width="9" height="18.5" rx="1.5" fill="${hex(t.cab)}" ${o(2)}/>`;
   s += `<rect x="${cab0 + 2}" y="15.2" width="5" height="5.2" rx="1" fill="${t.express ? '#ffa14a' : '#1d2633'}"/>`;
-  s += `<path d="M${cab0 - 1} 12.4 H${cab1 + 1}" stroke="${hex(t.roof)}" stroke-width="2.6" stroke-linecap="round"/>`;
+  s += `<rect x="${cab0 - 1.4}" y="10.9" width="${cab1 - cab0 + 2.8}" height="2.8" rx="1.2" fill="${hex(t.roof)}" ${o(1.5)}/>`;
   // Head lamp (the express's big round one), its bell and wreath.
   if (t.express) {
     s += `<circle cx="42" cy="15.6" r="2.5" fill="${LAMP}" stroke="${trim}" stroke-width="1.2"/>`;
@@ -455,7 +468,7 @@ function steamEngineSide(
   }
   s += `<rect x="${X(-1.28)}" y="${Y(deck + 1.95)}" width="${(cabBack * -1 - 1.28) * px}" height="${1.95 * py}" rx="2" fill="${hex(t.cab)}" stroke="${INK}" stroke-width="2.5"/>`;
   s += `<rect x="${X(-1.4)}" y="${Y(deck + 1.7)}" width="${0.6 * px}" height="${0.65 * py}" rx="2" fill="${t.express ? '#ffa14a' : '#1d2633'}"/>`;
-  s += `<path d="M${X(-1.08)} ${Y(deck + 2.0)} H${X(cabBack - 0.15)}" stroke="${hex(t.roof)}" stroke-width="4" stroke-linecap="round"/>`;
+  s += `<rect x="${X(-1.08) - 2.5}" y="${Y(deck + 2.0) - 2.5}" width="${X(cabBack - 0.15) - X(-1.08) + 5}" height="5" rx="2" fill="${hex(t.roof)}" stroke="${INK}" stroke-width="2"/>`;
   // Running board, cylinder, wheels and rods, the cow catcher.
   s += `<rect x="${X(3.05)}" y="${Y(deck)}" width="${(3.05 - cabBack) * px}" height="${0.16 * py}" fill="${INK}"/>`;
   const drivers = three ? [1.5, 0.2, -1.1] : [0.5, -1.2];

@@ -25,6 +25,20 @@ describe('the pictures of the detailed trains', () => {
     }
   });
 
+  it('give every drawing its own clip id (the same train is on the page more than once)', () => {
+    const ids: string[] = [];
+    for (let k = 0; k < 3; k++)
+      for (const t of ALL_SETS) {
+        const icon = detailedIcon(t);
+        const own = [...icon.matchAll(/<clipPath id="([^"]+)"/g)].map((m) => m[1]!);
+        // Its clip-path points at its own clip.
+        for (const m of icon.matchAll(/clip-path="url\(#([^)]+)\)"/g)) expect(own, t.id).toContain(m[1]);
+        ids.push(...own);
+      }
+    expect(ids.length).toBeGreaterThan(0);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
   it('put the stickers on the same cars and places as the model', () => {
     for (const t of ALL_SETS)
       for (let n = 1; n <= STICKERS.length; n++) {
