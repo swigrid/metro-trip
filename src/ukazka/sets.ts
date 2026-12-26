@@ -9,4 +9,12 @@ export const PREVIEW_SETS: readonly { id: string; name: string }[] = [
   { id: 'night', name: 'Nočný vlak' },
   { id: 'rainbow', name: 'Dúhový vlak' },
   { id: 'steam-green', name: 'Zelený parný vlak' },
+  { id: 'steam-red', name: 'Červený parný vlak' },
+  { id: 'steam-blue', name: 'Modrý parný vlak' },
+  { id: 'steam-black', name: 'Čierny parný vlak' },
+  { id: 'steam-seaside', name: 'Vlak k moru' },
+  { id: 'steam-gold', name: 'Zlatý vlak' },
+  { id: 'steam-jungle', name: 'Vlak do džungle' },
+  { id: 'steam-harbour', name: 'Vlak do prístavu' },
+  { id: 'steam-christmas', name: 'Vianočný expres' },
 ];

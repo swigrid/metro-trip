@@ -9,7 +9,17 @@ import { TrainModel, type TrainBase, type TrainLook } from './train';
 import type { TrainSet } from './trainSets';
 
 /** The steam trains with a detailed design so far (the pattern for the others). */
-export const DETAILED_STEAM: readonly string[] = ['steam-green'];
+export const DETAILED_STEAM: readonly string[] = [
+  'steam-green',
+  'steam-red',
+  'steam-blue',
+  'steam-black',
+  'steam-seaside',
+  'steam-gold',
+  'steam-jungle',
+  'steam-harbour',
+  'steam-christmas',
+];
 
 /** A model for `set`: the detailed one when `detailed` (and there is one), otherwise today's. */
 export function buildTrain(set: TrainSet, detailed: boolean, look: TrainLook = {}): TrainBase {

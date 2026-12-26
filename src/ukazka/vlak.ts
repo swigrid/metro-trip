@@ -348,7 +348,12 @@ function paintUi(): void {
   const on = (b: boolean) => (b ? ' on' : '');
   panel.innerHTML = `
     <div class="row seg"><button data-a="model:dnes" class="${on(model === 'dnes')}">Dnešná</button><button data-a="model:novy" class="${on(model === 'novy')}">Nová</button></div>
-    <div class="row sets">${PREVIEW_SETS.map((p) => `<button data-a="set:${p.id}" class="${on(setId === p.id)}">${p.name}</button>`).join('')}</div>
+    <div class="row sets">${PREVIEW_SETS.filter((p) => !p.id.startsWith('steam'))
+      .map((p) => `<button data-a="set:${p.id}" class="${on(setId === p.id)}">${p.name}</button>`)
+      .join('')}</div>
+    <div class="row sets">${PREVIEW_SETS.filter((p) => p.id.startsWith('steam'))
+      .map((p) => `<button data-a="set:${p.id}" class="${on(setId === p.id)}">${p.name}</button>`)
+      .join('')}</div>
     <div class="row">${(Object.keys(VIEW_NAMES) as View[]).map((v) => `<button data-a="view:${v}" class="${on(view === v)}">${VIEW_NAMES[v]}</button>`).join('')}</div>
     <div class="row">
       <button data-a="night" class="${on(night)}">Noc</button>

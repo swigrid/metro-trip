@@ -145,12 +145,12 @@ export class SteamTrain extends TrainBase {
   /** Exhaust beats since the game last asked (for the "ch-ch" sound). */
   private beats = 0;
   /** The Christmas express's chimney, apart so it can grow out of the boiler when a train turns into it. */
-  private chimneyMesh: Mesh | null = null;
+  protected chimneyMesh: Mesh | null = null;
   /** The express's cab glowing from the firebox (it flickers). */
   private fireMat: MeshBasicMaterial | null = null;
   /** Passengers and elves in the express's windows: their waving arms (one instanced mesh, world space). */
   private arms: InstancedMesh | null = null;
-  private readonly wavers: { car: number; at: Vector3; side: number; phase: number }[] = [];
+  protected readonly wavers: { car: number; at: Vector3; side: number; phase: number }[] = [];
 
   constructor(
     readonly steam: SteamSet,

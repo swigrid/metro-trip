@@ -38,13 +38,14 @@ import {
   mirrored,
   MovingParts,
   pane,
+  paneAcross,
   roundRect,
   shadowProxy,
   simpleLook,
   turned,
 } from './detailKit';
 import { GeoBuilder } from './kit';
-import { shade } from './materials';
+import { MAT, shade } from './materials';
 import { BOILER_R, COACH_DOOR_X, COACH_DOORS, SteamTrain, WHEEL_Z } from './steamTrain';
 import { RAIL_TOP } from './trackView';
 import { BOGIE, CAR_GAP, CAR_LENGTH, type CarView, type TrainLook, type TrainUpdate } from './train';
@@ -308,7 +309,7 @@ export class DetailedSteam extends SteamTrain {
         vertexColors: true,
         side: DoubleSide,
         transparent: true,
-        opacity: 0.42,
+        opacity: this.steam.express ? 0.72 : 0.42,
         depthWrite: false,
         specular: 0xdfefff,
         shininess: 90,
@@ -322,6 +323,11 @@ export class DetailedSteam extends SteamTrain {
     this.kit = kit;
     this.insides = [];
     return kit;
+  }
+
+  /** Coach windows: blue-grey glass, or warm lit glass on the Christmas express. */
+  private paneTint(): [number, number] {
+    return this.steam.express ? [0xc0792c, 0xffd98e] : [0x1e3346, 0x7fa7c4];
   }
 
   private instanced(geo: BufferGeometry, mat: MeshPhongMaterial, n: number): InstancedMesh {
@@ -365,7 +371,9 @@ export class DetailedSteam extends SteamTrain {
     const inside = new GeoBuilder();
     const fire = new GeoBuilder();
     const cabFront = -1.28;
-    const cabBack = -L + 0.12;
+    // A tank engine (no tender) carries its coal in a bunker behind a shorter cab.
+    const tank = !s.tender;
+    const cabBack = tank ? -L + 0.74 : -L + 0.12;
     const smokeX0 = 1.86;
     const smokeX1 = L - 0.28;
 
@@ -393,7 +401,10 @@ export class DetailedSteam extends SteamTrain {
     b.box(0.16, 0.08, 0.08, IRON, { x: L + 0.02, y: deck - 0.34 });
     b.torus(0.07, 0.018, IRON, { x: L + 0.1, y: deck - 0.38, ry: Math.PI / 2 }, Math.PI * 2, 4, 10);
     // Front steps and the smokebox saddle.
-    for (const z of [-1, 1]) b.box(0.3, 0.03, 0.24, IRON, { x: L - 0.35, y: deck - 0.62, z: z * 1.0 });
+    for (const z of [-1, 1]) {
+      b.box(0.3, 0.03, 0.24, IRON, { x: L - 0.35, y: deck - 0.62, z: z * 1.0 });
+      b.box(0.03, 0.58, 0.2, IRON, { x: L - 0.36, y: deck - 0.33, z: z * 1.0 });
+    }
     b.box(0.8, 0.5, 1.0, DARK, { x: (smokeX0 + smokeX1) / 2, y: by - 0.75 });
 
     // Cylinders in their lagging with brass bands, the valve chests above, slide bars behind.
@@ -418,7 +429,11 @@ export class DetailedSteam extends SteamTrain {
       const bx1 = bx0 - R * 0.96 - 0.3;
       for (const dy of [-0.11, 0.11])
         b.box(bx0 - bx1, 0.035, 0.05, STEEL, { x: (bx0 + bx1) / 2, y: lo.cylinderY + dy, z: z * zc });
-      b.box(0.08, 0.5, 0.11, DARK, { x: bx1, y: lo.cylinderY + 0.15, z: z * (zc - 0.1) });
+      // The motion plate: from the slide bars up to the running board, between the coupling rod
+      // (z 0.98) and the main rod (z 1.12).
+      const mp0 = lo.cylinderY - 0.13;
+      const mp1 = deck - 0.055;
+      b.box(0.08, mp1 - mp0, 0.065, DARK, { x: bx1, y: (mp0 + mp1) / 2, z: z * 1.0625 });
       // Drain cocks.
       b.box(0.05, 0.12, 0.05, BRASS, { x: cx + 0.3, y: lo.cylinderY - 0.33, z: z * zc });
     }
@@ -573,26 +588,108 @@ export class DetailedSteam extends SteamTrain {
 
     // Chimney, dome, sand box, safety valves and the whistle in front of the cab.
     {
-      const ch = lathe([
-        [0.42, 0],
-        [0.33, 0.06],
-        [0.26, 0.18],
-        [0.24, 0.55],
-        [0.27, 0.78],
-        [0.27, 0.82],
-      ]);
-      ch.translate(lo.chimney.x, top - 0.06, 0);
-      b.add(ch, s.smokebox);
-      const cap = lathe([
-        [0.27, 0],
-        [0.36, 0.08],
-        [0.37, 0.18],
-        [0.33, 0.23],
-        [0.24, 0.23],
-        [0.22, 0.2],
-      ]);
-      cap.translate(lo.chimney.x, top + 0.76, 0);
-      b.add(cap, s.trim);
+      // The chimney, each set's own shape; the express's is a mesh apart (it grows out of the boiler).
+      const chim = s.express ? new GeoBuilder() : b;
+      const base = s.express ? 0 : top - 0.08;
+      const ox = s.express ? 0 : lo.chimney.x;
+      const put = (pts: readonly [number, number][], y: number, color: number) => {
+        const g = lathe(pts);
+        g.translate(ox, base + y, 0);
+        chim.add(g, color);
+      };
+      // [body, its rim or cap (from `at` up), the dark mouth: radius and height]
+      const shapes: Record<
+        SteamSet['chimney'],
+        { body: [number, number][]; rim: [number, number][]; at: number; mouth: [number, number] }
+      > = {
+        stack: {
+          body: [
+            [0.42, 0],
+            [0.33, 0.06],
+            [0.26, 0.2],
+            [0.24, 0.57],
+            [0.27, 0.8],
+            [0.27, 0.84],
+          ],
+          rim: [
+            [0.27, 0],
+            [0.36, 0.08],
+            [0.37, 0.18],
+            [0.33, 0.23],
+            [0.24, 0.23],
+            [0.22, 0.2],
+          ],
+          at: 0.84,
+          mouth: [0.235, 1.05],
+        },
+        balloon: {
+          body: [
+            [0.42, 0],
+            [0.31, 0.06],
+            [0.22, 0.2],
+            [0.22, 0.44],
+            [0.3, 0.54],
+            [0.58, 0.88],
+            [0.62, 0.94],
+          ],
+          rim: [
+            [0.62, 0],
+            [0.66, 0.03],
+            [0.66, 0.12],
+            [0.6, 0.14],
+            [0.55, 0.12],
+          ],
+          at: 0.94,
+          mouth: [0.565, 1.065],
+        },
+        capped: {
+          body: [
+            [0.45, 0],
+            [0.37, 0.06],
+            [0.31, 0.16],
+            [0.3, 0.44],
+          ],
+          rim: [
+            [0.3, 0],
+            [0.42, 0.04],
+            [0.43, 0.13],
+            [0.38, 0.17],
+            [0.27, 0.17],
+            [0.25, 0.15],
+          ],
+          at: 0.44,
+          mouth: [0.263, 0.595],
+        },
+        bell: {
+          body: [
+            [0.43, 0],
+            [0.32, 0.06],
+            [0.26, 0.18],
+            [0.27, 0.42],
+            [0.34, 0.64],
+            [0.43, 0.8],
+          ],
+          rim: [
+            [0.43, 0],
+            [0.47, 0.03],
+            [0.47, 0.1],
+            [0.42, 0.12],
+            [0.38, 0.1],
+          ],
+          at: 0.8,
+          mouth: [0.392, 0.905],
+        },
+      };
+      const sh = shapes[s.chimney];
+      put(sh.body, 0, s.smokebox);
+      put(sh.rim, sh.at, s.trim);
+      chim.cyl(sh.mouth[0], sh.mouth[0], 0.012, 0x111214, { x: ox, y: base + sh.mouth[1] }, 16);
+      if (s.express) {
+        const cm = new Mesh(indexed(chim.build()!), kit.body);
+        cm.position.set(lo.chimney.x, top - 0.08, 0);
+        this.chimneyMesh = cm;
+        g.add(cm);
+      }
       const dome = lathe([
         [0.45, 0],
         [0.36, 0.06],
@@ -603,7 +700,7 @@ export class DetailedSteam extends SteamTrain {
         [0, 0.53],
       ]);
       dome.translate(0.75, top - 0.08, 0);
-      b.add(dome, BRASS);
+      b.add(dome, s.trim);
       const sand = lathe([
         [0.36, 0],
         [0.27, 0.06],
@@ -666,8 +763,8 @@ export class DetailedSteam extends SteamTrain {
       }
       // Front plate: round windows either side of the boiler.
       const front = new Shape();
-      front.moveTo(-1.15, deck);
-      front.lineTo(1.15, deck);
+      front.moveTo(-1.15, deck + 0.008);
+      front.lineTo(1.15, deck + 0.008);
       front.lineTo(1.15, cabTop);
       front.lineTo(-1.15, cabTop);
       front.closePath();
@@ -728,7 +825,7 @@ export class DetailedSteam extends SteamTrain {
       });
       // Cab floor and the back of the firebox with gauges; the fire glows through its door.
       inside.box(cabLen - 0.004, 0.04, 2.2, 0x5a4a3a, { x: (cabFront + cabBack) / 2, y: deck + 0.023 });
-      inside.box(0.06, 1.3, 1.5, shade(s.boiler, 0.7), { x: cabFront - 0.05, y: deck + 0.65 });
+      inside.box(0.06, 1.3, 1.5, shade(s.boiler, 0.7), { x: cabFront - 0.05, y: deck + 0.652 });
       for (const z of [-0.35, 0, 0.35])
         inside.cyl(
           0.07,
@@ -765,8 +862,155 @@ export class DetailedSteam extends SteamTrain {
         b.box(0.3, 0.2, 0.08, DARK, { x: sx, y: 0.5, z: z * 0.55 });
       }
     }
-    // The trailing axle across, through its boxes.
+    // The driving axles across the frames, into the wheels.
+    for (const dx of lo.driverX) b.cyl(0.08, 0.08, 1.5, IRON, { x: dx, y: R, rx: Math.PI / 2 }, 8);
+    // The carrying axles across, through their boxes.
     for (const sx of lo.smallX) b.cyl(0.06, 0.06, 1.96, IRON, { x: sx, y: lo.smallR, rx: Math.PI / 2 }, 8);
+    // Two big driving wheels: a leading bogie in front, its side frames and the bolster it turns on.
+    const lead = lo.smallX.filter((x) => x > 0);
+    if (lead.length > 1) {
+      const x0 = Math.min(...lead);
+      const x1 = Math.max(...lead);
+      for (const z of [-1, 1])
+        b.box(x1 - x0 + 0.5, 0.12, 0.1, DARK, { x: (x0 + x1) / 2, y: lo.smallR + 0.06, z: z * 0.9 });
+      b.box(0.3, 0.12, 1.7, DARK, { x: (x0 + x1) / 2, y: 0.52 });
+    }
+    // The cow catcher: a grille of bars sloping from under the buffer beam down and forward to a
+    // point low in front, on a frame bolted under the beam.
+    if (s.cowcatcher) {
+      const yt = deck - 0.53;
+      const yb = 0.13;
+      const topTip = new Vector3(L + 0.06, yt, 0);
+      const botTip = new Vector3(L + 0.88, yb, 0);
+      for (const z of [-1, 1]) {
+        const topBack = new Vector3(L - 0.04, yt, z * 1.0);
+        const botBack = new Vector3(L + 0.46, yb, z * 0.82);
+        b.rod(topBack, topTip, 0.05, s.trim);
+        b.rod(botBack, botTip, 0.045, s.trim);
+        b.rod(topBack, botBack, 0.04, s.trim);
+        for (let k = 1; k <= 5; k++) {
+          const t = k / 6;
+          b.rod(
+            new Vector3().lerpVectors(topBack, topTip, t),
+            new Vector3().lerpVectors(botBack, botTip, t),
+            0.035,
+            s.trim,
+          );
+        }
+      }
+      b.rod(topTip, botTip, 0.045, s.trim);
+      // Its frame up to the beam.
+      b.box(0.1, 0.06, 2.0, DARK, { x: L - 0.1, y: yt + 0.02 });
+    }
+    // A tank engine: water tanks along the boiler, a bunker of coal behind the cab, buffers at the back.
+    if (tank) {
+      const ytop = deck + 1.08;
+      const x0 = cabFront + 0.03;
+      const x1 = 1.5;
+      const sec = new Shape();
+      sec.moveTo(-0.86, deck + 0.003);
+      sec.lineTo(-1.16, deck + 0.003);
+      sec.lineTo(-1.16, ytop - 0.09);
+      sec.quadraticCurveTo(-1.16, ytop, -1.07, ytop);
+      sec.lineTo(-0.86, ytop);
+      sec.closePath();
+      const tk = new ExtrudeGeometry(sec, { depth: x1 - x0, bevelEnabled: false, curveSegments: 4 });
+      // Shape (-z, y) extruded along x.
+      tk.applyMatrix4(new Matrix4().makeRotationY(Math.PI / 2).setPosition(x0, 0, 0));
+      b.add(tk.clone(), s.boiler);
+      b.add(mirrored(tk, 'z'), s.boiler);
+      for (const z of [-1, 1]) {
+        const zz = z * 1.164;
+        // A lined panel, rivets along the top and bottom, the filler cap.
+        b.box(x1 - x0 - 0.3, 0.025, 0.008, s.trim, { x: (x0 + x1) / 2, y: deck + 0.16, z: zz });
+        b.box(x1 - x0 - 0.3, 0.025, 0.008, s.trim, { x: (x0 + x1) / 2, y: ytop - 0.2, z: zz });
+        for (const x of [x0 + 0.15, x1 - 0.15])
+          b.box(0.025, ytop - deck - 0.385, 0.008, s.trim, { x, y: (deck + 0.16 + ytop - 0.2) / 2, z: zz });
+        for (let x = x0 + 0.1; x < x1 - 0.05; x += 0.16) {
+          b.box(0.03, 0.03, 0.02, shade(s.boiler, 1.4), { x, y: deck + 0.06, z: z * 1.167 });
+          b.box(0.03, 0.02, 0.03, shade(s.boiler, 1.4), { x, y: ytop + 0.006, z: z * 1.0 });
+        }
+        b.cyl(0.1, 0.1, 0.07, s.trim, { x: x1 - 0.3, y: ytop + 0.03, z: z * 1.0 }, 12);
+        b.cyl(0.07, 0.07, 0.03, shade(s.trim, 0.8), { x: x1 - 0.3, y: ytop + 0.075, z: z * 1.0 }, 10);
+      }
+      // The bunker behind the cab, heaped with coal.
+      const bx0 = -L + 0.14;
+      const bx1 = cabBack - 0.03;
+      b.box(bx1 - bx0, 1.02, 2.2, s.boiler, { x: (bx0 + bx1) / 2, y: deck + 0.513 });
+      for (const z of [-1, 1]) {
+        b.box(bx1 - bx0 - 0.16, 0.025, 0.008, s.trim, { x: (bx0 + bx1) / 2, y: deck + 0.16, z: z * 1.104 });
+        b.box(bx1 - bx0 - 0.16, 0.025, 0.008, s.trim, { x: (bx0 + bx1) / 2, y: deck + 0.84, z: z * 1.104 });
+      }
+      b.box(0.008, 0.025, 2.04, s.trim, { x: bx0 - 0.004, y: deck + 0.84 });
+      for (let k = 0; k < 4; k++)
+        b.dodeca(0.3, 0x17181b, {
+          x: bx0 + 0.18 + (k % 2) * 0.24,
+          y: deck + 1.04 + (k % 3) * 0.03,
+          z: (k - 1.5) * 0.45,
+          sy: 0.5,
+          ry: k,
+        });
+      // The cab's back plate with two round windows.
+      const backPlate = new Shape();
+      backPlate.moveTo(-1.15, deck);
+      backPlate.lineTo(1.15, deck);
+      backPlate.lineTo(1.15, deck + cabH);
+      backPlate.lineTo(-1.15, deck + cabH);
+      backPlate.closePath();
+      for (const z of [-0.55, 0.55]) {
+        const h = new Path();
+        h.absarc(z, deck + 1.45, 0.17, 0, Math.PI * 2, true);
+        backPlate.holes.push(h);
+        b.torus(
+          0.18,
+          0.022,
+          BRASS,
+          { x: cabBack - 0.03, y: deck + 1.45, z, ry: Math.PI / 2 },
+          Math.PI * 2,
+          6,
+          14,
+        );
+        glass.addPainted(paneAcross(cabBack, z - 0.12, z + 0.12, deck + 1.33, deck + 1.57, -1));
+      }
+      const bp = new ExtrudeGeometry(backPlate, { depth: 0.05, bevelEnabled: false, curveSegments: 10 });
+      bp.applyMatrix4(new Matrix4().makeRotationY(Math.PI / 2).setPosition(cabBack - 0.025, 0, 0));
+      b.add(bp, s.cab);
+      // Buffers and the coupling at the back.
+      // (Deep enough to reach the frames' ends.)
+      b.box(0.28, 0.44, 2.36, BEAM, { x: -L + 0.17, y: deck - 0.3 });
+      for (const z of [-0.8, 0.8]) {
+        b.cyl(0.075, 0.075, 0.32, IRON, { x: -L - 0.1, y: deck - 0.32, z, rz: Math.PI / 2 }, 8);
+        b.cyl(0.18, 0.18, 0.05, STEEL, { x: -L - 0.28, y: deck - 0.32, z, rz: Math.PI / 2 }, 14);
+      }
+      b.box(0.16, 0.08, 0.08, IRON, { x: -L - 0.02, y: deck - 0.34 });
+    }
+    // The Christmas express: a bell on the boiler and a wreath with a red bow on the smokebox door.
+    if (s.express) {
+      for (const z of [-0.25, 0.25]) b.box(0.06, 0.51, 0.04, s.smokebox, { x: 1.45, y: top + 0.195, z });
+      b.box(0.06, 0.06, 0.54, s.smokebox, { x: 1.45, y: top + 0.42 });
+      b.add(
+        lathe(
+          [
+            [0, 0],
+            [0.21, 0],
+            [0.2, 0.02],
+            [0.15, 0.1],
+            [0.12, 0.2],
+            [0.1, 0.28],
+            [0.06, 0.33],
+            [0, 0.34],
+          ],
+          14,
+        ).translate(1.45, top + 0.06, 0),
+        0xd4a537,
+      );
+      b.torus(0.32, 0.09, 0x1d5e3a, { x: smokeX1 + 0.2, y: by, ry: Math.PI / 2 }, Math.PI * 2, 6, 16);
+      for (const z of [-0.09, 0.09])
+        b.sphere(0.08, 0xd8342b, { x: smokeX1 + 0.28, y: by - 0.33, z, sz: 1.4 }, 6, 4);
+      // The firebox's glow fills the cab: its side windows shine orange and flicker.
+      for (const z of [-1, 1])
+        fire.box(0.58, 0.6, 0.02, 0xffffff, { x: cabFront - 0.42, y: deck + 1.375, z: z * 1.1 });
+    }
     // Lamps: one on top of the smokebox front, two on the buffer beam (their lenses glow).
     const lit = new GeoBuilder();
     const lamp = (x: number, y: number, z: number) => {
@@ -775,7 +1019,14 @@ export class DetailedSteam extends SteamTrain {
       lit.cyl(0.07, 0.07, 0.03, 0xffffff, { x: x + 0.11, y, z, rz: Math.PI / 2 }, 12);
       this.addHalo(g, x + 0.3, y, z);
     };
-    lamp(smokeX1 - 0.05, top + 0.12, 0);
+    if (s.express) {
+      // The express's big round head lamp on the smokebox, its ring and visor.
+      b.cyl(0.3, 0.34, 0.4, s.smokebox, { x: smokeX1 + 0.05, y: top + 0.36, rz: Math.PI / 2 }, 16);
+      b.cyl(0.36, 0.36, 0.06, s.trim, { x: smokeX1 + 0.28, y: top + 0.36, rz: Math.PI / 2 }, 16);
+      b.box(0.3, 0.05, 0.62, s.smokebox, { x: smokeX1 + 0.2, y: top + 0.745 });
+      lit.cyl(0.29, 0.29, 0.03, 0xffffff, { x: smokeX1 + 0.325, y: top + 0.36, rz: Math.PI / 2 }, 16);
+      this.addHalo(g, smokeX1 + 0.6, top + 0.36, 0);
+    } else lamp(smokeX1 - 0.05, top + 0.12, 0);
     for (const z of [-0.6, 0.6]) lamp(L - 0.1, deck + 0.13, z);
 
     const body = new Mesh(indexed(b.build()!), kit.body);
@@ -1181,6 +1432,7 @@ export class DetailedSteam extends SteamTrain {
             C_WIN[1] - 0.01,
             z * (C_HALF - 0.045),
             z,
+            ...this.paneTint(),
           ),
         );
       }
@@ -1278,6 +1530,45 @@ export class DetailedSteam extends SteamTrain {
         inside.box(0.03, 0.14, 0.08, 0x4a3420, { x, y: C_WIN[1] - 0.01, z: z * 1.11 });
     }
     for (const wx of C_WIN_X) inside.sphere(0.07, 0xfff4d8, { x: wx, y: C_EAVE - 0.1 }, 8, 5);
+    // The Christmas express: passengers and elves at the lit windows (some wave, see SteamTrain.wave)
+    // and a string of coloured lights along the eaves.
+    if (s.express) {
+      const car = this.cars.length;
+      const SHADE = 0x3a2a26;
+      let k = car * 7;
+      for (const z of [-1, 1])
+        for (const wx of C_WIN_X) {
+          k++;
+          if (k % 4 === 0) continue;
+          const elf = k % 3 === 0;
+          const facing = k % 2 ? 1 : -1;
+          const px = wx + facing * 0.3;
+          const zz = z * 1.04;
+          inside.box(0.3, 0.75, 0.2, SHADE, { x: px, y: C_FLOOR + 0.795, z: zz });
+          inside.sphere(0.11, SHADE, { x: px, y: C_FLOOR + 1.27, z: zz }, 8, 6);
+          if (elf) inside.cone(0.1, 0.24, SHADE, { x: px - 0.03, y: C_FLOOR + 1.47, z: zz, rz: 0.3 }, 5);
+          else inside.cyl(0.11, 0.12, 0.08, SHADE, { x: px, y: C_FLOOR + 1.39, z: zz }, 8);
+          if (k % 2)
+            this.wavers.push({
+              car,
+              at: new Vector3(px + 0.17, C_FLOOR + 0.98, z * 1.1),
+              side: z,
+              phase: k * 1.7,
+            });
+        }
+      const lights = new GeoBuilder();
+      const BULBS = [0xff3b30, 0x34c759, 0xffd23f, 0x32ade6];
+      for (const z of [-1, 1])
+        for (let i = 0; i < 9; i++)
+          lights.sphere(
+            0.06,
+            BULBS[(i + (z > 0 ? 2 : 0)) % BULBS.length]!,
+            { x: x0 + 0.3 + (i * (x1 - x0 - 0.6)) / 8, y: C_EAVE, z: z * (C_HALF + 0.1) },
+            6,
+            4,
+          );
+      g.add(new Mesh(lights.build()!, MAT.glow));
+    }
     // Tail lamps on the back of the last coach (they glow red).
     let tail: Mesh | null = null;
     if (last) {
@@ -1336,7 +1627,9 @@ export class DetailedSteam extends SteamTrain {
     b.box(0.03, 0.18, 0.04, BRASS, { x: w / 2 - 0.08, y: -0.05, z: 0.02 });
     b.box(w - 0.06, 0.4, 0.008, shade(s.coachLower, 1.25), { y: -h / 2 + 0.45, z: 0.003 });
     const gl = new GeoBuilder();
-    gl.addPainted(pane(win.x0 + 0.01, win.x1 - 0.01, win.y0 + 0.01, win.y1 - 0.01, -0.03, 1));
+    gl.addPainted(
+      pane(win.x0 + 0.01, win.x1 - 0.01, win.y0 + 0.01, win.y1 - 0.01, -0.03, 1, ...this.paneTint()),
+    );
     const body = indexed(b.build()!);
     const glass = indexed(gl.build()!);
     this.owned.push(body, glass);
@@ -1424,7 +1717,8 @@ export class DetailedSteam extends SteamTrain {
   override update(u: TrainUpdate): void {
     super.update(u);
     const k = this.windowMat.emissiveIntensity;
-    this.kit.glass.emissiveIntensity = k * 0.5;
-    this.kit.inside.emissiveIntensity = k * 0.45;
+    const warm = this.steam.express;
+    this.kit.glass.emissiveIntensity = k * (warm ? 0.95 : 0.5);
+    this.kit.inside.emissiveIntensity = k * (warm ? 0.85 : 0.45);
   }
 }
