@@ -1,0 +1,1281 @@
+/*
+ * The detailed steam train (a design proposal, shown only with `?vlak=novy`):
+ * the pattern for every steam train of the game, made first for the green
+ * one. Everything a steam train does stays as it is (smoke on every beat,
+ * the whistle's steam, hissing cylinders, the doors of the coaches); the
+ * model is new: a boiler with brass bands and rivets, a smokebox with its
+ * round door, a flared chimney, brass dome and whistle, handrails, a cab
+ * with round front windows, the driver and a glowing firebox, cylinders and
+ * slide bars, spoked driving wheels with counterweights and the rods and
+ * valve gear moving with them, a tender heaped with coal, and coaches with
+ * panelled sides, a clerestory roof, benches inside and bogies that follow
+ * the curves. Our own design: no real engine, livery or lettering.
+ */
+import type { Group } from 'three';
+import {
+  BufferGeometry,
+  Color,
+  DoubleSide,
+  ExtrudeGeometry,
+  Float32BufferAttribute,
+  InstancedMesh,
+  LatheGeometry,
+  Matrix4,
+  Mesh,
+  MeshBasicMaterial,
+  MeshLambertMaterial,
+  MeshPhongMaterial,
+  Path,
+  Quaternion,
+  Shape,
+  ShapeGeometry,
+  Sphere,
+  Vector2,
+  Vector3,
+} from 'three';
+import { mirrored, MovingParts, pane, roundRect, shadowProxy, turned } from './detailKit';
+import { GeoBuilder } from './kit';
+import { shade } from './materials';
+import { BOILER_R, COACH_DOOR_X, COACH_DOORS, SteamTrain, WHEEL_Z } from './steamTrain';
+import { RAIL_TOP } from './trackView';
+import { BOGIE, CAR_GAP, CAR_LENGTH, type CarView, type TrainLook, type TrainUpdate } from './train';
+import type { SteamSet } from './trainSets';
+
+const L = CAR_LENGTH / 2;
+const DARK = 0x24262b;
+const IRON = 0x34373e;
+const STEEL = 0xaab2bb;
+const BRASS = 0xd9a93c;
+const BEAM = 0xb8322a;
+const GASKET = 0x15181d;
+
+/** Coaches: floor (door sill), side, roof and how wide. */
+const C_FLOOR = COACH_DOORS.bottom;
+const C_HALF = COACH_DOORS.halfWidth;
+const C_WAIST = 1.8;
+const C_EAVE = 2.86;
+const C_WIN = [1.95, 2.64] as const;
+const C_WIN_X = [-1.35, -0.45, 0.45, 1.35] as const;
+const C_WIN_W = 0.62;
+const C_WHEEL_R = 0.36;
+const C_AXLE_X = 0.58;
+const T_WHEEL_R = 0.45;
+const T_AXLES = [-1.9, 0, 1.9] as const;
+const INSIDE_OUT = 34;
+const INSIDE_IN = 30;
+
+const tA = new Vector3();
+const tB = new Vector3();
+const tC = new Vector3();
+const tM = new Matrix4();
+const tM2 = new Matrix4();
+const tM3 = new Matrix4();
+const tQ = new Quaternion();
+const tS = new Vector3();
+const tE = new Vector3();
+const tF = new Vector3();
+const tG = new Vector3();
+const tH = new Vector3();
+const Z = new Vector3(0, 0, 1);
+/** Marks a coach's doors until the train's instanced leaves exist (it is never drawn). */
+const DOORS_MARK = new InstancedMesh(new BufferGeometry(), new MeshBasicMaterial(), 0);
+
+/** Materials and parts the build sets up (made while the base class builds, so no field initialisers). */
+interface Kit {
+  body: MeshPhongMaterial;
+  glass: MeshPhongMaterial;
+  inside: MeshLambertMaterial;
+  fire: MeshBasicMaterial;
+}
+
+/** One side's valve gear and rods, recomputed every frame. */
+interface Gear {
+  parts: MovingParts;
+  drivers: InstancedMesh;
+  small: InstancedMesh;
+  tender: InstancedMesh | null;
+  /** Main rod length, crank radius, the main (driven) wheel and where the expansion link pivots. */
+  rodLen: number;
+  crank: number;
+  main: number;
+  link: Vector2;
+  ecc: number;
+  /** Where the crosshead, slide bars and main rod run across (z). */
+  zRod: number;
+}
+
+/**
+ * A spoked wheel lying in the x-y plane, its outer face towards +z: steel
+ * tyre and flange, the rim, tapered spokes, hub, a crescent counterweight
+ * and (on a driving wheel) the crank boss with its pin at angle 0.
+ */
+function spokedWheel(
+  r: number,
+  color: number,
+  spokes: number,
+  crank: number | null,
+  seg = 18,
+): BufferGeometry {
+  const b = new GeoBuilder();
+  // Tyre with its flange towards the inside (-z), and the rim inside it.
+  b.add(
+    turned(
+      [
+        [r - 0.06, -0.06],
+        [r + 0.04, -0.06],
+        [r + 0.04, -0.035],
+        [r, -0.035],
+        [r, 0.06],
+        [r - 0.06, 0.06],
+      ],
+      seg,
+    ),
+    0x7d838c,
+  );
+  b.add(
+    turned(
+      [
+        [r * 0.8, -0.05],
+        [r - 0.06, -0.05],
+        [r - 0.06, 0.05],
+        [r * 0.8, 0.05],
+        [r * 0.8, -0.05],
+      ],
+      seg,
+    ),
+    color,
+  );
+  for (let k = 0; k < spokes; k++) {
+    const a = ((k + 0.5) / spokes) * Math.PI * 2;
+    b.box(r * 0.62, 0.045, 0.06, color, { x: Math.cos(a) * r * 0.5, y: Math.sin(a) * r * 0.5, rz: a });
+  }
+  b.cyl(r * 0.22, r * 0.24, 0.12, color, { rx: Math.PI / 2 }, 10);
+  b.cyl(0.05, 0.05, 0.15, STEEL, { rx: Math.PI / 2 }, 6);
+  if (crank !== null) {
+    // Counterweight opposite the crank: a crescent between the spokes.
+    const s = new Shape();
+    s.absarc(0, 0, r * 0.8, Math.PI - 0.75, Math.PI + 0.75, false);
+    s.absarc(0, 0, r * 0.32, Math.PI + 0.75, Math.PI - 0.75, true);
+    const cw = new ExtrudeGeometry(s, { depth: 0.08, bevelEnabled: false, curveSegments: 5 });
+    cw.translate(0, 0, -0.04);
+    b.add(cw, color);
+    b.cyl(0.1, 0.12, 0.07, color, { x: crank, z: 0.07, rx: Math.PI / 2 }, 8);
+    b.cyl(0.05, 0.05, 0.3, STEEL, { x: crank, z: 0.14, rx: Math.PI / 2 }, 6);
+  }
+  return b.build()!;
+}
+
+/** A coach bogie of the old style: plate frames, axle boxes and leaf springs. */
+function coachBogie(): BufferGeometry {
+  const b = new GeoBuilder();
+  for (const z of [-1, 1]) {
+    const zf = z * 0.98;
+    b.box(1.9, 0.14, 0.08, IRON, { y: 0.62, z: zf });
+    b.box(0.9, 0.12, 0.08, IRON, { y: 0.46, z: zf });
+    for (const x of [-C_AXLE_X, C_AXLE_X]) {
+      b.box(0.26, 0.26, 0.16, DARK, { x, y: C_WHEEL_R, z: zf });
+      b.cyl(0.07, 0.07, 0.05, STEEL, { x, y: C_WHEEL_R, z: z * 1.07, rx: Math.PI / 2 }, 8);
+      // Leaf spring over the axle box.
+      for (let k = 0; k < 4; k++)
+        b.box(0.62 - k * 0.12, 0.025, 0.1, 0x55595f, { x, y: 0.53 + k * 0.03, z: zf });
+    }
+  }
+  b.box(0.3, 0.16, 1.9, IRON, { y: 0.6 });
+  return b.build()!;
+}
+
+/** A coach's wheelset: two small disc wheels with flanges on their axle. */
+function coachWheels(): BufferGeometry {
+  const b = new GeoBuilder();
+  const r = C_WHEEL_R;
+  b.cyl(0.06, 0.06, 1.5, IRON, { rx: Math.PI / 2 }, 6);
+  for (const z of [-1, 1]) {
+    const w = new GeoBuilder();
+    w.add(
+      turned(
+        [
+          [r - 0.05, -0.07],
+          [r + 0.035, -0.07],
+          [r + 0.035, -0.045],
+          [r, -0.045],
+          [r, 0.05],
+          [r - 0.05, 0.05],
+          [0.07, 0.055],
+        ],
+        12,
+      ),
+      0x4a4e55,
+    );
+    w.cyl(0.07, 0.07, 0.12, STEEL, { rx: Math.PI / 2 }, 6);
+    const g = w.build()!;
+    if (z < 0) b.addPainted(mirrored(g, 'z'), new Matrix4().makeTranslation(0, 0, -WHEEL_Z));
+    else b.addPainted(g, new Matrix4().makeTranslation(0, 0, WHEEL_Z));
+  }
+  return b.build()!;
+}
+
+/** A lathe-turned part (chimney, dome, whistle): profile points (radius, height). */
+function lathe(pts: readonly [number, number][], seg = 18): BufferGeometry {
+  return new LatheGeometry(
+    pts.map(([r, y]) => new Vector2(r, y)),
+    seg,
+  );
+}
+
+/** A pane of glass across a coach's end at `x`, facing along the train (`facing`). */
+function paneEnd(
+  x: number,
+  z0: number,
+  z1: number,
+  y0: number,
+  y1: number,
+  facing: number,
+): BufferGeometry | null {
+  const g = pane(z0, z1, y0, y1, 0, 1, 0x1e3346, 0x7fa7c4);
+  if (!g) return null;
+  // The pane is drawn in the x-y plane facing +z; turned to face along x.
+  g.applyMatrix4(new Matrix4().makeRotationY((facing * Math.PI) / 2).setPosition(x, 0, 0));
+  if (facing < 0) {
+    // Turning by -90 degrees puts z0..z1 the other way round: mirror it back across the car.
+    return mirrored(g, 'z');
+  }
+  return g;
+}
+
+/** The detailed steam train. */
+export class DetailedSteam extends SteamTrain {
+  declare private kit: Kit;
+  declare private gear: Gear;
+  declare private leaves: InstancedMesh;
+  declare private leafGlass: InstancedMesh;
+  declare private bogies: InstancedMesh;
+  declare private bogieWheels: InstancedMesh;
+  declare private insides: { mesh: Mesh; car: number; shown: boolean }[];
+  declare private cam: Vector3;
+
+  constructor(set: SteamSet, look: TrainLook = {}) {
+    super(set, look);
+    const kit = this.mats();
+    // Today's wheels and rods give way to the new running gear.
+    for (const m of [this.wheels, this.rods]) {
+      m.removeFromParent();
+      m.geometry.dispose();
+    }
+    this.buildGear(kit);
+    // Coach doors with windows, bogies and their wheels: instanced for the whole train.
+    const coaches = this.cars.filter((c) => c.doors !== null).length;
+    const leaf = this.leafGeometry();
+    this.leaves = this.instanced(leaf.body, kit.body, coaches * 4);
+    this.leafGlass = this.instanced(leaf.glass, kit.glass, coaches * 4);
+    for (const c of this.cars) if (c.doors) c.doors = this.leaves;
+    const bg = coachBogie();
+    const bw = coachWheels();
+    this.owned.push(bg, bw);
+    this.bogies = this.instanced(bg, kit.body, coaches * 2);
+    this.bogieWheels = this.instanced(bw, kit.body, coaches * 4);
+    this.cam = new Vector3(Infinity, 0, 0);
+    this.animateWheels();
+    this.setDoors(0, 0);
+  }
+
+  /** The materials, made the first time the build needs them. */
+  private mats(): Kit {
+    if (this.kit) return this.kit;
+    const kit: Kit = {
+      body: new MeshPhongMaterial({ vertexColors: true, specular: 0x2a2a2a, shininess: 30 }),
+      glass: new MeshPhongMaterial({
+        vertexColors: true,
+        side: DoubleSide,
+        transparent: true,
+        opacity: 0.42,
+        depthWrite: false,
+        specular: 0xdfefff,
+        shininess: 90,
+        emissive: 0xffd98a,
+        emissiveIntensity: 0,
+      }),
+      inside: new MeshLambertMaterial({ vertexColors: true, emissive: 0x8c7a5c, emissiveIntensity: 0 }),
+      fire: new MeshBasicMaterial({ color: 0xff8a2a }),
+    };
+    this.owned.push(kit.body, kit.glass, kit.inside, kit.fire);
+    this.kit = kit;
+    this.insides = [];
+    return kit;
+  }
+
+  private instanced(geo: BufferGeometry, mat: MeshPhongMaterial, n: number): InstancedMesh {
+    const m = new InstancedMesh(geo, mat, Math.max(1, n));
+    m.count = n;
+    m.frustumCulled = false;
+    m.raycast = () => undefined;
+    this.group.add(m);
+    return m;
+  }
+
+  private addInside(g: Group, geo: BufferGeometry | null): void {
+    if (!geo) return;
+    const m = new Mesh(geo, this.mats().inside);
+    g.add(m);
+    this.insides.push({ mesh: m, car: this.cars.length, shown: true });
+  }
+
+  private watch(mesh: Mesh): void {
+    mesh.onBeforeRender = ((
+      _r: unknown,
+      _s: unknown,
+      cam: { isPerspectiveCamera?: boolean; position: Vector3 },
+    ) => {
+      if (cam.isPerspectiveCamera && this.cam) this.cam.copy(cam.position);
+    }) as unknown as Mesh['onBeforeRender'];
+  }
+
+  // ---------- the engine ----------
+
+  protected override buildLoco(g: Group): CarView {
+    const kit = this.mats();
+    const s = this.steam;
+    const lo = this.loco;
+    const R = lo.driverR;
+    const deck = lo.deck;
+    const by = lo.boilerY;
+    const top = by + BOILER_R;
+    const b = new GeoBuilder();
+    const glass = new GeoBuilder();
+    const inside = new GeoBuilder();
+    const fire = new GeoBuilder();
+    const cabFront = -1.28;
+    const cabBack = -L + 0.12;
+    const smokeX0 = 1.86;
+    const smokeX1 = L - 0.28;
+
+    // Frames, the running board with its valance and the buffer beam with buffers and coupling.
+    for (const z of [-1, 1])
+      b.box(CAR_LENGTH - 0.5, deck - 0.55, 0.08, DARK, { x: 0.05, y: (deck + 0.45) / 2 + 0.05, z: z * 0.55 });
+    b.box(L - 0.05 - cabFront, 0.06, 2.3, DARK, { x: (L - 0.05 + cabFront) / 2, y: deck - 0.03 });
+    for (const z of [-1, 1]) {
+      b.box(L - 0.05 - cabFront, 0.16, 0.04, DARK, {
+        x: (L - 0.05 + cabFront) / 2,
+        y: deck - 0.12,
+        z: z * 1.15,
+      });
+      b.box(L - 0.05 - cabFront, 0.025, 0.045, s.trim, {
+        x: (L - 0.05 + cabFront) / 2,
+        y: deck - 0.14,
+        z: z * 1.155,
+      });
+    }
+    b.box(0.18, 0.44, 2.36, BEAM, { x: L - 0.12, y: deck - 0.3 });
+    for (const z of [-0.8, 0.8]) {
+      b.cyl(0.075, 0.075, 0.32, IRON, { x: L + 0.1, y: deck - 0.32, z, rz: Math.PI / 2 }, 8);
+      b.cyl(0.18, 0.18, 0.05, STEEL, { x: L + 0.28, y: deck - 0.32, z, rz: Math.PI / 2 }, 14);
+    }
+    b.box(0.16, 0.08, 0.08, IRON, { x: L + 0.02, y: deck - 0.34 });
+    b.torus(0.07, 0.018, IRON, { x: L + 0.13, y: deck - 0.38, ry: Math.PI / 2 }, Math.PI * 2, 4, 10);
+    // Front steps and the smokebox saddle.
+    for (const z of [-1, 1]) b.box(0.3, 0.03, 0.24, IRON, { x: L - 0.35, y: deck - 0.62, z: z * 1.0 });
+    b.box(0.8, 0.5, 1.0, DARK, { x: (smokeX0 + smokeX1) / 2, y: by - 0.75 });
+
+    // Cylinders in their lagging with brass bands, the valve chests above, slide bars behind.
+    const cx = lo.crossheadX - 0.2;
+    const zc = 1.12;
+    for (const z of [-1, 1]) {
+      b.cyl(0.3, 0.3, 0.84, s.boiler, { x: cx, y: lo.cylinderY, z: z * zc, rz: Math.PI / 2 }, 18);
+      for (const dx of [-0.43, 0.43])
+        b.cyl(0.32, 0.32, 0.05, STEEL, { x: cx + dx, y: lo.cylinderY, z: z * zc, rz: Math.PI / 2 }, 18);
+      b.cyl(0.31, 0.31, 0.04, s.trim, { x: cx, y: lo.cylinderY, z: z * zc, rz: Math.PI / 2 }, 18);
+      b.cyl(
+        0.17,
+        0.17,
+        0.7,
+        s.boiler,
+        { x: cx + 0.05, y: lo.cylinderY + 0.42, z: z * (zc - 0.12), rz: Math.PI / 2 },
+        12,
+      );
+      b.cyl(0.06, 0.06, 0.2, STEEL, { x: cx + 0.47, y: lo.cylinderY, z: z * zc, rz: Math.PI / 2 }, 8);
+      // Slide bars from the cylinder back to the motion plate.
+      const bx0 = cx - 0.42;
+      const bx1 = bx0 - R * 0.96 - 0.3;
+      for (const dy of [-0.11, 0.11])
+        b.box(bx0 - bx1, 0.035, 0.05, STEEL, { x: (bx0 + bx1) / 2, y: lo.cylinderY + dy, z: z * zc });
+      b.box(0.08, 0.5, 0.12, DARK, { x: bx1, y: lo.cylinderY + 0.15, z: z * (zc - 0.1) });
+      // Drain cocks.
+      b.box(0.05, 0.12, 0.05, BRASS, { x: cx + 0.3, y: lo.cylinderY - 0.33, z: z * zc });
+    }
+
+    // Boiler and firebox with brass bands and handrails; the smokebox with rivets and its round door.
+    const boilerX0 = cabFront - 0.1;
+    b.cyl(
+      BOILER_R,
+      BOILER_R,
+      smokeX0 - boilerX0,
+      s.boiler,
+      { x: (smokeX0 + boilerX0) / 2, y: by, rz: Math.PI / 2 },
+      28,
+    );
+    for (const bx of [-0.95, -0.1, 0.75, 1.62])
+      b.cyl(BOILER_R + 0.022, BOILER_R + 0.022, 0.07, s.trim, { x: bx, y: by, rz: Math.PI / 2 }, 28);
+    b.cyl(
+      BOILER_R + 0.045,
+      BOILER_R + 0.045,
+      smokeX1 - smokeX0,
+      s.smokebox,
+      { x: (smokeX0 + smokeX1) / 2, y: by, rz: Math.PI / 2 },
+      28,
+    );
+    b.cyl(
+      BOILER_R + 0.07,
+      BOILER_R + 0.07,
+      0.06,
+      shade(s.smokebox, 1.3),
+      { x: smokeX1 - 0.02, y: by, rz: Math.PI / 2 },
+      28,
+    );
+    for (const rx of [smokeX0 + 0.06, smokeX1 - 0.1])
+      for (let k = 0; k < 22; k++) {
+        const a = (k / 22) * Math.PI * 2;
+        b.box(0.035, 0.035, 0.035, shade(s.smokebox, 1.6), {
+          x: rx,
+          y: by + Math.sin(a) * (BOILER_R + 0.05),
+          z: Math.cos(a) * (BOILER_R + 0.05),
+        });
+      }
+    {
+      // The smokebox door: a shallow dome, its ring, two hinge straps and the dart handle.
+      const door = new LatheGeometry(
+        [
+          new Vector2(0.72, 0),
+          new Vector2(0.7, 0.05),
+          new Vector2(0.58, 0.1),
+          new Vector2(0.36, 0.14),
+          new Vector2(0, 0.155),
+        ],
+        24,
+      );
+      door.applyMatrix4(new Matrix4().makeRotationZ(-Math.PI / 2).setPosition(smokeX1 + 0.01, by, 0));
+      b.add(door, shade(s.smokebox, 1.15));
+      for (const dy of [-0.28, 0.28]) b.box(0.03, 0.06, 0.9, STEEL, { x: smokeX1 + 0.14, y: by + dy });
+      b.cyl(0.06, 0.06, 0.1, STEEL, { x: smokeX1 + 0.2, y: by, rz: Math.PI / 2 }, 10);
+      b.box(0.03, 0.04, 0.32, STEEL, { x: smokeX1 + 0.25, y: by, rx: 0.6 });
+    }
+    for (const z of [-1, 1]) {
+      const hr = z * (BOILER_R + 0.1);
+      b.box(smokeX1 - boilerX0 - 0.3, 0.025, 0.025, STEEL, {
+        x: (smokeX1 + boilerX0) / 2,
+        y: by + 0.36,
+        z: hr,
+      });
+      for (let hx = boilerX0 + 0.3; hx < smokeX1 - 0.2; hx += 0.62)
+        b.box(0.025, 0.025, 0.1, STEEL, { x: hx, y: by + 0.36, z: z * (BOILER_R + 0.05) });
+      // Clack valve and its pipe.
+      b.cyl(0.07, 0.07, 0.12, BRASS, { x: 0.95, y: by + 0.55, z: z * 0.5, rx: z * 0.6 }, 8);
+    }
+    // Firebox sides down between the frames, washout plugs.
+    for (const z of [-1, 1])
+      b.box(0.95, 1.0, 0.06, s.boiler, { x: boilerX0 + 0.45, y: by - 0.55, z: z * 0.76 });
+    for (let k = 0; k < 3; k++)
+      for (const z of [-1, 1])
+        b.cyl(
+          0.035,
+          0.035,
+          0.03,
+          BRASS,
+          { x: boilerX0 + 0.2 + k * 0.28, y: by + 0.48, z: z * 0.63, rx: (z * Math.PI) / 2 },
+          6,
+        );
+
+    // Chimney, dome, sand box, safety valves and the whistle in front of the cab.
+    {
+      const ch = lathe([
+        [0.42, 0],
+        [0.33, 0.06],
+        [0.26, 0.18],
+        [0.24, 0.55],
+        [0.27, 0.78],
+        [0.27, 0.82],
+      ]);
+      ch.translate(lo.chimney.x, top - 0.06, 0);
+      b.add(ch, s.smokebox);
+      const cap = lathe([
+        [0.27, 0],
+        [0.36, 0.08],
+        [0.37, 0.18],
+        [0.33, 0.23],
+        [0.24, 0.23],
+        [0.22, 0.2],
+      ]);
+      cap.translate(lo.chimney.x, top + 0.76, 0);
+      b.add(cap, s.trim);
+      const dome = lathe([
+        [0.45, 0],
+        [0.36, 0.06],
+        [0.33, 0.2],
+        [0.32, 0.32],
+        [0.28, 0.43],
+        [0.17, 0.5],
+        [0, 0.53],
+      ]);
+      dome.translate(0.75, top - 0.08, 0);
+      b.add(dome, BRASS);
+      const sand = lathe([
+        [0.36, 0],
+        [0.27, 0.06],
+        [0.25, 0.22],
+        [0.2, 0.3],
+        [0, 0.32],
+      ]);
+      sand.translate(-0.25, top - 0.06, 0);
+      b.add(sand, s.boiler);
+      for (const z of [-0.12, 0.12]) b.cyl(0.05, 0.06, 0.22, BRASS, { x: -0.72, y: top + 0.08, z }, 8);
+      b.cyl(0.035, 0.035, 0.32, STEEL, { x: lo.whistle.x, y: top + 0.14 }, 6);
+      const wh = lathe(
+        [
+          [0.07, 0],
+          [0.09, 0.05],
+          [0.09, 0.22],
+          [0.11, 0.26],
+          [0.03, 0.3],
+          [0, 0.3],
+        ],
+        12,
+      );
+      wh.translate(lo.whistle.x, top + 0.28, 0);
+      b.add(wh, BRASS);
+    }
+
+    // The cab: side sheets with their cut-outs, front plate with round windows, arched roof.
+    const cabH = 1.95;
+    const cabTop = deck + cabH;
+    const cabLen = cabFront - cabBack;
+    {
+      const side = new Shape();
+      side.moveTo(cabBack, deck);
+      side.lineTo(cabFront, deck);
+      side.lineTo(cabFront, cabTop);
+      side.lineTo(cabBack + 0.25, cabTop);
+      side.lineTo(cabBack + 0.25, deck + 1.0);
+      side.quadraticCurveTo(cabBack + 0.25, deck + 0.85, cabBack + 0.1, deck + 0.85);
+      side.lineTo(cabBack, deck + 0.85);
+      side.closePath();
+      const win = new Path();
+      roundRect(win, cabFront - 0.72, deck + 1.05, cabFront - 0.12, deck + 1.7, 0.1);
+      side.holes.push(win);
+      const sg = new ExtrudeGeometry(side, { depth: 0.05, bevelEnabled: false, curveSegments: 4 });
+      sg.translate(0, 0, 1.12);
+      b.add(sg.clone(), s.cab);
+      b.add(mirrored(sg, 'z'), s.cab);
+      for (const z of [-1, 1]) {
+        glass.addPainted(pane(cabFront - 0.7, cabFront - 0.14, deck + 1.07, deck + 1.68, z * 1.135, z));
+        // Lining on the cab side and its handrail.
+        b.box(cabLen - 0.32, 0.03, 0.01, s.trim, {
+          x: (cabFront + cabBack + 0.25) / 2,
+          y: deck + 0.72,
+          z: z * 1.176,
+        });
+        b.box(0.03, 0.9, 0.03, STEEL, { x: cabBack + 0.18, y: deck + 0.45, z: z * 1.2 });
+      }
+      // Front plate: round windows either side of the boiler.
+      const front = new Shape();
+      front.moveTo(-1.15, deck);
+      front.lineTo(1.15, deck);
+      front.lineTo(1.15, cabTop);
+      front.lineTo(-1.15, cabTop);
+      front.closePath();
+      const holes: Vector2[] = [];
+      for (const z of [-0.72, 0.72]) {
+        const h = new Path();
+        h.absarc(z, deck + 1.45, 0.2, 0, Math.PI * 2, true);
+        front.holes.push(h);
+        holes.push(new Vector2(z, deck + 1.45));
+      }
+      const fg = new ExtrudeGeometry(front, { depth: 0.05, bevelEnabled: false, curveSegments: 12 });
+      // Shape (z across, y up) facing forward.
+      fg.applyMatrix4(new Matrix4().makeRotationY(Math.PI / 2).setPosition(cabFront - 0.025, 0, 0));
+      b.add(fg, s.cab);
+      for (const hc of holes) {
+        b.torus(
+          0.21,
+          0.025,
+          BRASS,
+          { x: cabFront + 0.03, y: hc.y, z: hc.x, ry: Math.PI / 2 },
+          Math.PI * 2,
+          6,
+          16,
+        );
+        const gl = new ShapeGeometry(
+          (() => {
+            const c = new Shape();
+            c.absarc(0, 0, 0.2, 0, Math.PI * 2, false);
+            return c;
+          })(),
+          12,
+        );
+        gl.applyMatrix4(new Matrix4().makeRotationY(Math.PI / 2).setPosition(cabFront, hc.y, hc.x));
+        const t = gl.toNonIndexed();
+        gl.dispose();
+        const cols = new Float32Array(t.attributes.position!.count * 3);
+        const c = new Color(0x6f95b0);
+        for (let i = 0; i < cols.length; i += 3) cols.set([c.r, c.g, c.b], i);
+        t.setAttribute('color', new Float32BufferAttribute(cols, 3));
+        glass.addPainted(t);
+      }
+      // Arched roof with overhangs and a vent.
+      const roof = new Shape();
+      const rw = 1.3;
+      roof.moveTo(-rw, 0);
+      roof.quadraticCurveTo(0, 0.42, rw, 0);
+      roof.lineTo(rw, 0.06);
+      roof.quadraticCurveTo(0, 0.48, -rw, 0.06);
+      roof.closePath();
+      const rg = new ExtrudeGeometry(roof, { depth: cabLen + 0.35, bevelEnabled: false, curveSegments: 10 });
+      rg.applyMatrix4(new Matrix4().makeRotationY(Math.PI / 2).setPosition(cabBack - 0.15, cabTop - 0.05, 0));
+      b.add(rg, s.roof);
+      b.box(0.5, 0.06, 0.4, shade(s.roof, 1.4), { x: (cabFront + cabBack) / 2, y: cabTop + 0.4 });
+      // Cab floor and the back of the firebox with gauges; the fire glows through its door.
+      inside.box(cabLen, 0.04, 2.2, 0x5a4a3a, { x: (cabFront + cabBack) / 2, y: deck + 0.02 });
+      inside.box(0.06, 1.3, 1.5, shade(s.boiler, 0.7), { x: cabFront - 0.05, y: deck + 0.65 });
+      for (const z of [-0.35, 0, 0.35])
+        inside.cyl(
+          0.07,
+          0.07,
+          0.03,
+          0xe8e2d0,
+          { x: cabFront - 0.09, y: deck + 1.15, z, rz: Math.PI / 2 },
+          10,
+        );
+      inside.cyl(0.03, 0.03, 0.5, BRASS, { x: cabFront - 0.15, y: deck + 0.95, z: 0.2, rz: 1.1 }, 6);
+      fire.box(0.02, 0.32, 0.42, 0xffffff, { x: cabFront - 0.09, y: deck + 0.55 });
+      // The driver in his cap, leaning out of the side window.
+      inside.box(0.34, 0.5, 0.3, 0x2a3f6a, { x: cabFront - 0.45, y: deck + 0.95, z: 0.62 });
+      inside.sphere(0.12, 0xf2c7a5, { x: cabFront - 0.42, y: deck + 1.33, z: 0.72 }, 10, 7);
+      inside.cyl(0.13, 0.135, 0.08, 0x1d2c4f, { x: cabFront - 0.42, y: deck + 1.45, z: 0.72 }, 12);
+      inside.box(0.2, 0.02, 0.14, 0x15203a, { x: cabFront - 0.32, y: deck + 1.42, z: 0.72 });
+      inside.box(0.03, 0.03, 0.22, BRASS, { x: cabFront - 0.33, y: deck + 1.46, z: 0.72 });
+      inside.box(0.06, 0.06, 0.3, 0x2a3f6a, { x: cabFront - 0.3, y: deck + 1.05, z: 0.85, rx: 0.4 });
+    }
+    // Steps under the cab and brake blocks behind the driving wheels.
+    for (const z of [-1, 1]) {
+      for (const sy of [deck - 0.35, deck - 0.7])
+        b.box(0.32, 0.03, 0.22, IRON, { x: cabBack + 0.25, y: sy, z: z * 1.08 });
+      for (const dx of lo.driverX)
+        b.box(0.08, 0.36, 0.1, DARK, { x: dx - R - 0.05, y: R * 0.75, z: z * WHEEL_Z });
+      for (const sx of lo.smallX) b.box(0.3, 0.22, 0.16, DARK, { x: sx, y: lo.smallR, z: z * 0.9 });
+    }
+    // Lamps: one on top of the smokebox front, two on the buffer beam (their lenses glow).
+    const lit = new GeoBuilder();
+    const lamp = (x: number, y: number, z: number) => {
+      b.box(0.2, 0.22, 0.2, DARK, { x, y, z });
+      b.box(0.24, 0.03, 0.24, DARK, { x, y: y + 0.12, z });
+      lit.cyl(0.07, 0.07, 0.03, 0xffffff, { x: x + 0.11, y, z, rz: Math.PI / 2 }, 12);
+      this.addHalo(g, x + 0.3, y, z);
+    };
+    lamp(smokeX1 - 0.05, top + 0.12, 0);
+    for (const z of [-0.6, 0.6]) lamp(L - 0.1, deck + 0.13, z);
+
+    const body = new Mesh(b.build()!, kit.body);
+    this.watch(body);
+    g.add(body);
+    g.add(
+      shadowProxy(
+        [
+          [0, 0.3],
+          [1.15, 0.3],
+          [1.15, deck],
+          [0.85, deck],
+          [0.8, top - 0.1],
+          [0, top],
+        ],
+        -L + 0.1,
+        L - 0.1,
+      ),
+    );
+    g.add(new Mesh(glass.build()!, kit.glass));
+    this.addInside(g, inside.build());
+    g.add(new Mesh(fire.build()!, kit.fire));
+    g.add(new Mesh(lit.build()!, this.headMat));
+    return { group: g, doors: null, doorX: [], pantograph: null };
+  }
+
+  /** Spoked wheels that turn, and the rods and valve gear that move with them (one mesh for all the rods). */
+  private buildGear(kit: Kit): void {
+    const lo = this.loco;
+    const R = lo.driverR;
+    const crank = R * 0.48;
+    const loco = this.cars[0]!.group;
+    const dg = spokedWheel(R, this.steam.wheels, 12, crank);
+    const drivers = new InstancedMesh(dg, kit.body, lo.driverX.length * 2);
+    const sg = spokedWheel(lo.smallR, this.steam.wheels, 8, null, 14);
+    const small = new InstancedMesh(sg, kit.body, lo.smallX.length * 2);
+    for (const m of [drivers, small]) {
+      m.frustumCulled = false;
+      m.raycast = () => undefined;
+      loco.add(m);
+    }
+    this.owned.push(dg, sg);
+    let tender: InstancedMesh | null = null;
+    if (this.steam.tender) {
+      const tg = spokedWheel(T_WHEEL_R, this.steam.wheels, 9, null, 14);
+      tender = new InstancedMesh(tg, kit.body, T_AXLES.length * 2);
+      tender.frustumCulled = false;
+      tender.raycast = () => undefined;
+      this.cars[1]!.group.add(tender);
+      this.owned.push(tg);
+    }
+    const main = lo.driverX.length === 3 ? 1 : 0;
+    const xm = lo.driverX[main]!;
+    // The crosshead's front end of travel stops just short of the cylinder's back cover.
+    const rodLen = lo.crossheadX - 0.2 - 0.42 - 0.14 - crank - xm;
+    const link = new Vector2(xm + rodLen * 0.55, R + 0.45);
+    const ecc = Math.hypot(link.x - xm, link.y - 0.2 - R);
+    const zRod = 1.12;
+
+    // The parts, per side: coupling rod, main rod, crosshead with piston rod, return crank,
+    // eccentric rod, expansion link, radius rod and combination lever.
+    const geos: BufferGeometry[] = [];
+    const xs = lo.driverX;
+    const x0 = xs[xs.length - 1]!;
+    const x1 = xs[0]!;
+    for (let side = 0; side < 2; side++) {
+      const cr = new GeoBuilder();
+      cr.box(x1 - x0 + 0.12, 0.07, 0.04, STEEL, { x: (x0 + x1) / 2 });
+      for (const x of xs) cr.cyl(0.08, 0.08, 0.05, STEEL, { x, rx: Math.PI / 2 }, 10);
+      geos.push(cr.build()!);
+      const mr = new GeoBuilder();
+      mr.box(rodLen, 0.07, 0.04, STEEL, { x: rodLen / 2 });
+      mr.cyl(0.1, 0.1, 0.05, STEEL, { x: rodLen, rx: Math.PI / 2 }, 10);
+      mr.cyl(0.06, 0.06, 0.05, STEEL, { rx: Math.PI / 2 }, 8);
+      geos.push(mr.build()!);
+      const ch = new GeoBuilder();
+      ch.box(0.24, 0.16, 0.1, 0x8b939c);
+      ch.cyl(0.035, 0.035, 0.6, STEEL, { x: 0.38, rz: Math.PI / 2 }, 6);
+      geos.push(ch.build()!);
+      const rc = new GeoBuilder();
+      rc.box(0.2, 0.05, 0.035, STEEL, { x: 0.09 });
+      geos.push(rc.build()!);
+      const er = new GeoBuilder();
+      er.box(1, 0.045, 0.03, STEEL, { x: 0.5 });
+      geos.push(er.build()!);
+      const lk = new GeoBuilder();
+      lk.box(0.06, 0.42, 0.04, DARK, { y: -0.02 });
+      lk.cyl(0.04, 0.04, 0.08, STEEL, { rx: Math.PI / 2 }, 8);
+      geos.push(lk.build()!);
+      const rr = new GeoBuilder();
+      rr.box(1, 0.04, 0.03, STEEL, { x: 0.5 });
+      geos.push(rr.build()!);
+      const cl = new GeoBuilder();
+      cl.box(1, 0.045, 0.03, STEEL, { x: 0.5 });
+      geos.push(cl.build()!);
+    }
+    const parts = new MovingParts(geos, new Sphere(new Vector3(0.8, 0.8, 0), 3.2));
+    this.owned.push(parts.geometry);
+    const rods = new Mesh(parts.geometry, kit.body);
+    rods.raycast = () => undefined;
+    loco.add(rods);
+    this.gear = { parts, drivers, small, tender, rodLen, crank, main, link, ecc, zRod };
+    this.wheels = drivers;
+  }
+
+  protected override animateWheels(): void {
+    const gear = this.gear;
+    if (!gear) return;
+    const lo = this.loco;
+    const R = lo.driverR;
+    const { parts, crank } = gear;
+    let k = 0;
+    let ks = 0;
+    for (let side = 0; side < 2; side++) {
+      const sz = side === 0 ? 1 : -1;
+      // The two sides a quarter turn apart, like a real engine.
+      const a = -this.travelled / R + (sz < 0 ? Math.PI / 2 : 0);
+      // The right wheels face +z; the left ones are turned round (outer face -z), so their angle mirrors.
+      const wheel = (x: number, r: number, angle: number, out: Matrix4): Matrix4 => {
+        if (sz > 0) return out.makeRotationZ(angle).setPosition(x, r, WHEEL_Z);
+        out.makeRotationZ(Math.PI - angle).premultiply(tM2.makeRotationY(Math.PI));
+        return out.setPosition(x, r, -WHEEL_Z);
+      };
+      for (const x of lo.driverX) gear.drivers.setMatrixAt(k++, wheel(x, R, a, tM));
+      const as = -this.travelled / lo.smallR;
+      for (const x of lo.smallX) gear.small.setMatrixAt(ks++, wheel(x, lo.smallR, as, tM));
+      const base = side * 8;
+      const px = Math.cos(a) * crank;
+      const py = Math.sin(a) * crank;
+      // Coupling rod: through every crank pin, level.
+      parts.set(base, tM.makeTranslation(px, R + py, sz * 0.98));
+      // Main rod from the crosshead to the main crank pin; the crosshead slides on its bars.
+      const pm = tA.set(lo.driverX[gear.main]! + px, R + py, 0);
+      const dy = pm.y - lo.cylinderY;
+      const cxh = pm.x + Math.sqrt(Math.max(0.01, gear.rodLen * gear.rodLen - dy * dy));
+      const ang = Math.atan2(pm.y - lo.cylinderY, pm.x - cxh);
+      parts.set(base + 1, tM.makeRotationZ(ang).setPosition(cxh, lo.cylinderY, sz * gear.zRod));
+      parts.set(base + 2, tM.makeTranslation(cxh, lo.cylinderY, sz * gear.zRod));
+      // Return crank a quarter turn on from the crank, and the eccentric rod to the link.
+      const ra = a + Math.PI / 2;
+      parts.set(base + 3, tM.makeRotationZ(ra).setPosition(pm.x, pm.y, sz * 1.2));
+      const e = tB.set(pm.x + Math.cos(ra) * 0.18, pm.y + Math.sin(ra) * 0.18, 0);
+      // The link's lower end swings on a circle round its pivot, as far from E as the rod is long.
+      const lk = gear.link;
+      const d = Math.hypot(lk.x - e.x, lk.y - e.y);
+      const r0 = gear.ecc;
+      const r1 = 0.2;
+      const aa = (r0 * r0 - r1 * r1 + d * d) / (2 * d);
+      const hh = Math.sqrt(Math.max(0, r0 * r0 - aa * aa));
+      const ux = (lk.x - e.x) / d;
+      const uy = (lk.y - e.y) / d;
+      const lb = tC.set(e.x + ux * aa + uy * hh, e.y + uy * aa - ux * hh, 0);
+      const ea = Math.atan2(lb.y - e.y, lb.x - e.x);
+      parts.set(
+        base + 4,
+        tM.compose(tS.set(e.x, e.y, sz * 1.2), tQ.setFromAxisAngle(Z, ea), tE.set(r0, 1, 1)),
+      );
+      const phi = Math.atan2(lb.x - lk.x, -(lb.y - lk.y));
+      parts.set(base + 5, tM.makeRotationZ(phi).setPosition(lk.x, lk.y, sz * 1.2));
+      // Radius rod from the top of the link to the combination lever by the crosshead.
+      const lt = tF.set(lk.x - Math.sin(phi) * 0.16, lk.y + Math.cos(phi) * 0.16, 0);
+      const ctop = tG.set(cxh + 0.12, lo.cylinderY + 0.46, 0);
+      const rl = lt.distanceTo(ctop);
+      tQ.setFromAxisAngle(Z, Math.atan2(ctop.y - lt.y, ctop.x - lt.x));
+      parts.set(base + 6, tM.compose(tS.set(lt.x, lt.y, sz * 1.16), tQ, tE.set(rl, 1, 1)));
+      const cbot = tH.set(cxh + 0.02, lo.cylinderY - 0.16, 0);
+      const cl = cbot.distanceTo(ctop);
+      tQ.setFromAxisAngle(Z, Math.atan2(ctop.y - cbot.y, ctop.x - cbot.x));
+      parts.set(base + 7, tM.compose(tS.set(cbot.x, cbot.y, sz * 1.18), tQ, tE.set(cl, 1, 1)));
+      if (gear.tender) {
+        const at = -this.travelled / T_WHEEL_R;
+        T_AXLES.forEach((x, i) =>
+          gear.tender!.setMatrixAt(side * T_AXLES.length + i, wheel(x, T_WHEEL_R, at, tM)),
+        );
+      }
+    }
+    parts.commit();
+    gear.drivers.instanceMatrix.needsUpdate = true;
+    gear.small.instanceMatrix.needsUpdate = true;
+    if (gear.tender) gear.tender.instanceMatrix.needsUpdate = true;
+  }
+
+  // ---------- the tender ----------
+
+  protected override buildTender(g: Group): CarView {
+    const kit = this.mats();
+    const s = this.steam;
+    const b = new GeoBuilder();
+    const x0 = -L + 0.45;
+    const x1 = L - 0.35;
+    const y0 = 0.98;
+    const y1 = 2.42;
+    // Outside frames with axle boxes and leaf springs, buffers at both ends.
+    for (const z of [-1, 1]) {
+      b.box(x1 - x0, 0.42, 0.08, DARK, { x: (x0 + x1) / 2, y: 0.72, z: z * 1.0 });
+      for (const x of T_AXLES) {
+        b.box(0.3, 0.3, 0.16, IRON, { x, y: T_WHEEL_R, z: z * 1.05 });
+        b.cyl(0.08, 0.08, 0.05, STEEL, { x, y: T_WHEEL_R, z: z * 1.14, rx: Math.PI / 2 }, 8);
+        for (let k = 0; k < 4; k++)
+          b.box(0.7 - k * 0.14, 0.03, 0.1, 0x55595f, { x, y: 0.66 + k * 0.035, z: z * 1.05 });
+      }
+      for (const sx of [-1, 1]) {
+        b.cyl(0.07, 0.07, 0.3, IRON, { x: sx * (L - 0.15), y: 0.95, z: z * 0.8, rz: Math.PI / 2 }, 8);
+        b.cyl(0.17, 0.17, 0.05, STEEL, { x: sx * (L + 0.02), y: 0.95, z: z * 0.8, rz: Math.PI / 2 }, 12);
+      }
+    }
+    b.box(x1 - x0, 0.1, 2.2, DARK, { x: (x0 + x1) / 2, y: y0 - 0.05 });
+    // The tank: sides with lined panels and rivets, flared coal rails, rounded back corners.
+    {
+      const plan = new Shape();
+      roundRect(plan, x0, -1.15, x1, 1.15, 0.22, 4);
+      const tank = new ExtrudeGeometry(plan, { depth: y1 - y0, bevelEnabled: false, curveSegments: 4 });
+      // Plan (x along, y across) extruded up.
+      tank.applyMatrix4(new Matrix4().makeRotationX(Math.PI / 2).setPosition(0, y1, 0));
+      b.add(tank, s.boiler);
+      for (const z of [-1, 1]) {
+        const zz = z * 1.153;
+        b.box(x1 - x0 - 0.6, 0.03, 0.01, s.trim, { x: (x0 + x1) / 2, y: y0 + 0.2, z: zz });
+        b.box(x1 - x0 - 0.6, 0.03, 0.01, s.trim, { x: (x0 + x1) / 2, y: y1 - 0.22, z: zz });
+        for (const x of [x0 + 0.3, x1 - 0.3])
+          b.box(0.03, y1 - y0 - 0.42, 0.01, s.trim, { x, y: (y0 + y1) / 2, z: zz });
+        for (let x = x0 + 0.25; x < x1 - 0.2; x += 0.22)
+          b.box(0.03, 0.03, 0.02, shade(s.boiler, 1.4), { x, y: y0 + 0.07, z: zz });
+        // The flared coal rail along the top.
+        b.box(x1 - x0 - 1.2, 0.3, 0.05, s.boiler, {
+          x: (x0 + x1) / 2 + 0.5,
+          y: y1 + 0.13,
+          z: z * 1.2,
+          rx: z * -0.3,
+        });
+        b.box(x1 - x0 - 1.2, 0.035, 0.07, s.trim, { x: (x0 + x1) / 2 + 0.5, y: y1 + 0.28, z: z * 1.25 });
+      }
+    }
+    // Coal heaped in the front two thirds, the water filler and tool box behind.
+    for (let k = 0; k < 9; k++) {
+      const x = x1 - 0.4 - (k % 5) * 0.62;
+      const z = (k % 3) - 1;
+      b.dodeca(0.42, 0x17181b, { x, y: y1 + 0.12 + (k % 2) * 0.1, z: z * 0.55, sy: 0.6, ry: k });
+    }
+    b.cyl(0.3, 0.3, 0.18, DARK, { x: x0 + 0.55, y: y1 + 0.09 }, 14);
+    b.cyl(0.33, 0.33, 0.04, s.trim, { x: x0 + 0.55, y: y1 + 0.2 }, 14);
+    b.box(0.5, 0.22, 0.8, DARK, { x: x0 + 1.25, y: y1 + 0.11 });
+    // Ladder and handrails at the back, steps at the front.
+    for (const z of [-0.3, 0.3]) b.box(0.03, 1.4, 0.03, STEEL, { x: x0 - 0.04, y: (y0 + y1) / 2 + 0.1, z });
+    for (let k = 0; k < 5; k++) b.box(0.03, 0.03, 0.6, STEEL, { x: x0 - 0.04, y: y0 + 0.25 + k * 0.28 });
+    for (const z of [-1, 1]) b.box(0.3, 0.03, 0.24, IRON, { x: x1 - 0.1, y: 0.6, z: z * 1.05 });
+    const body = new Mesh(b.build()!, kit.body);
+    this.watch(body);
+    g.add(body);
+    g.add(
+      shadowProxy(
+        [
+          [0, 0.5],
+          [1.15, 0.5],
+          [1.15, y1 + 0.2],
+          [0, y1 + 0.4],
+        ],
+        x0,
+        x1,
+      ),
+    );
+    return { group: g, doors: null, doorX: [], pantograph: null };
+  }
+
+  // ---------- the coaches ----------
+
+  protected override buildCoach(g: Group, last: boolean): CarView {
+    const kit = this.mats();
+    const s = this.steam;
+    this.doorSpec = COACH_DOORS;
+    const b = new GeoBuilder();
+    const glass = new GeoBuilder();
+    const inside = new GeoBuilder();
+    const x0 = -L + 0.15;
+    const x1 = L - 0.15;
+    const doorways = COACH_DOOR_X.map((d) => [d - COACH_DOORS.leafW, d + COACH_DOORS.leafW] as const);
+    // Underframe: solebars, truss rods under the floor, battery box, steps under the doors.
+    for (const z of [-1, 1]) {
+      b.box(x1 - x0, 0.16, 0.06, DARK, { x: 0, y: C_FLOOR - 0.14, z: z * 1.12 });
+      for (const sx of [-1, 1]) {
+        const a = new Vector3(sx * 2.6, C_FLOOR - 0.2, z * 0.75);
+        const p = new Vector3(sx * 0.9, 0.62, z * 0.75);
+        b.rod(a, p, 0.04, IRON);
+        b.box(0.05, C_FLOOR - 0.62, 0.05, IRON, { x: sx * 0.9, y: (C_FLOOR + 0.62) / 2 - 0.1, z: z * 0.75 });
+      }
+      b.rod(new Vector3(-0.9, 0.62, z * 0.75), new Vector3(0.9, 0.62, z * 0.75), 0.04, IRON);
+      for (const dx of COACH_DOOR_X) b.box(0.5, 0.03, 0.22, IRON, { x: dx, y: C_FLOOR - 0.42, z: z * 1.1 });
+    }
+    b.box(0.8, 0.32, 0.7, DARK, { y: C_FLOOR - 0.38, z: 0.35 });
+    b.box(x1 - x0, 0.08, 2.2, DARK, { y: C_FLOOR - 0.06 });
+    // Buffers and the gangway bellows at the ends.
+    for (const sx of [-1, 1]) {
+      for (const z of [-0.8, 0.8]) {
+        b.cyl(0.07, 0.07, 0.3, IRON, { x: sx * (L - 0.05), y: 0.95, z, rz: Math.PI / 2 }, 8);
+        b.cyl(0.17, 0.17, 0.05, STEEL, { x: sx * (L + 0.1), y: 0.95, z, rz: Math.PI / 2 }, 12);
+      }
+      const firstCoach = this.cars.length === (s.tender ? 2 : 1);
+      if (!(last && sx < 0) && !(firstCoach && sx > 0))
+        for (let k = 0; k < 4; k++)
+          b.box(0.05, 1.9 + (k % 2) * 0.04, 1.2 + (k % 2) * 0.04, k % 2 ? 0x3a3f47 : 0x23272e, {
+            x: sx * (x1 + 0.03 + k * 0.05),
+            y: C_FLOOR + 0.98,
+          });
+    }
+
+    // The body: a wall with the doorways and the windows cut out, two colours with lining and beading.
+    const side = new Shape();
+    side.moveTo(x0, C_FLOOR - 0.08);
+    for (const [d0, d1] of doorways) {
+      side.lineTo(d0, C_FLOOR - 0.08);
+      side.lineTo(d0, C_FLOOR + COACH_DOORS.leafH + 0.03);
+      side.lineTo(d1, C_FLOOR + COACH_DOORS.leafH + 0.03);
+      side.lineTo(d1, C_FLOOR - 0.08);
+    }
+    side.lineTo(x1, C_FLOOR - 0.08);
+    side.lineTo(x1, C_EAVE);
+    side.lineTo(x0, C_EAVE);
+    side.closePath();
+    for (const wx of C_WIN_X) {
+      const h = new Path();
+      roundRect(h, wx - C_WIN_W / 2, C_WIN[0], wx + C_WIN_W / 2, C_WIN[1], 0.1);
+      side.holes.push(h);
+    }
+    const wall = new ExtrudeGeometry(side, { depth: 0.06, bevelEnabled: false, curveSegments: 3 });
+    wall.translate(0, 0, C_HALF - 0.06);
+    b.add(wall.clone(), s.coach);
+    b.add(mirrored(wall, 'z'), s.coach);
+    const solid: [number, number][] = [
+      [x0, doorways[0]![0]],
+      [doorways[0]![1], doorways[1]![0]],
+      [doorways[1]![1], x1],
+    ];
+    for (const z of [-1, 1]) {
+      const zz = z * (C_HALF + 0.004);
+      for (const [a, c] of solid) {
+        b.box(c - a, C_WAIST - C_FLOOR + 0.08, 0.008, s.coachLower, {
+          x: (a + c) / 2,
+          y: (C_WAIST + C_FLOOR - 0.08) / 2,
+          z: zz,
+        });
+        b.box(c - a, 0.04, 0.014, s.trim, { x: (a + c) / 2, y: C_WAIST, z: z * (C_HALF + 0.007) });
+        b.box(c - a, 0.025, 0.014, s.trim, { x: (a + c) / 2, y: C_FLOOR + 0.04, z: z * (C_HALF + 0.007) });
+        if (s.coachBand !== undefined)
+          b.box(c - a, 0.18, 0.012, s.coachBand, {
+            x: (a + c) / 2,
+            y: C_EAVE - 0.12,
+            z: z * (C_HALF + 0.006),
+          });
+      }
+      // Beading: the lower panels framed by thin raised strips.
+      for (const x of [-1.8, -0.9, 0, 0.9, 1.8])
+        b.box(0.025, C_WAIST - C_FLOOR - 0.1, 0.014, shade(s.coachLower, 1.35), {
+          x,
+          y: (C_WAIST + C_FLOOR) / 2,
+          z: z * (C_HALF + 0.008),
+        });
+      // Window frames, the drop-light bar and the glass.
+      for (const wx of C_WIN_X) {
+        const r = new Shape();
+        roundRect(
+          r,
+          wx - C_WIN_W / 2 - 0.04,
+          C_WIN[0] - 0.04,
+          wx + C_WIN_W / 2 + 0.04,
+          C_WIN[1] + 0.04,
+          0.13,
+        );
+        const h = new Path();
+        roundRect(h, wx - C_WIN_W / 2, C_WIN[0], wx + C_WIN_W / 2, C_WIN[1], 0.1);
+        r.holes.push(h);
+        const rg = new ShapeGeometry(r, 3);
+        rg.translate(0, 0, C_HALF + 0.004);
+        b.add(z > 0 ? rg : mirrored(rg, 'z'), s.coachLower);
+        b.box(C_WIN_W, 0.035, 0.02, shade(s.coachLower, 0.8), {
+          x: wx,
+          y: C_WIN[1] - 0.2,
+          z: z * (C_HALF - 0.04),
+        });
+        glass.addPainted(
+          pane(
+            wx - C_WIN_W / 2 + 0.01,
+            wx + C_WIN_W / 2 - 0.01,
+            C_WIN[0] + 0.01,
+            C_WIN[1] - 0.01,
+            z * (C_HALF - 0.045),
+            z,
+          ),
+        );
+      }
+      // Door frames behind the leaves.
+      for (const [d0, d1] of doorways)
+        for (const x of [d0 + 0.015, d1 - 0.015])
+          b.box(0.03, COACH_DOORS.leafH, 0.06, GASKET, {
+            x,
+            y: C_FLOOR + COACH_DOORS.leafH / 2,
+            z: z * (C_HALF - 0.034),
+          });
+    }
+    // End walls in the two colours, with the gangway door, two small windows and handrails.
+    for (const sx of [-1, 1]) {
+      const ex = sx * (x1 - 0.03);
+      const ox = sx * (x1 + 0.002);
+      b.box(0.06, C_EAVE - C_FLOOR + 0.08, 2 * C_HALF, s.coach, { x: ex, y: (C_EAVE + C_FLOOR - 0.08) / 2 });
+      b.box(0.012, C_WAIST - C_FLOOR + 0.08, 2 * C_HALF, s.coachLower, {
+        x: ox,
+        y: (C_WAIST + C_FLOOR - 0.08) / 2,
+      });
+      b.box(0.016, 0.04, 2 * C_HALF, s.trim, { x: ox, y: C_WAIST });
+      b.box(0.02, 1.62, 0.66, shade(s.coachLower, 0.85), { x: sx * (x1 + 0.008), y: C_FLOOR + 0.81 });
+      b.box(0.024, 0.5, 0.4, GASKET, { x: sx * (x1 + 0.01), y: C_FLOOR + 1.22 });
+      glass.addPainted(paneEnd(sx * (x1 + 0.024), -0.18, 0.18, C_FLOOR + 1.0, C_FLOOR + 1.44, sx));
+      b.box(0.04, 0.16, 0.03, BRASS, { x: sx * (x1 + 0.03), y: C_FLOOR + 0.82, z: 0.24 });
+      for (const z of [-1, 1]) {
+        b.box(0.024, 0.42, 0.34, GASKET, { x: sx * (x1 + 0.006), y: C_WIN[0] + 0.28, z: z * 0.78 });
+        glass.addPainted(paneEnd(sx * (x1 + 0.02), z * 0.62, z * 0.94, C_WIN[0] + 0.1, C_WIN[0] + 0.46, sx));
+        b.box(0.03, 1.1, 0.03, STEEL, { x: sx * (x1 + 0.04), y: C_FLOOR + 0.6, z: z * 0.48 });
+      }
+      b.box(0.14, 0.24, 2.3, DARK, { x: sx * (x1 + 0.05), y: 0.95 });
+      b.box(0.36, 0.03, 0.6, IRON, { x: sx * (x1 + 0.15), y: C_FLOOR - 0.36 });
+    }
+    // Arched roof with a clerestory, its little windows and the torpedo vents; gutters along the eaves.
+    {
+      const arch = new Shape();
+      arch.moveTo(-C_HALF - 0.06, 0);
+      arch.quadraticCurveTo(-C_HALF + 0.1, 0.2, -0.62, 0.27);
+      arch.lineTo(0.62, 0.27);
+      arch.quadraticCurveTo(C_HALF - 0.1, 0.2, C_HALF + 0.06, 0);
+      arch.lineTo(C_HALF + 0.06, -0.05);
+      arch.lineTo(-C_HALF - 0.06, -0.05);
+      arch.closePath();
+      const ag = new ExtrudeGeometry(arch, { depth: x1 - x0 + 0.12, bevelEnabled: false, curveSegments: 6 });
+      ag.applyMatrix4(new Matrix4().makeRotationY(Math.PI / 2).setPosition(x0 - 0.06, C_EAVE + 0.04, 0));
+      b.add(ag, s.coachRoof);
+      const cy = C_EAVE + 0.31;
+      b.box(x1 - x0 - 1.0, 0.24, 1.18, s.coachRoof, { y: cy + 0.1 });
+      b.box(x1 - x0 - 0.9, 0.05, 1.34, shade(s.coachRoof, 0.85), { y: cy + 0.245 });
+      for (let wx = x0 + 0.75; wx < x1 - 0.6; wx += 0.42)
+        for (const z of [-1, 1]) b.box(0.26, 0.12, 0.01, 0x1f2a36, { x: wx, y: cy + 0.1, z: z * 0.595 });
+      for (const vx of [-1.9, -0.6, 0.6, 1.9])
+        for (const z of [-1, 1])
+          b.cyl(
+            0.07,
+            0.07,
+            0.18,
+            shade(s.coachRoof, 0.7),
+            { x: vx, y: C_EAVE + 0.27, z: z * 0.85, rz: Math.PI / 2 },
+            8,
+          );
+    }
+    // Inside: wooden floor, benches facing each other, luggage racks and lamps (they glow at night).
+    inside.box(x1 - x0 - 0.1, 0.03, 2.3, 0x7a5a3a, { y: C_FLOOR - 0.01 });
+    inside.box(x1 - x0 - 0.1, 0.03, 2.3, 0xe9e2cf, { y: C_EAVE - 0.02 });
+    for (const wx of C_WIN_X)
+      for (const facing of [-1, 1])
+        for (const z of [-1, 1]) {
+          const bx = wx + facing * 0.32;
+          inside.box(0.36, 0.08, 0.85, shade(s.coachLower, 0.85), { x: bx, y: C_FLOOR + 0.42, z: z * 0.72 });
+          inside.box(0.07, 0.6, 0.85, shade(s.coachLower, 0.95), {
+            x: bx + facing * 0.17,
+            y: C_FLOOR + 0.75,
+            z: z * 0.72,
+          });
+        }
+    for (const z of [-1, 1])
+      inside.box(x1 - x0 - 1.2, 0.03, 0.3, 0x6b4a2a, { y: C_WIN[1] + 0.05, z: z * 0.95 });
+    for (const wx of C_WIN_X) inside.sphere(0.07, 0xfff4d8, { x: wx, y: C_EAVE - 0.1 }, 8, 5);
+    // Tail lamps on the back of the last coach (they glow red).
+    let tail: Mesh | null = null;
+    if (last) {
+      const t = new GeoBuilder();
+      for (const z of [-0.7, 0.7]) {
+        b.box(0.14, 0.24, 0.2, DARK, { x: x0 - 0.1, y: 1.55, z });
+        b.box(0.18, 0.03, 0.24, DARK, { x: x0 - 0.1, y: 1.68, z });
+        t.cyl(0.075, 0.075, 0.03, 0xffffff, { x: x0 - 0.18, y: 1.55, z, rz: Math.PI / 2 }, 12);
+      }
+      tail = new Mesh(t.build()!, this.tailMat);
+    }
+    const body = new Mesh(b.build()!, kit.body);
+    this.watch(body);
+    g.add(body);
+    g.add(
+      shadowProxy(
+        [
+          [0, C_FLOOR - 0.2],
+          [C_HALF, C_FLOOR - 0.2],
+          [C_HALF, C_EAVE],
+          [0.6, C_EAVE + 0.55],
+          [0, C_EAVE + 0.58],
+        ],
+        x0,
+        x1,
+      ),
+    );
+    g.add(new Mesh(glass.build()!, kit.glass));
+    this.addInside(g, inside.build());
+    if (tail) g.add(tail);
+    // Doors: one leaf per doorway and side, all of them instanced for the train (see setDoors).
+    return { group: g, doors: DOORS_MARK, doorX: COACH_DOOR_X, pantograph: null };
+  }
+
+  /** A coach door leaf with its drop light and brass handle, outer face at z = 0. */
+  private leafGeometry(): { body: BufferGeometry; glass: BufferGeometry } {
+    const s = this.steam;
+    const w = COACH_DOORS.leafW;
+    const h = COACH_DOORS.leafH;
+    const sh = new Shape();
+    sh.moveTo(-w / 2, -h / 2);
+    sh.lineTo(w / 2, -h / 2);
+    sh.lineTo(w / 2, h / 2);
+    sh.lineTo(-w / 2, h / 2);
+    sh.closePath();
+    const win = { x0: -w / 2 + 0.08, x1: w / 2 - 0.08, y0: h / 2 - 0.72, y1: h / 2 - 0.12 };
+    const hole = new Path();
+    roundRect(hole, win.x0, win.y0, win.x1, win.y1, 0.06);
+    sh.holes.push(hole);
+    const b = new GeoBuilder();
+    const leaf = new ExtrudeGeometry(sh, { depth: 0.05, bevelEnabled: false, curveSegments: 3 });
+    leaf.translate(0, 0, -0.05);
+    b.add(leaf, s.coachLower);
+    b.box(w - 0.08, 0.025, 0.01, s.trim, { y: win.y0 - 0.12, z: 0.004 });
+    b.box(0.03, 0.18, 0.04, BRASS, { x: w / 2 - 0.08, y: -0.05, z: 0.02 });
+    b.box(w - 0.06, 0.4, 0.008, shade(s.coachLower, 1.25), { y: -h / 2 + 0.45, z: 0.003 });
+    const gl = new GeoBuilder();
+    gl.addPainted(pane(win.x0 + 0.01, win.x1 - 0.01, win.y0 + 0.01, win.y1 - 0.01, -0.03, 1));
+    const body = b.build()!;
+    const glass = gl.build()!;
+    this.owned.push(body, glass);
+    return { body, glass };
+  }
+
+  // ---------- every frame ----------
+
+  protected override setDoors(open: number, side: number): void {
+    if (!this.leaves) return;
+    const o = Math.max(0, Math.min(1, open));
+    const slide = o * COACH_DOORS.leafW * 0.92;
+    let k = 0;
+    for (const car of this.cars) {
+      if (!car.doors) continue;
+      for (const dx of COACH_DOOR_X)
+        for (const z of [-1, 1]) {
+          // One leaf per doorway, sliding towards the car's end.
+          const opens = z === side;
+          const dir = dx > 0 ? 1 : -1;
+          tM.makeRotationY(z > 0 ? 0 : Math.PI).setPosition(
+            dx + (opens ? dir * slide : 0),
+            C_FLOOR + COACH_DOORS.leafH / 2,
+            z * (C_HALF + (opens ? 0.06 : 0)),
+          );
+          const m = tM2.multiplyMatrices(car.group.matrixWorld, tM);
+          this.leaves.setMatrixAt(k, m);
+          this.leafGlass.setMatrixAt(k, m);
+          k++;
+        }
+    }
+    this.leaves.instanceMatrix.needsUpdate = true;
+    this.leafGlass.instanceMatrix.needsUpdate = true;
+  }
+
+  protected override animate(u: TrainUpdate): void {
+    super.animate(u);
+    const kit = this.kit;
+    const f = 0.75 + 0.25 * Math.sin(u.time * 13) * Math.sin(u.time * 7.3);
+    kit.fire.color.setRGB(1 * f, 0.55 * f, 0.18 * f);
+    // The insides of the coaches only near the camera.
+    for (const it of this.insides) {
+      const d = this.cam.distanceTo(this.cars[it.car]!.group.position);
+      const show = it.shown ? d < INSIDE_OUT : d < INSIDE_IN;
+      if (show !== it.shown) it.mesh.visible = show;
+      it.shown = show;
+    }
+    // Coach bogies turn under the coaches; their wheels roll.
+    const spin = -this.travelled / C_WHEEL_R;
+    let n = 0;
+    for (let i = 0; i < this.cars.length; i++) {
+      const car = this.cars[i]!;
+      if (!car.doors) continue;
+      const sc = u.sFront - L - i * (CAR_LENGTH + CAR_GAP);
+      const inv = tQ.copy(car.group.quaternion).invert();
+      for (const bx of [BOGIE, -BOGIE]) {
+        const centre = u.track.pointAt(sc + bx, tA);
+        const ahead = u.track
+          .pointAt(sc + bx + 0.6, tB)
+          .sub(u.track.pointAt(sc + bx - 0.6, tC))
+          .normalize()
+          .applyQuaternion(inv);
+        const local = car.group.worldToLocal(centre.setY(centre.y + RAIL_TOP));
+        tM.makeRotationY(Math.atan2(-ahead.z, ahead.x));
+        tM2.makeRotationZ(Math.asin(Math.max(-1, Math.min(1, ahead.y))));
+        tM.multiply(tM2).setPosition(local.x, local.y, local.z);
+        const bogie = tM2.multiplyMatrices(car.group.matrixWorld, tM);
+        this.bogies.setMatrixAt(n, bogie);
+        for (let a = 0; a < 2; a++) {
+          tM3.makeRotationZ(spin).setPosition(a === 0 ? C_AXLE_X : -C_AXLE_X, C_WHEEL_R, 0);
+          this.bogieWheels.setMatrixAt(n * 2 + a, tM3.premultiply(bogie));
+        }
+        n++;
+      }
+    }
+    this.bogies.instanceMatrix.needsUpdate = true;
+    this.bogieWheels.instanceMatrix.needsUpdate = true;
+  }
+
+  override update(u: TrainUpdate): void {
+    super.update(u);
+    const k = this.windowMat.emissiveIntensity;
+    this.kit.glass.emissiveIntensity = k * 0.5;
+    this.kit.inside.emissiveIntensity = k * 0.45;
+  }
+}

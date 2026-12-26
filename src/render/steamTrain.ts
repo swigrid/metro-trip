@@ -26,13 +26,13 @@ import {
 import type { SteamSet } from './trainSets';
 
 const L = CAR_LENGTH / 2;
-const BOILER_R = 0.8;
-const WHEEL_Z = GAUGE_HALF + 0.07;
+export const BOILER_R = 0.8;
+export const WHEEL_Z = GAUGE_HALF + 0.07;
 const DARK = 0x2a2b30;
 const STEEL = 0x9aa1aa;
 /** Coach doors: an old-fashioned narrow doorway at each end of the coach. */
-const COACH_DOORS: DoorSpec = { leafW: 0.42, leafH: 1.72, bottom: 1.08, halfWidth: 1.2 };
-const COACH_DOOR_X = [-2.2, 2.2];
+export const COACH_DOORS: DoorSpec = { leafW: 0.42, leafH: 1.72, bottom: 1.08, halfWidth: 1.2 };
+export const COACH_DOOR_X = [-2.2, 2.2];
 /** Exhaust beats per turn of the driving wheels (a gentle "ch-ch" for small ears). */
 const BEATS_PER_TURN = 2;
 
@@ -45,7 +45,7 @@ const tF = new Vector3();
 const Z = new Vector3(0, 0, 1);
 
 /** Layout of a locomotive: where its wheels, boiler and chimney are. */
-interface LocoLayout {
+export interface LocoLayout {
   driverR: number;
   driverX: number[];
   /** Small carrying wheels (static). */
@@ -132,10 +132,10 @@ function expressLoco(b: GeoBuilder, s: SteamSet, L: number, top: number, boilerY
 export class SteamTrain extends TrainBase {
   readonly electric = false;
   readonly smoke = new Smoke();
-  private readonly loco: LocoLayout;
-  private readonly wheels: InstancedMesh;
-  private readonly rods: InstancedMesh;
-  private travelled = 0;
+  protected readonly loco: LocoLayout;
+  protected wheels: InstancedMesh;
+  protected rods: InstancedMesh;
+  protected travelled = 0;
   private beatAcc = 0;
   private idleAcc = 0;
   private whistleLeft = 0;
@@ -256,7 +256,7 @@ export class SteamTrain extends TrainBase {
     return this.chimneyWorld(out);
   }
 
-  private buildLoco(g: Group): CarView {
+  protected buildLoco(g: Group): CarView {
     const s = this.steam;
     const lo = this.loco;
     const b = new GeoBuilder();
@@ -398,7 +398,7 @@ export class SteamTrain extends TrainBase {
     return { group: g, doors: null, doorX: [], pantograph: null };
   }
 
-  private buildTender(g: Group): CarView {
+  protected buildTender(g: Group): CarView {
     const s = this.steam;
     const b = new GeoBuilder();
     b.box(CAR_LENGTH - 0.6, 0.35, 1.6, DARK, { y: 0.9 });
@@ -419,7 +419,7 @@ export class SteamTrain extends TrainBase {
     return { group: g, doors: null, doorX: [], pantograph: null };
   }
 
-  private buildCoach(g: Group, last: boolean): CarView {
+  protected buildCoach(g: Group, last: boolean): CarView {
     const s = this.steam;
     const b = new GeoBuilder();
     const bottom = COACH_DOORS.bottom;
@@ -610,7 +610,7 @@ export class SteamTrain extends TrainBase {
   }
 
   /** Turn the driving wheels with the distance travelled and move the rods with them. */
-  private animateWheels(): void {
+  protected animateWheels(): void {
     const lo = this.loco;
     const r = lo.driverR;
     const pin = r * 0.48;

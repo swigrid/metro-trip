@@ -6,6 +6,7 @@ import { PREVIEW } from './core/edition';
 import { showPreviewBadge } from './ui/previewBadge';
 import { NEW_TRAIN } from './render/metroDetail';
 import { showTrainToggle } from './ukazka/trainToggle';
+import { PREVIEW_SETS } from './ukazka/sets';
 
 const app = document.getElementById('app')!;
 const params = new URLSearchParams(location.search);
@@ -29,7 +30,7 @@ else {
   const seed = params.get('seed');
   const world = params.get('world');
   const mode = params.get('mode');
-  // The design preview of a new metro (see ukazka-vlak.html): `?vlak=novy` rides it, `?vlak=dnes` today's.
+  // The design preview of the new trains (see ukazka-vlak.html): `?vlak=novy` rides them, `?vlak=dnes` today's.
   const vlak = params.get('vlak');
   NEW_TRAIN.on = vlak === 'novy';
   const game = new Game(app, {
@@ -43,7 +44,16 @@ else {
   });
   game.start();
   if (PREVIEW) showPreviewBadge(app);
-  if (vlak) showTrainToggle(app, () => game.refreshTrain());
+  if (vlak) {
+    // `&suprava=<train>`: ride that one (the preview's own save may own every train).
+    const suprava = params.get('suprava');
+    if (suprava && PREVIEW_SETS.some((p) => p.id === suprava)) game.previewTrain(suprava);
+    showTrainToggle(app, {
+      refresh: () => game.refreshTrain(),
+      pick: (id) => game.previewTrain(id),
+      current: () => game.trainId,
+    });
+  }
 }
 
 // A new version installs itself and the page reloads (autoUpdate). An app on the

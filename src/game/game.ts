@@ -121,7 +121,9 @@ import {
   type TrainTrack,
 } from '../render/train';
 import { SteamTrain } from '../render/steamTrain';
-import { DetailedMetro, usesNewModel } from '../render/metroDetail';
+import { DetailedMetro } from '../render/metroDetail';
+import { gameTrain } from '../render/detailTrains';
+import { SHADOW_LAYER } from '../render/detailKit';
 import type { SignalView } from '../render/signalView';
 import { ALL_SETS, paintedSet, TRAIN_IDS, TRAIN_SETS, trainSet } from '../render/trainSets';
 import { Weather } from '../render/weather';
@@ -154,7 +156,7 @@ import { reachable, WORLDS } from '../core/worlds';
 import { worldShown } from '../core/save';
 import { outward, SECOND_SIDE } from '../core/doubleTrack';
 import { PLATFORM_BACK_M } from '../render/structures';
-import { EXPRESS, type MetroSet } from '../render/trainSets';
+import { EXPRESS } from '../render/trainSets';
 import { xmasSamples, XMAS_TRAIN_S } from '../render/xmasDecor';
 import { ElfRace, Present, Sleigh, Swirl, Trail, type Frame } from '../render/xmasShow';
 import { Film, FILM_S, type FilmCue } from '../render/film';
@@ -206,9 +208,6 @@ const TRAVEL_QUIET_S = 12;
 /** Trains coming the other way: no spot light of their own (lights cost every material), halos instead. */
 const ONCOMING_LOOK: TrainLook = { headlight: false, halos: true };
 
-/** A metro train: the detailed design proposal when the preview asks for it (`?vlak=novy`), otherwise today's. */
-const metroModel = (set: MetroSet, look: TrainLook = {}): TrainBase =>
-  usesNewModel(set) ? new DetailedMetro(set, look) : new TrainModel(set, look);
 /** The trains there from the start that are steam trains (they come the other way in the Christmas world). */
 const STEAM_IDS = TRAIN_SETS.filter((t) => t.kind === 'steam').map((t) => t.id);
 /** Built models of trains coming the other way, kept for the next ones: one of every set. */
@@ -771,6 +770,8 @@ export class Game {
     Object.assign(this.sun.shadow.camera, { left: -48, right: 48, top: 48, bottom: -48, near: 1, far: 260 });
     this.sun.shadow.bias = -0.0008;
     this.sun.shadow.normalBias = 0.04;
+    // The detailed trains of the preview cast their shadows from plain stand-ins on their own layer.
+    this.sun.shadow.camera.layers.enable(SHADOW_LAYER);
 
     const tex = makeGroundTexture();
     if (tex) {
@@ -1377,6 +1378,21 @@ export class Game {
     this.setTrain(this.save.data.trainId);
   }
 
+  /** The design preview: ride this train now (the preview's own save may own every train). */
+  previewTrain(id: string): void {
+    if (!this.save.hasTrain(id)) {
+      this.save.data.trains.push(id);
+      this.save.persist();
+      this.picker.refresh();
+    }
+    this.setTrain(id);
+  }
+
+  /** The child's train now (the design preview). */
+  get trainId(): string {
+    return this.save.data.trainId;
+  }
+
   setTrain(id: string): void {
     if (!this.save.hasTrain(id)) id = this.save.data.trainId;
     const model = this.buildOwn(id);
@@ -1402,7 +1418,7 @@ export class Game {
       paint?.body ? PAINT[paint.body] : null,
       paint?.stripe ? PAINT[paint.stripe] : null,
     );
-    const model = set.kind === 'steam' ? new SteamTrain(set) : metroModel(set);
+    const model = gameTrain(set);
     if (paint?.stickers.length) model.putStickers(paint.stickers);
     return model;
   }
@@ -3456,7 +3472,7 @@ export class Game {
 
   private buildOncoming(setId: string): TrainBase {
     const set = trainSet(setId);
-    return set.kind === 'steam' ? new SteamTrain(set, ONCOMING_LOOK) : metroModel(set, ONCOMING_LOOK);
+    return gameTrain(set, ONCOMING_LOOK);
   }
 
   /** A train coming the other way has gone: its model waits for the next one. */

@@ -32,9 +32,12 @@ import { SECOND_LAT } from '../core/doubleTrack';
 import { WIRE_HEIGHT } from '../core/catenary';
 import { MAT } from '../render/materials';
 import { DetailedMetro } from '../render/metroDetail';
-import { BOGIE, CAR_GAP, CAR_LENGTH, TrainModel, type TrainBase, type TrainTrack } from '../render/train';
+import { SHADOW_LAYER } from '../render/detailKit';
+import { BOGIE, CAR_GAP, CAR_LENGTH, type TrainBase, type TrainTrack } from '../render/train';
 import { RAIL_TOP, GAUGE_HALF } from '../render/trackView';
-import { paintedSet, trainSet, type MetroSet } from '../render/trainSets';
+import { paintedSet, trainSet } from '../render/trainSets';
+import { buildTrain } from '../render/detailTrains';
+import { PREVIEW_SETS } from './sets';
 
 const params = new URLSearchParams(location.search);
 const app = document.getElementById('app')!;
@@ -63,6 +66,7 @@ sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 200 });
 sun.shadow.bias = -0.0008;
 sun.shadow.normalBias = 0.04;
+sun.shadow.camera.layers.enable(SHADOW_LAYER);
 const SUN_DIR = new Vector3(Math.cos(0.85) * Math.cos(0.75), Math.sin(0.85), Math.cos(0.85) * Math.sin(0.75));
 sun.position.copy(SUN_DIR).multiplyScalar(80);
 scene.add(hemi, sun, sun.target, fill);
@@ -206,15 +210,16 @@ let shiftNow = 0;
 let train: TrainBase;
 let buildMs = 0;
 
-const baseSet = trainSet('green') as MetroSet;
-const len = () => baseSet.cars * CAR_LENGTH + (baseSet.cars - 1) * CAR_GAP;
+let setId = PREVIEW_SETS.some((p) => p.id === params.get('suprava')) ? params.get('suprava')! : 'green';
+const baseSet = () => trainSet(setId);
+const len = () => baseSet().cars * CAR_LENGTH + (baseSet().cars - 1) * CAR_GAP;
 const sFront = () => len() / 2;
 
 function build(): void {
   train?.dispose();
-  const set = paintedSet(baseSet, body ? PAINT[body] : null, stripe ? PAINT[stripe] : null) as MetroSet;
+  const set = paintedSet(baseSet(), body ? PAINT[body] : null, stripe ? PAINT[stripe] : null);
   const t0 = performance.now();
-  train = model === 'novy' ? new DetailedMetro(set) : new TrainModel(set);
+  train = buildTrain(set, model === 'novy');
   buildMs = performance.now() - t0;
   if (stickers) train.putStickers(ALL_STICKERS.filter((_, i) => i % 5 === 0).slice(0, 3));
   train.group.traverse((o: Object3D) => {
@@ -235,6 +240,11 @@ function count(t: TrainBase): { tris: number; calls: number; shadow: number } {
     const g = m.geometry;
     const n = (g.index ? g.index.count : g.attributes.position!.count) / 3;
     const inst = (m as unknown as InstancedMesh).isInstancedMesh ? (m as unknown as InstancedMesh).count : 1;
+    // Shadow stand-ins (their own layer) are drawn only into the shadow map.
+    if (m.layers.mask !== 1) {
+      if (m.castShadow) shadow++;
+      return;
+    }
     tris += n * inst;
     calls++;
     if (m.castShadow) shadow++;
@@ -258,10 +268,15 @@ const views: Record<View, () => { eye: Vector3; at: Vector3; fov: number }> = {
     fov: 40,
   }),
   podvozok: () => {
-    const x = sFront() - CAR_LENGTH / 2 - BOGIE;
+    // A steam engine: its driving wheels and rods; a train with bogies: the first bogie.
+    const x = sFront() - CAR_LENGTH / 2 + (baseSet().kind === 'steam' ? 0.9 : -BOGIE);
     return { eye: new Vector3(x + 1.6, 0.85, 3.4), at: new Vector3(x, 0.45, 0.8), fov: 40 };
   },
   strecha: () => {
+    if (baseSet().kind === 'steam') {
+      const x = sFront() - CAR_LENGTH / 2 + 0.6;
+      return { eye: new Vector3(x + 3.4, 5.6, 4.6), at: new Vector3(x, 3.0, 0), fov: 40 };
+    }
     const x = sFront() - CAR_LENGTH / 2 - 1.35;
     return { eye: new Vector3(x + 3.6, 6.6, 4.4), at: new Vector3(x + 0.6, 3.75, 0), fov: 40 };
   },
@@ -312,6 +327,7 @@ function paintUi(): void {
   const on = (b: boolean) => (b ? ' on' : '');
   panel.innerHTML = `
     <div class="row seg"><button data-a="model:dnes" class="${on(model === 'dnes')}">Dnešná</button><button data-a="model:novy" class="${on(model === 'novy')}">Nová</button></div>
+    <div class="row sets">${PREVIEW_SETS.map((p) => `<button data-a="set:${p.id}" class="${on(setId === p.id)}">${p.name}</button>`).join('')}</div>
     <div class="row">${(Object.keys(VIEW_NAMES) as View[]).map((v) => `<button data-a="view:${v}" class="${on(view === v)}">${VIEW_NAMES[v]}</button>`).join('')}</div>
     <div class="row">
       <button data-a="night" class="${on(night)}">Noc</button>
@@ -323,7 +339,7 @@ function paintUi(): void {
     <div class="row paint"><span>Telo</span>${(['white', 'red', 'blue', 'yellow', 'purple'] as PaintColor[]).map((c) => `<button data-a="body:${c}" class="dot${on(body === c)}" style="background:#${PAINT[c].toString(16).padStart(6, '0')}"></button>`).join('')}
       <span>Pruh</span>${(['green', 'orange', 'red', 'blue', 'black'] as PaintColor[]).map((c) => `<button data-a="stripe:${c}" class="dot${on(stripe === c)}" style="background:#${PAINT[c].toString(16).padStart(6, '0')}"></button>`).join('')}
       <button data-a="unpaint">Pôvodné</button></div>
-    <div class="row links"><a href="./?vlak=novy&mode=trip&world=meadow&nosw">V hre: nová ▸</a><a href="./?vlak=dnes&mode=trip&world=meadow&nosw">V hre: dnešná ▸</a></div>`;
+    <div class="row links"><a href="./?vlak=novy&suprava=${setId}&mode=trip&world=meadow&nosw">V hre: nová ▸</a><a href="./?vlak=dnes&suprava=${setId}&mode=trip&world=meadow&nosw">V hre: dnešná ▸</a></div>`;
 }
 
 panel.addEventListener('click', (e) => {
@@ -337,6 +353,12 @@ panel.addEventListener('click', (e) => {
       break;
     case 'view':
       setView(v as View);
+      break;
+    case 'set':
+      setId = v!;
+      body = stripe = null;
+      build();
+      setView(view);
       break;
     case 'night':
       night = !night;
@@ -448,6 +470,7 @@ css.textContent = `
   button { border: 0; border-radius: 10px; padding: 9px 12px; background: rgba(255,255,255,.14); color: #fff; font: 600 15px/1 inherit; font-family: inherit; }
   button.on { background: #1f9d55; }
   .seg button { min-width: 92px; font-size: 17px; }
+  .sets button { padding: 8px 10px; font-size: 14px; }
   button.dot { width: 30px; height: 30px; padding: 0; border-radius: 50%; border: 2px solid rgba(255,255,255,.6); }
   button.dot.on { border: 3px solid #fff; box-shadow: 0 0 0 2px #1f9d55; }
   .links a { color: #fff; font-weight: 700; padding: 9px 12px; text-decoration: none; background: #e0453a; border-radius: 10px; }
@@ -539,9 +562,10 @@ document.head.append(css);
     }
     return (performance.now() - t0) / n;
   },
-  set: (o: { model?: 'dnes' | 'novy'; view?: View; night?: boolean; doors?: number }) => {
-    if (o.model && o.model !== model) {
-      model = o.model;
+  set: (o: { model?: 'dnes' | 'novy'; view?: View; night?: boolean; doors?: number; set?: string }) => {
+    if ((o.model && o.model !== model) || (o.set && o.set !== setId)) {
+      if (o.model) model = o.model;
+      if (o.set) setId = o.set;
       build();
     }
     if (o.night !== undefined) night = o.night;
