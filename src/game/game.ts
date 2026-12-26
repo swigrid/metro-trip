@@ -1089,7 +1089,7 @@ export class Game {
     }
     // The Christmas world: the lights on the masts, and the express every train turns into there.
     samples.add(...xmasSamples());
-    this.expressModel ??= new SteamTrain(EXPRESS);
+    this.expressModel ??= gameTrain(EXPRESS);
     if (this.train !== this.expressModel) {
       this.expressModel.group.visible = this.expressModel.effects.visible = false;
       samples.add(this.expressModel.group, this.expressModel.effects);
