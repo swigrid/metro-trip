@@ -13,7 +13,7 @@ export function showTrainToggle(parent: HTMLElement, changed: () => void): void 
     '<span class="ukazka-stats"></span><a href="./ukazka-vlak.html">Ukážka</a>';
   const style = document.createElement('style');
   style.textContent = `
-    .ukazka-toggle { position: fixed; top: calc(env(safe-area-inset-top) + 10px); left: 50%; transform: translateX(-50%);
+    .ukazka-toggle { position: fixed; top: calc(env(safe-area-inset-top) + 96px); left: 50%; transform: translateX(-50%);
       z-index: 50; display: flex; gap: 4px; padding: 4px; border-radius: 999px; background: rgba(15, 24, 52, 0.78);
       font: 600 15px/1 -apple-system, system-ui, sans-serif; }
     .ukazka-toggle button, .ukazka-toggle a { border: 0; border-radius: 999px; padding: 9px 14px; color: #fff;
