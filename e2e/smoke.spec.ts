@@ -115,7 +115,9 @@ test('train picker changes the train and remembers it', async ({ page }) => {
  */
 const trainClips = (page: Page) =>
   page.evaluate(() => {
-    const pics = [...document.querySelectorAll('.train-btn svg, .pick > svg, .album-train svg, .ws-picture svg')];
+    const pics = [
+      ...document.querySelectorAll('.train-btn svg, .pick > svg, .album-train svg, .ws-picture svg'),
+    ];
     const ids = pics.flatMap((p) => [...p.querySelectorAll('clipPath')].map((c) => c.id));
     const twice = ids.filter((id) => document.querySelectorAll(`[id="${id}"]`).length !== 1);
     const elsewhere = pics.flatMap((p) =>
