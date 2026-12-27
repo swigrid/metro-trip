@@ -1,0 +1,20 @@
+/** The trains the design preview has new models for, with their names (for Roman, in Slovak). */
+export const PREVIEW_SETS: readonly { id: string; name: string }[] = [
+  { id: 'green', name: 'Zelené metro' },
+  { id: 'yellow', name: 'Žlté metro' },
+  { id: 'red', name: 'Červené metro' },
+  { id: 'blue', name: 'Modré metro' },
+  { id: 'tram', name: 'Stará električka' },
+  { id: 'plough', name: 'Snežný pluh' },
+  { id: 'night', name: 'Nočný vlak' },
+  { id: 'rainbow', name: 'Dúhový vlak' },
+  { id: 'steam-green', name: 'Zelený parný vlak' },
+  { id: 'steam-red', name: 'Červený parný vlak' },
+  { id: 'steam-blue', name: 'Modrý parný vlak' },
+  { id: 'steam-black', name: 'Čierny parný vlak' },
+  { id: 'steam-seaside', name: 'Vlak k moru' },
+  { id: 'steam-gold', name: 'Zlatý vlak' },
+  { id: 'steam-jungle', name: 'Vlak do džungle' },
+  { id: 'steam-harbour', name: 'Vlak do prístavu' },
+  { id: 'steam-christmas', name: 'Vianočný expres' },
+];

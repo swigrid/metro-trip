@@ -4,6 +4,12 @@ import { Game } from './game/game';
 import { isWorldId } from './core/types';
 import { PREVIEW } from './core/edition';
 import { showPreviewBadge } from './ui/previewBadge';
+import { NEW_TRAIN } from './render/trainLook';
+import { DETAIL } from './render/detailKit';
+
+/** The design preview of the trains (ukazka-vlak.html): in its own build and on the dev server, never in the game. */
+declare const __UKAZKA__: boolean;
+const UKAZKA = __UKAZKA__ || import.meta.env.DEV;
 
 const app = document.getElementById('app')!;
 const params = new URLSearchParams(location.search);
@@ -27,6 +33,11 @@ else {
   const seed = params.get('seed');
   const world = params.get('world');
   const mode = params.get('mode');
+  // The design preview (see ukazka-vlak.html): `?vlak=novy` rides the detailed trains, `?vlak=dnes`
+  // the earlier ones; `&detail=simple` the detailed ones in their simpler look (what older devices get).
+  const vlak = UKAZKA ? params.get('vlak') : null;
+  if (vlak) NEW_TRAIN.on = vlak === 'novy';
+  if (UKAZKA) DETAIL.force = params.get('detail') === 'simple';
   const game = new Game(app, {
     e2e: params.has('e2e'),
     // The e2e tests keep the flat land and the line their seeds were written for, unless they ask
@@ -38,6 +49,17 @@ else {
   });
   game.start();
   if (PREVIEW) showPreviewBadge(app);
+  if (UKAZKA && vlak)
+    void Promise.all([import('./ukazka/trainToggle'), import('./ukazka/sets')]).then(([t, sets]) => {
+      // `&suprava=<train>`: ride that one (the preview's own save may own every train).
+      const suprava = params.get('suprava');
+      if (suprava && sets.PREVIEW_SETS.some((p) => p.id === suprava)) game.previewTrain(suprava);
+      t.showTrainToggle(app, {
+        refresh: () => game.refreshTrain(),
+        pick: (id) => game.previewTrain(id),
+        current: () => game.trainId,
+      });
+    });
 }
 
 // A new version installs itself and the page reloads (autoUpdate). An app on the

@@ -54,7 +54,8 @@ test('the workshop: paint the train, stick stickers on it, build a station; it a
   await expect.poll(() => said(page), { timeout: 10_000 }).toContain('Red');
   await page.locator('.ws-colours.stripe [data-colour="yellow"]').tap({ force: true });
   await page.locator('.ws-sticker[data-sticker="cow"]').tap({ force: true });
-  await expect(page.locator('.ws-picture rect[fill="#e53935"]').first()).toBeAttached();
+  // The picture shows the train in its new paint (its body is a shape in the paint's colour).
+  await expect(page.locator('.ws-picture [fill="#e53935"]').first()).toBeAttached();
   await expect(page.locator('.ws-on[data-sticker="cow"]')).toBeVisible();
   expect((await state(page)).paint).toEqual({ body: 'red', stripe: 'yellow', stickers: ['cow'] });
   // A tap on the sticker on the train peels it off again.

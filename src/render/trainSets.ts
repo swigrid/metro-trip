@@ -493,3 +493,30 @@ export function paintedSet(set: TrainSet, body: number | null, stripe: number | 
   if (stripe !== null) out.trim = out.coachLower = stripe;
   return out;
 }
+
+/**
+ * Where the stickers go on the detailed trains, the same on the model and on
+ * the workshop's picture: sticker `i` on car-with-doors `car` (0 = the first;
+ * a steam train's coaches), `x` metres along it from its middle (+ towards the
+ * front). One sticker per car first, in the middle; when there are more
+ * stickers than cars, a car takes a second one (a metro in an end bay, a
+ * coach to either side of its middle).
+ */
+export function stickerSlots(set: TrainSet, count: number): { car: number; x: number }[] {
+  const cars = set.kind === 'metro' ? set.cars : set.cars - 1 - (set.tender ? 1 : 0);
+  if (cars < 1) return [];
+  const per = Array.from({ length: cars }, () => 0);
+  for (let i = 0; i < count; i++) per[i % cars]!++;
+  const out: { car: number; x: number }[] = [];
+  for (let i = 0; i < count; i++) {
+    const car = i % cars;
+    const nth = Math.floor(i / cars);
+    let x = 0;
+    if (per[car]! > 1) {
+      if (set.kind === 'metro') x = nth === 0 ? 0 : car === cars - 1 && cars > 1 ? 2.5 : -2.5;
+      else x = nth === 0 ? 1.2 : -1.2;
+    }
+    out.push({ car, x });
+  }
+  return out;
+}
