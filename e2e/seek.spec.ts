@@ -79,11 +79,12 @@ test('seek-and-find: tap the thing for its sticker; one that goes by does nothin
   expect((await state(page)).seeksFound).toBe(1);
 
   // The next one goes by untapped: the cloud fades, no sticker, nothing else.
-  await expect.poll(async () => (await state(page)).seek, { timeout: 30_000 }).toBeNull();
+  // (The train has to ride past it; on a slow software-rendered runner the game clock runs behind.)
+  await expect.poll(async () => (await state(page)).seek, { timeout: 60_000 }).toBeNull();
   const stickers = (await state(page)).stickers.length;
   await nextSeek(page);
   await warp(page, 120);
-  await expect.poll(async () => (await state(page)).seek, { timeout: 20_000 }).toBeNull();
+  await expect.poll(async () => (await state(page)).seek, { timeout: 40_000 }).toBeNull();
   await expect(page.locator('.seek')).toBeHidden({ timeout: 5000 });
   expect((await state(page)).stickers.length).toBe(stickers);
   expect((await state(page)).seeksFound).toBe(1);

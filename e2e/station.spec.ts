@@ -183,7 +183,8 @@ test('the train never leaves by itself; at the end of the day it sleeps at the p
   await expect.poll(async () => (await state(page)).phase, { timeout: 60_000 }).toBe('awaitOpen');
   const at = (await state(page)).s;
   // Nobody taps: the prompt comes again now and then, the button shakes harder, the train stays.
-  await expect.poll(async () => (await state(page)).reminders, { timeout: 30_000 }).toBe(1);
+  // (18 s of game time; on a slow software-rendered runner the game clock runs behind the wall clock.)
+  await expect.poll(async () => (await state(page)).reminders, { timeout: 60_000 }).toBe(1);
   await expect(page.locator('.doorbtn.urgent')).toBeVisible();
   await expect.poll(() => stationWords(page)).toEqual(['Open the doors!', 'Open the doors!']);
   expect((await state(page)).s).toBe(at);

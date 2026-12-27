@@ -31,7 +31,8 @@ jobs:
   e2e:
     name: WebKit smoke test (iPad, iPhone)
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    # The runner draws without a GPU; the detailed trains made the run about 30 minutes long.
+    timeout-minutes: 45
     needs: check
     steps:
       - uses: actions/checkout@v7
