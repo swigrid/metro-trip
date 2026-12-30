@@ -7,10 +7,13 @@ export default defineConfig({
   testDir: 'e2e',
   timeout: 150_000,
   retries: process.env.CI ? 1 : 0,
+  // On macOS every WebKit page with tracing leaves graphics surfaces (IOSurface) behind in WindowServer. A long
+  // local run can use up the system limit and take the whole desktop down, so: few pages at once, trace only on a retry.
+  workers: process.env.CI ? undefined : 2,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     baseURL: `http://localhost:${PORT}/`,
-    trace: 'retain-on-failure',
+    trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
   projects: [
