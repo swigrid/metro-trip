@@ -13,12 +13,14 @@ export default defineConfig({
   testMatch: 'preview.spec.ts',
   timeout: 150_000,
   retries: process.env.CI ? 1 : 0,
+  // Same reason as in playwright.config.ts.
+  workers: process.env.CI ? undefined : 2,
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'list',
   use: {
     ...devices['iPad Pro 11 landscape'],
     browserName: 'webkit',
     baseURL: `http://localhost:${PORT}/metro-trip/`,
-    trace: 'retain-on-failure',
+    trace: 'on-first-retry',
     screenshot: 'only-on-failure',
   },
   webServer: {
